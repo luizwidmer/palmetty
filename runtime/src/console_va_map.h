@@ -97,6 +97,32 @@ public:
         return rebase(va, rebased, ConsoleVaKind::buffer);
     }
 
+    // The arena range a title span starts in: the arena VA of `va` and how many bytes are left in the range from there
+    // (a page pull is clamped to that).
+    bool rebase_span(std::uint64_t va, ConsoleVaKind preferred, std::uint64_t& arena, std::uint64_t& available) const {
+        std::shared_lock lock(mutex_);
+        const ConsoleVaRange* range = find(va, preferred);
+        if (!range) return false;
+        arena = range->arena + (va - range->title);
+        available = range->size - (va - range->title);
+        return true;
+    }
+
+    // The title span an arena VA is a stand-in for: the reverse direction. A V# the layer rebased names the arena range,
+    // while the bytes behind it are still the title's pages (docs/page_content.md).
+    bool title_span(std::uint64_t arena, std::uint64_t& title, std::uint64_t& available) const {
+        std::shared_lock lock(mutex_);
+        for (const auto& range : ranges_) {
+            if (range.kind != ConsoleVaKind::buffer || arena < range.arena) continue;
+            const std::uint64_t offset = arena - range.arena;
+            if (offset >= range.size) continue;
+            title = range.title + offset;
+            available = range.size - offset;
+            return true;
+        }
+        return false;
+    }
+
     bool holds(std::uint64_t va) const {
         std::shared_lock lock(mutex_);
         return find(va, ConsoleVaKind::buffer) != nullptr;
@@ -141,6 +167,13 @@ public:
     std::uint64_t rebased_fields() const { return rebased_fields_.load(std::memory_order_relaxed); }
     void count_rebase() { rebased_values_.fetch_add(1, std::memory_order_relaxed); }
     void count_fields(std::size_t count) { rebased_fields_.fetch_add(count, std::memory_order_relaxed); }
+    // The page content pulled into the stand-ins (docs/page_content.md), for the boot's report.
+    void count_pulled(std::uint64_t bytes) {
+        pulled_calls_.fetch_add(1, std::memory_order_relaxed);
+        pulled_bytes_.fetch_add(bytes, std::memory_order_relaxed);
+    }
+    std::uint64_t pulled_calls() const { return pulled_calls_.load(std::memory_order_relaxed); }
+    std::uint64_t pulled_bytes() const { return pulled_bytes_.load(std::memory_order_relaxed); }
 
 private:
     // The range that holds `va`, preferring `preferred`'s kind when ranges of both kinds hold it.
@@ -159,6 +192,8 @@ private:
     std::atomic<bool> incomplete_{false};
     std::atomic<std::uint64_t> rebased_values_{0};
     std::atomic<std::uint64_t> rebased_fields_{0};
+    std::atomic<std::uint64_t> pulled_calls_{0};
+    std::atomic<std::uint64_t> pulled_bytes_{0};
 };
 
 }  // namespace leonida

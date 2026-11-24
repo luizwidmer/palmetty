@@ -1,0 +1,130 @@
+# Page content: copying the title's pages into the GPU's address space
+
+**Status: measured increment.** `docs/page_address_space.md` put the title's page VAs into the one GPU address space,
+so a draw resolves and executes. Its stand-ins still hold the layer's own (zeroed) bytes, not the title's pages: the
+shader read correct addresses but stand-in data. This page records the fix that copies the bytes across, the measured
+evidence that the copy happens with real content, and the measurement that now locates the frame's remaining blocker
+outside this increment: the draw's own render target reads back uniformly black even though the draw is bound to the
+resource the present blits.
+
+Counts, VAs, ids and measured values only; no package bytes, paths or extracted tables.
+
+## 1. Where the title's pages are, and that the CPU can read them
+
+The title's 174 MiB placement (device slot 133) is an xmem range: the title maps physical pages, then places the
+buffer on them. `rt::xmem::commit_physical_range` is registered as the slot's page hook (`runtime/src/main.cpp`,
+`set_placed_at_va_pages_hook`), so the pages are committed **before** the slot-133 handler runs, and the CPU can read
+what the title writes there. Measured in the pull boot: every copied page was `MEM_COMMIT` and readable, and the copied
+bytes were not stand-in zeros - a vertex view of 0xFF0 bytes carried 24 non-zero bytes (three vertices of eight bytes,
+the full-screen triangle the draw names) and an index view of 0x1E0 bytes carried 78 non-zero bytes.
+
+The title VAs in that boot (ASLR per boot; the previous page's layouts have the same shape):
+
+```
+[rt] replay: title VA range 0x1C380B00000 + 0xAE00000 (buffer) is arena VA 0x10000
+[rt] replay: title VA range 0x1C380000000 + 0x2600000 (descriptor heap) is arena VA 0xAE10000
+```
+
+The two ranges are in the same xmem region and overlap by 27 MiB, which is why `runtime/src/console_va_map.h` decides a
+VA's meaning by the site (buffer vs descriptor heap) as `docs/page_address_space.md` section 2 records.
+
+## 2. What is copied, and when
+
+The copy is on demand, per draw, while the draw is prepared and before its command buffer is recorded
+(`runtime/src/vulkan_replay.h`, `prepare_draw`; `runtime/src/vulkan_backend.h` and
+`runtime/shims/d3d12_vulkan_device.cpp` for the host copy). Three sources, all the buffers a draw can read:
+
+1. **Vertex and index views.** The view's title VA and byte count are exactly known, so that range is copied to the
+   arena range that stands in for it (`arena VA = title range's arena + (va - title)`). The copy is page-wise: a page
+   that is not committed is left as the stand-in has it.
+2. **Constants and other buffer descriptors.** The draw's user data names its descriptor table; the table's slots are
+   read from the console heap's arena mirror (already up to date from the per-submission heap refresh) and every
+   decodable V# is resolved: its base is either the arena VA the page-address-space work rebased it to (reverse lookup
+   gives the title span) or an unrebased title VA. The V#'s declared byte range (stride x records, or bytes) is copied,
+   capped at 1 MiB. Measured: each draw's table has exactly one V#, and it is title-named and pulled.
+3. **Root descriptor VAs.** Any other 64-bit user-data window that is a title VA gets a bounded 64 KiB window copy.
+
+So the pull is complete for what these draws read: vertex, index and constants are title pages and are pulled; textures
+and samplers are not page bytes (they are the layer's own images and sampler state, reached through T#/S# keys).
+
+The measured cost is small: the first boot's pull lines show 0xFF0 + 0x1E0 bytes per draw; the frame loop slowed by a
+few percent against the pull-off boot (submission 8,192 at 35.0 s off vs 38.6 s on; 24,576 at 100.4 s off vs 104.9 s on).
+
+## 3. The A/B measurement, and what it rules out
+
+Two clean 150 s boots, same tree, capture on (the presenter's `LEONIDA_CAPTURE` PPM readback of the presented swapchain
+frame), the second with `LEONIDA_PAGE_PULL=0`:
+
+| | pull off (`boot-content-off`) | pull on (`boot-content-on`) |
+|---|---:|---:|
+| Run | ALIVE 150.3 s, 0 exceptions, 0 device-lost | ALIVE 150.2 s, 0 exceptions, 0 device-lost |
+| `ExecuteCommandLists` | ok 33,219, **failed 0, refused 0** | ok 30,944, **failed 0, refused 0** |
+| Draws / presents | 16,609 / 16,609 ok | 15,471 / 15,472 ok |
+| Captured presented frames | mean (0,0,0), non-black 0/921,600 in all 24 | mean (0,0,0), non-black 0/921,600 in all 24 |
+
+So the page copy is healthy and drops no submission, and it does **not** change the presented picture - the frame was
+already black for a reason further up the pipeline. The capture path itself is proven: the render-target readback in
+section 4 copies and reads real bytes through the same layer, and reports zero content, so the black captures are black
+content, not a broken capture.
+
+## 4. Where the frame is now blocked: the draw's own target reads back black
+
+A third boot added a one-shot diagnostic: for the first draw, the resolved colour attachment is copied to host memory
+in the same submission and read back after it completes (`arm_attachment_capture` in `runtime/src/vulkan_backend.h`).
+Measured:
+
+```
+[rt] replay: draw attachments: rt0 id 0x1D0B1D39980 image 1 format 37; area 3840x2160 layers 1;
+            viewport 3840.0x2160.0 at 0.0,0.0 depth 0.000..1.000; topology 17; vertices counts 3/1 first 0
+[rt] replay: render-target readback: 128x128 at the target's origin of 3840x2160, 4-byte texel:
+            mean 0 0 0, non-black 0/16384, peak 0
+```
+
+and, from the same boot's present trace:
+
+```
+[rt]   plane 0 resource 0 (call 10000): 000001D0B1D38EE0
+```
+
+The draw's colour target is a real image (format 37, R8G8B8A8_UNORM, 3840x2160, one layer, 3-vertex list, viewport
+covering it), and its resource id is one of the ids the present names as its plane - the draws render into the display
+resource the present blits, not into an intermediate nothing resolves. The target is nevertheless uniformly black after
+the draw submission.
+
+That locates the remaining blocker in the draw's pixel path, and the same boot names the most likely piece: the slot-57
+record's fixed-function state is not decoded.
+
+```
+[rt] d3d12_xs: slot 57 stand-ins (logged once): attachments = 1x R8G8B8A8_UNORM, no depth-stencil, sample count 1
+       (the slot-57 call carries no formats; the console's are in the state record and are not decoded);
+       fixed-function state = rt::graphics_pso::documented_default_state() while every field of the state record is
+       refused by name
+[rt] d3d12_xs: slot 57 fixed-function state refused (first of "state.fixed_function"): ... refused: rasterizer, blend,
+       depth_stencil, topology_type, strip_cut, sample_count, sample_quality, sample_mask
+       (the state record is the console driver's serialized 380-byte pipeline state, docs/state_blob.md)
+```
+
+D3D12's documented defaults include back-face culling and depth test on; a pipeline built with them can discard a
+full-screen triangle whose winding or depth state the title's record would have set differently. The falsifier is
+bounded and next: force one stand-in field (for example cull mode off) for a diagnostic boot and read the target back
+again - non-black target means the fixed-function state is the blocker; black target means the translated shader's
+inputs/outputs are. Either way it is the state/blob or shader frontier, not addressing or page content.
+
+## 5. What was added, and what still refuses
+
+Added: the page pull (`console_pull_pages`/`console_pull_table` in `runtime/shims/d3d12_vulkan_device.cpp`, the
+`pull_title_pages`/`pull_title_table` replay hooks, `ConsoleVaMap::rebase_span`/`title_span`), the bounded
+diagnostics (page pull content counts, page table scan, draw attachments, one-shot render-target readback), and the
+`LEONIDA_PAGE_PULL=0` A/B switch. `docs/page_address_space.md`'s refusal policy is unchanged: anything the VA map
+cannot place still refuses at `draw.console_va`, never executes.
+
+Still open, in order:
+
+1. **The PSO's fixed-function state** (above): every field of the slot-57 state record is refused by name, so draws use
+   documented defaults. This is the measured next blocker for a visible frame, and it is the state-blob frontier.
+2. **Texture content.** The draws sample images through T# keys; whether those images hold the title's texture data is
+   a separate copy path (the page pull deliberately does not touch images). A sampled-but-empty image would also keep
+   the picture black after the pipeline state is fixed.
+3. **Compute-layout descriptor tables** (32-bit dwords) and any unrebased title VA stay refused, as in
+   `docs/page_address_space.md` section 5.
+4. The readback is one-shot and drains its queue; it is a diagnostic, not a per-frame path, and stays off unless armed.

@@ -926,6 +926,15 @@ struct ReplayFunctions {
     // descriptors, rebasing the V# bases the title wrote (console_va_map.h). Called once per submission, before its
     // command buffers are recorded.
     std::function<void()> sync_console_heaps;
+    // The title's page content (docs/page_content.md): copy the bytes behind a title VA into the arena range that
+    // stands in for it, so a draw reads the title's data and not the stand-in's; and pull the buffer data a descriptor
+    // table's V#s name (a table VA, and how many descriptor slots to read). Called while a draw is prepared, before
+    // its command buffer is recorded. Both are no-ops for a VA no title range holds.
+    std::function<void(std::uint64_t va, std::uint64_t bytes)> pull_title_pages;
+    std::function<void(std::uint64_t table_va, std::uint32_t max_descriptors)> pull_title_table;
+    // Diagnostic (docs/page_content.md): read the first draw's render target back after its submission, so a frame
+    // that stays black can be told apart from a draw that writes nothing. Optional and bounded to one capture.
+    std::function<void(VkImage image, VkFormat format, VkExtent2D extent)> capture_attachment;
     // Zeroed memory that unbound vertex-buffer slots and an unbound index buffer read (D3D12 reads zeros there).
     VkBuffer zero_buffer = VK_NULL_HANDLE;
     VkDeviceSize zero_offset = 0;
@@ -2180,6 +2189,24 @@ void round_trip(const ReplayFunctions& vk, VkCommandBuffer command_buffer, const
 
 namespace detail {
 
+// Pulls the title's page content for a draw's root arguments and descriptor tables (docs/page_content.md). A descriptor
+// table's VA is scanned in the console heap's mirror for the V#s it holds (each V# names a buffer range whose bytes are
+// pulled from the title's pages); any other 64-bit user-data window may be a root descriptor VA, for which a page
+// window is pulled. Both calls are filtered by the title-VA map, so an ordinary arena VA or a numeric constant costs a
+// lookup and nothing else.
+inline void draw_va_pulls(const ReplayFunctions& vk, const Draw& draw, const GraphicsPipeline& pipeline) {
+    if (!vk.pull_title_pages && !vk.pull_title_table) return;
+    for (unsigned i = 0; i + 1 < 32; ++i) {
+        const std::uint64_t value = std::uint64_t(draw.user_data[i]) | (std::uint64_t(draw.user_data[i + 1]) << 32);
+        if (!value) continue;
+        if ((pipeline.table_windows >> i) & 1u) {
+            if (vk.pull_title_table) vk.pull_title_table(value, 64);
+        } else if (vk.pull_title_pages) {
+            vk.pull_title_pages(value, 0x10000);
+        }
+    }
+}
+
 // Resolves a draw's pipeline, attachments and buffers. Attachment views take the pipeline's formats, so a
 // typeless texture is viewed as the format the pipeline renders.
 template<typename Resolve>
@@ -2265,6 +2292,43 @@ ReplayResult prepare_draw(const Draw& draw, Resolve&& resolve, const ReplayFunct
     }
     p.layers = layers == UINT32_MAX ? 1 : std::max(1u, layers);
 
+    // Bounded diagnostic (docs/page_content.md): what the first draws render into, so a frame that stays black can be
+    // told apart from a draw that writes the presented resource. Ids, formats, extents and counts only.
+    {
+        static std::atomic<unsigned> logged{0};
+        const unsigned n = logged.fetch_add(1, std::memory_order_relaxed);
+        if (n < 8) {
+            std::fprintf(stderr, "[rt] replay: draw attachments:");
+            for (std::size_t slot = 0; slot < p.colors.size(); ++slot) {
+                const auto& a = p.colors[slot];
+                if (!a.id) continue;
+                std::fprintf(stderr, " rt%zu id 0x%llx image %d format %d", slot,
+                             static_cast<unsigned long long>(a.id), a.binding.image ? 1 : 0,
+                             static_cast<int>(a.binding.format));
+            }
+            if (p.depth.id)
+                std::fprintf(stderr, " depth id 0x%llx format %d",
+                             static_cast<unsigned long long>(p.depth.id), static_cast<int>(p.depth.binding.format));
+            if (!p.colors.size() || (!p.colors[0].id && !p.depth.id)) std::fprintf(stderr, " none");
+            std::fprintf(stderr,
+                         "; area %ux%u layers %u; viewport %.1fx%.1f at %.1f,%.1f depth %.3f..%.3f; topology %u; "
+                         "%s counts %u/%u first %d\n",
+                         p.area.width, p.area.height, p.layers, static_cast<double>(draw.viewport.width),
+                         static_cast<double>(draw.viewport.height), static_cast<double>(draw.viewport.x),
+                         static_cast<double>(draw.viewport.y), static_cast<double>(draw.viewport.min_depth),
+                         static_cast<double>(draw.viewport.max_depth), draw.topology,
+                         draw.indexed ? "indexed" : "vertices", draw.count, draw.instances, draw.first);
+        }
+        // Once: the first draw's colour target is read back after its submission (docs/page_content.md), so the frame's
+        // own bytes can be compared with what the present blits.
+        if (n == 0 && vk.capture_attachment && !p.colors.empty() && p.colors[0].id && p.colors[0].binding.image) {
+            const VkFormat captured = pipeline->color_formats[0] != VK_FORMAT_UNDEFINED
+                                          ? pipeline->color_formats[0]
+                                          : p.colors[0].binding.format;
+            vk.capture_attachment(p.colors[0].binding.image, captured, p.area);
+        }
+    }
+
     // Slots the pipeline has a format for but the draw leaves unbound take a variant whose format there is
     // VK_FORMAT_UNDEFINED: D3D12 discards those writes, Vulkan wants the formats to match the attachments.
     std::uint32_t unbound = 0;
@@ -2300,6 +2364,9 @@ ReplayResult prepare_draw(const Draw& draw, Resolve&& resolve, const ReplayFunct
             return unresolved_at("draw.vertex_buffer", view.va, view.size);
         p.vertex_sizes[slot] = size;
         p.vertex_strides[slot] = (pipeline->zero_step_slots & (1u << slot)) ? 0 : view.stride;
+        // Content (docs/page_content.md): the bytes behind this view, pulled from the title's pages into the arena
+        // range that stands in for them; a view into ordinary arena memory is not a title VA and the pull is a no-op.
+        if (vk.pull_title_pages) vk.pull_title_pages(view.va, view.size);
     }
     if (draw.indexed) {
         if (draw.index.format == 57) p.index_type = VK_INDEX_TYPE_UINT16;
@@ -2313,7 +2380,11 @@ ReplayResult prepare_draw(const Draw& draw, Resolve&& resolve, const ReplayFunct
             std::uint64_t size = draw.index.size;
             if (!vk.buffer_at(draw.index.va, size, p.index_buffer, p.index_offset))
                 return unresolved_at("draw.index_buffer", draw.index.va, draw.index.size);
+            if (vk.pull_title_pages) vk.pull_title_pages(draw.index.va, draw.index.size);
+            draw_va_pulls(vk, draw, *pipeline);
         }
+    } else {
+        draw_va_pulls(vk, draw, *pipeline);
     }
     return ReplayResult::success;
 }

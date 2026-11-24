@@ -596,8 +596,8 @@ struct DeviceState {
         std::erase(console_heaps, heap);
     }
     void sync_console_heaps();
-
-    // What D3D12_OPTIONS1 answers with: the physical device's own subgroup facts, read on first use.
+    // Page content copied from the title's pages into the arena stand-ins (docs/page_content.md), for the report.
+    std::atomic<std::uint64_t> pages_pulled{0}, pages_pulled_bytes{0};    // What D3D12_OPTIONS1 answers with: the physical device's own subgroup facts, read on first use.
     struct SubgroupFacts {
         UINT lane_min = 0;
         UINT lane_max = 0;
@@ -771,6 +771,12 @@ struct DeviceState {
                      arena.use_peak[arena_descriptor_heap] * mib, arena.use_peak[arena_shader] * mib,
                      arena.use_peak[arena_heap] * mib,
                      (unsigned long long)arena.allocations, (unsigned long long)arena.failures);
+        // The page content of docs/page_content.md: how much of the title's page memory the replay pulled into the
+        // stand-ins. Counts only.
+        if (pages_pulled.load(std::memory_order_relaxed))
+            std::fprintf(stderr, "[rt] d3d12: page content: %llu pull(s), %.1f MiB copied from the title's pages\n",
+                         static_cast<unsigned long long>(pages_pulled.load(std::memory_order_relaxed)),
+                         double(pages_pulled_bytes.load(std::memory_order_relaxed)) * mib);
         // The title-VA work of docs/page_address_space.md: the arena ranges that stand in for title VAs, and how many
         // shader-visible copies of those VAs the replay had to rewrite. Counts only.
         if (context) {
@@ -1743,6 +1749,18 @@ inline bool title_va_rebasing() {
         char value[8] = {};
         size_t length = 0;
         if (getenv_s(&length, value, "LEONIDA_TITLE_VA") != 0 || length <= 1) return true;
+        return value[0] != '0' && value[0] != 'n';
+    }();
+    return on;
+}
+
+// The title's page content (docs/page_content.md): the bytes behind a title VA are copied into the arena range the GPU
+// reads. LEONIDA_PAGE_PULL=0 disables the copy, for an A/B boot in which the stand-ins hold their own bytes.
+inline bool title_pages_enabled() {
+    static const bool on = [] {
+        char value[8] = {};
+        size_t length = 0;
+        if (getenv_s(&length, value, "LEONIDA_PAGE_PULL") != 0 || length <= 1) return true;
         return value[0] != '0' && value[0] != 'n';
     }();
     return on;
@@ -5595,6 +5613,11 @@ public:
         // be mirrored, and refuses draws if it cannot.
         if (state_.context->loaded())
             state_.context->set_console_heap_sync([this] { state_.sync_console_heaps(); });
+        // The title's page content (docs/page_content.md): the replay pulls the bytes behind a title VA - and the data
+        // a descriptor table's V#s name - into the arena stand-ins before a submission reads them.
+        state_.context->set_console_page_pull(
+            [this](std::uint64_t va, std::uint64_t bytes) { console_pull_pages(va, bytes); },
+            [this](std::uint64_t table_va, std::uint32_t max_descriptors) { console_pull_table(table_va, max_descriptors); });
         if (info.conditional_rendering) {
             const auto properties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
                 info.get_instance_proc(info.instance, "vkGetPhysicalDeviceProperties"));
@@ -5961,6 +5984,105 @@ public:
     }
 
     bool ok() const { return state_.context && state_.context->loaded(); }
+
+    // ---- The title's page content (docs/page_content.md) ---------------------------------------------------------
+    //
+    // The slot-133 handler runs after rt::xmem::commit_physical_range (main.cpp, set_placed_at_va_pages_hook), so the
+    // title's pages are committed and the CPU can read what it wrote; the GPU, however, reads the arena range that
+    // stands in for the title VA (docs/page_address_space.md). These two callbacks copy the bytes across, on demand:
+    // console_pull_pages for a buffer VA the draw names (vertex/index views, root descriptors), console_pull_table for
+    // the V#s inside a descriptor table the draw's root arguments name. A pull is a host copy into the arena's mapped
+    // memory, so it has to happen before the submission that reads it is recorded - prepare_draw does that.
+    void console_pull_pages(std::uint64_t title_va, std::uint64_t bytes) {
+        if (!title_pages_enabled() || !title_va || !bytes) return;
+        std::uint64_t arena_va = 0, available = 0;
+        if (!state_.context->console_va_span(title_va, leonida::ConsoleVaKind::buffer, arena_va, available)) return;
+        if (arena_va >= state_.arena.size) return;
+        const std::uint64_t copy = std::min({bytes, available, state_.arena.size - arena_va});
+        if (!copy) return;
+        std::uint8_t* destination = state_.arena.mapped + arena_va;
+        const auto source_base = static_cast<std::uintptr_t>(title_va);
+        std::uint64_t done = 0, copied = 0;
+        while (done < copy) {
+            MEMORY_BASIC_INFORMATION info{};
+            const auto source = reinterpret_cast<const void*>(source_base + done);
+            if (::VirtualQuery(source, &info, sizeof(info)) != sizeof(info)) break;
+            const auto region_end = reinterpret_cast<std::uintptr_t>(info.BaseAddress) + info.RegionSize;
+            std::uint64_t chunk = copy - done;
+            if (region_end > source_base + done) chunk = std::min<std::uint64_t>(chunk, region_end - (source_base + done));
+            // A page the title has not committed (xmem commits on first touch) is left as the stand-in has it.
+            if (info.State == MEM_COMMIT && !(info.Protect & (PAGE_NOACCESS | PAGE_GUARD | PAGE_WRITECOMBINE | PAGE_NOCACHE))) {
+                std::memcpy(destination + done, source, std::size_t(chunk));
+                copied += chunk;
+            }
+            done += chunk ? chunk : 0x1000;
+        }
+        if (!copied) return;
+        state_.context->count_console_pages(copied);
+        const std::uint64_t pulls = state_.pages_pulled.fetch_add(1, std::memory_order_relaxed) + 1;
+        const std::uint64_t total = state_.pages_pulled_bytes.fetch_add(copied, std::memory_order_relaxed) + copied;
+        // Bounded progress diagnostic: the copy cost is only visible as a running total, since a boot is killed before
+        // the device's release report.
+        if (pulls % 65536 == 0)
+            std::fprintf(stderr, "[rt] d3d12: page content: %llu pull(s), %.1f MiB copied\n",
+                         static_cast<unsigned long long>(pulls), double(total) / double(1 << 20));
+        static std::atomic<unsigned> logged{0};
+        if (logged.fetch_add(1, std::memory_order_relaxed) < 8) {
+            // Whether the bytes are the title's own data, not stand-in zeros: a count of non-zero bytes in what was
+            // copied (no byte values are logged).
+            std::size_t nonzero = 0;
+            for (std::uint64_t i = 0; i < copied; ++i)
+                if (destination[i]) ++nonzero;
+            std::fprintf(stderr,
+                         "[rt] d3d12: page pull: title VA 0x%llx + 0x%llx -> arena VA 0x%llx, %zu non-zero byte(s)\n",
+                         static_cast<unsigned long long>(title_va), static_cast<unsigned long long>(copied),
+                         static_cast<unsigned long long>(arena_va), nonzero);
+        }
+    }
+
+    // A descriptor table's VA: read its slots from the console heap's mirror and pull the buffer data each V# names.
+    // A V# whose base the page-address-space work rebased holds the arena VA, so the reverse map gives the title span
+    // the bytes still live in; an unrebased V# base is a title VA already.
+    void console_pull_table(std::uint64_t table_va, std::uint32_t max_descriptors) {
+        if (!title_pages_enabled() || !table_va) return;
+        std::uint64_t mirror = 0, available = 0;
+        if (!state_.context->console_va_span(table_va, leonida::ConsoleVaKind::descriptors, mirror, available)) return;
+        if (mirror >= state_.arena.size) return;
+        const std::uint32_t slots = std::min<std::uint32_t>(
+            max_descriptors, std::uint32_t(std::min<std::uint64_t>(available, state_.arena.size - mirror) / kDescriptorSize));
+        std::uint32_t decoded = 0, title_named = 0, other = 0;
+        for (std::uint32_t slot = 0; slot < slots; ++slot) {
+            const auto* words = reinterpret_cast<const std::uint32_t*>(state_.arena.mapped + mirror +
+                                                                       VkDeviceSize(slot) * kDescriptorSize);
+            leonida::gfx10::Buffer buffer{};
+            const leonida::gfx10::BufferWords descriptor{words[0], words[1], words[2], words[3]};
+            if (!leonida::gfx10::decode(descriptor, buffer) || !buffer.address) continue;
+            ++decoded;
+            const std::uint64_t bytes = buffer.stride ? std::uint64_t(buffer.stride) * buffer.num_records
+                                                      : std::uint64_t(buffer.num_records);
+            if (!bytes) continue;
+            std::uint64_t title = 0, room = 0;
+            if (state_.context->console_arena_span(buffer.address, title, room)) {
+                ++title_named;
+                console_pull_pages(title, std::min<std::uint64_t>(bytes, 1u << 20));
+                continue;
+            }
+            // Not yet rebased (a slot this submission did not refresh): the base is the title VA itself.
+            if (state_.context->console_va_span(buffer.address, leonida::ConsoleVaKind::buffer, title, room)) {
+                ++title_named;
+                console_pull_pages(buffer.address, std::min<std::uint64_t>(bytes, 1u << 20));
+            } else {
+                ++other;
+            }
+        }
+        // Bounded diagnostic: whether the constants/images a draw reads still name the title's pages (pulled here) or
+        // ordinary buffers the GPU already sees (nothing to pull).
+        static std::atomic<unsigned> logged{0};
+        if (logged.fetch_add(1, std::memory_order_relaxed) < 12)
+            std::fprintf(stderr,
+                         "[rt] d3d12: page table: VA 0x%llx, %u slot(s), %u V#, %u title-named (pulled), %u other\n",
+                         static_cast<unsigned long long>(table_va), slots, decoded, title_named, other);
+    }
     const VulkanDeviceInfo& info() const { return state_.info; }
     // Acceleration-structure resources work: KHR builds, or the XDXR records (which need the GPU address arena).
     bool acceleration_structures() const {

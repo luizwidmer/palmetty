@@ -1067,6 +1067,17 @@ public:
         replay_.sync_console_heaps = [this] {
             if (console_heap_sync_) console_heap_sync_();
         };
+        // The title's page content (docs/page_content.md): the device copies the bytes behind a title VA into its arena
+        // stand-in, and the data a descriptor table's V#s name, before the submission reads them.
+        replay_.pull_title_pages = [this](std::uint64_t va, std::uint64_t bytes) {
+            if (console_page_pull_) console_page_pull_(va, bytes);
+        };
+        replay_.pull_title_table = [this](std::uint64_t table_va, std::uint32_t max_descriptors) {
+            if (console_table_pull_) console_table_pull_(table_va, max_descriptors);
+        };
+        replay_.capture_attachment = [this](VkImage image, VkFormat format, VkExtent2D extent) {
+            arm_attachment_capture(image, format, extent);
+        };
         if (xdxr && loaded_) {
             xdxr_ = std::make_unique<XdxrBuilder>(get, device);
             if (xdxr_->loaded()) {
@@ -1372,6 +1383,35 @@ public:
     void sync_console_heaps() {
         if (console_heap_sync_) console_heap_sync_();
     }
+    // The title's page content (docs/page_content.md): the replay asks the device to copy the bytes behind a title VA
+    // into the arena range that stands in for it, and to pull the buffer data a descriptor table's V#s name, before the
+    // GPU reads them.
+    void set_console_page_pull(std::function<void(std::uint64_t, std::uint64_t)> pages,
+                               std::function<void(std::uint64_t, std::uint32_t)> table) {
+        std::unique_lock lock(resource_mutex_);
+        console_page_pull_ = std::move(pages);
+        console_table_pull_ = std::move(table);
+    }
+    // Diagnostic (docs/page_content.md): read the first draw's colour target back after its submission, so the frame's
+    // own bytes can be compared with what the present blits. Armed once per boot; the image's layout is restored.
+    void arm_attachment_capture(VkImage image, VkFormat format, VkExtent2D extent) {
+        capture_image_ = image;
+        capture_format_ = format;
+        capture_extent_ = extent;
+        capture_armed_.store(true, std::memory_order_relaxed);
+    }
+    // The arena span that stands in for a title span, and the reverse (arena span -> title span); used by the device's
+    // page pull to find source and destination.
+    bool console_va_span(std::uint64_t title, ConsoleVaKind kind, std::uint64_t& arena,
+                         std::uint64_t& available) const {
+        return console_vas_.rebase_span(title, kind, arena, available);
+    }
+    bool console_arena_span(std::uint64_t arena, std::uint64_t& title, std::uint64_t& available) const {
+        return console_vas_.title_span(arena, title, available);
+    }
+    void count_console_pages(std::uint64_t bytes) { console_vas_.count_pulled(bytes); }
+    std::uint64_t console_pulled_calls() const { return console_vas_.pulled_calls(); }
+    std::uint64_t console_pulled_bytes() const { return console_vas_.pulled_bytes(); }
 
     // Physical-device COLOR_ATTACHMENT format check for reinterpreted UAV clears.
     void set_color_attachment_format(std::function<bool(VkFormat)> check) {
@@ -1794,6 +1834,14 @@ private:
     // A resource or heap adds its range when it is created and removes it when it is destroyed.
     ConsoleVaMap console_vas_;
     std::function<void()> console_heap_sync_;  // the device's copy of its console heaps' bytes into their mirrors
+    std::function<void(std::uint64_t, std::uint64_t)> console_page_pull_;   // title pages -> arena stand-in
+    std::function<void(std::uint64_t, std::uint32_t)> console_table_pull_;  // a table's V# data -> arena stand-in
+    // The one-shot render-target readback of docs/page_content.md, armed by the first draw and taken after its
+    // submission completes.
+    VkImage capture_image_ = VK_NULL_HANDLE;
+    VkFormat capture_format_ = VK_FORMAT_UNDEFINED;
+    VkExtent2D capture_extent_{};
+    std::atomic<bool> capture_armed_{false};
     std::unordered_map<ResourceId, std::shared_ptr<SparseResource>> sparse_resources_;
     std::unordered_map<std::uintptr_t, ComputePipeline> pipelines_;
     std::unordered_map<std::uintptr_t, GraphicsPipeline> graphics_pipelines_;
@@ -2779,6 +2827,83 @@ private:
                                                  0, 1, &host, 0, nullptr, 0, nullptr);
             }
         }
+        // Diagnostic readback (docs/page_content.md): copy a 128x128 window of the first draw's colour target into host
+        // memory, then read it after this submission completes. The image is put back in the layout the tracker
+        // expects, so the capture changes no later command.
+        VkBuffer capture_buffer = VK_NULL_HANDLE;
+        VkDeviceMemory capture_memory = VK_NULL_HANDLE;
+        VkExtent2D capture_region{};
+        unsigned capture_texel = 0;
+        const bool capture = context_.capture_armed_.exchange(false) &&
+                             context_.capture_image_ != VK_NULL_HANDLE && context_.vk.vkCmdCopyImageToBuffer;
+        if (capture) {
+            switch (context_.capture_format_) {
+            case VK_FORMAT_R16G16B16A16_UNORM:
+            case VK_FORMAT_R16G16B16A16_SFLOAT: capture_texel = 8; break;
+            case VK_FORMAT_R32G32B32A32_SFLOAT: capture_texel = 16; break;
+            case VK_FORMAT_R32G32_UINT:
+            case VK_FORMAT_R32G32_SINT:
+            case VK_FORMAT_R32G32_SFLOAT: capture_texel = 8; break;
+            default: capture_texel = 4; break;
+            }
+            capture_region.width = std::min(128u, context_.capture_extent_.width);
+            capture_region.height = std::min(128u, context_.capture_extent_.height);
+            VkBufferCreateInfo buffer_info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+            buffer_info.size = VkDeviceSize(capture_region.width) * capture_region.height * capture_texel;
+            buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+            if (context_.vk.vkCreateBuffer(context_.device(), &buffer_info, nullptr, &capture_buffer) == VK_SUCCESS) {
+                VkMemoryRequirements requirements{};
+                context_.vk.vkGetBufferMemoryRequirements(context_.device(), capture_buffer, &requirements);
+                const auto& memory = context_.occlusion_resolve_memory_;
+                std::uint32_t type = memory.memoryTypeCount;
+                for (std::uint32_t i = 0; i < memory.memoryTypeCount; ++i) {
+                    if (!(requirements.memoryTypeBits & (1u << i))) continue;
+                    const VkMemoryPropertyFlags flags = memory.memoryTypes[i].propertyFlags;
+                    if (type == memory.memoryTypeCount) type = i;
+                    if ((flags & (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) ==
+                        (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) {
+                        type = i;
+                        break;
+                    }
+                }
+                VkMemoryAllocateInfo allocation{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+                allocation.allocationSize = requirements.size;
+                allocation.memoryTypeIndex = type;
+                if (type < memory.memoryTypeCount &&
+                    context_.vk.vkAllocateMemory(context_.device(), &allocation, nullptr, &capture_memory) ==
+                        VK_SUCCESS &&
+                    context_.vk.vkBindBufferMemory(context_.device(), capture_buffer, capture_memory, 0) == VK_SUCCESS) {
+                    VkImageMemoryBarrier to{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+                    to.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+                    to.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                    to.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    to.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    to.image = context_.capture_image_;
+                    to.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                    to.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+                    to.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                    context_.vk.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                                     VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &to);
+                    VkBufferImageCopy region{};
+                    region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                    region.imageExtent = {capture_region.width, capture_region.height, 1};
+                    context_.vk.vkCmdCopyImageToBuffer(command_buffer, context_.capture_image_,
+                                                       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, capture_buffer, 1, &region);
+                    to.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                    to.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+                    to.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                    to.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
+                    context_.vk.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                                     VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0,
+                                                     nullptr, 1, &to);
+                } else {
+                    context_.vk.vkDestroyBuffer(context_.device(), capture_buffer, nullptr);
+                    capture_buffer = VK_NULL_HANDLE;
+                    if (capture_memory) context_.vk.vkFreeMemory(context_.device(), capture_memory, nullptr);
+                    capture_memory = VK_NULL_HANDLE;
+                }
+            }
+        }
         const bool ended = context_.vk.vkEndCommandBuffer(command_buffer) == VK_SUCCESS;
         resource_lock.unlock();  // release resource_mutex_ before vkQueueSubmit while keeping tracker_lock held
         const bool wait_previous = ordered_timestamps && submitted_;
@@ -2832,6 +2957,44 @@ private:
         // Under tracker_mutex_, so no other flush comes between this submit and the set's note of whether it reached
         // the queue (it keeps a single upload obligation).
         if (bindless_commit) bindless_commit(submitted);
+        // The one-shot render-target readback (docs/page_content.md): drain this queue, read the copied window and say
+        // what the frame's own target contains. `capture_texel` bytes per pixel, first three channels.
+        if (capture && capture_memory && submitted) {
+            if (context_.vk.vkQueueWaitIdle(queue_) == VK_SUCCESS) {
+                void* mapped = nullptr;
+                if (context_.vk.vkMapMemory(context_.device(), capture_memory, 0, VK_WHOLE_SIZE, 0, &mapped) ==
+                    VK_SUCCESS) {
+                    const auto* bytes = static_cast<const std::uint8_t*>(mapped);
+                    const std::uint64_t pixels = std::uint64_t(capture_region.width) * capture_region.height;
+                    std::uint64_t sums[3] = {0, 0, 0}, non_black = 0, peak = 0;
+                    for (std::uint64_t i = 0; i < pixels; ++i) {
+                        const std::uint8_t* texel = bytes + i * std::size_t(capture_texel);
+                        const unsigned r = texel[0];
+                        const unsigned g = capture_texel > 1 ? texel[1] : 0;
+                        const unsigned b = capture_texel > 2 ? texel[2] : 0;
+                        sums[0] += r;
+                        sums[1] += g;
+                        sums[2] += b;
+                        if (r || g || b) ++non_black;
+                        peak = std::max<std::uint64_t>(peak, std::max(r, std::max(g, b)));
+                    }
+                    std::fprintf(stderr,
+                                 "[rt] replay: render-target readback: %ux%u at the target's origin of %ux%u, %u-byte "
+                                 "texel: mean %llu %llu %llu, non-black %llu/%llu, peak %llu\n",
+                                 capture_region.width, capture_region.height, context_.capture_extent_.width,
+                                 context_.capture_extent_.height, capture_texel,
+                                 static_cast<unsigned long long>(sums[0] / (pixels ? pixels : 1)),
+                                 static_cast<unsigned long long>(sums[1] / (pixels ? pixels : 1)),
+                                 static_cast<unsigned long long>(sums[2] / (pixels ? pixels : 1)),
+                                 static_cast<unsigned long long>(non_black),
+                                 static_cast<unsigned long long>(pixels),
+                                 static_cast<unsigned long long>(peak));
+                    context_.vk.vkUnmapMemory(context_.device(), capture_memory);
+                }
+            }
+        }
+        if (capture_buffer) context_.vk.vkDestroyBuffer(context_.device(), capture_buffer, nullptr);
+        if (capture_memory) context_.vk.vkFreeMemory(context_.device(), capture_memory, nullptr);
         tracker_lock.unlock();
         return submitted ? ReplayResult::success : ReplayResult::unsupported;
     }
