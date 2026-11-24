@@ -21,12 +21,15 @@
 //
 // Decoded vs unknown (docs/graphics_record.md has the field table with the evidence for every row):
 //   decoded: the six pointer/size pairs and their offsets, which slot/stage each pair is, the record's measured size
-//            envelope (state and input-layout ranges, program size range, kind-2 blob record envelope), the input
-//            layout's 0x50-byte header, its element count and its per-element records (a length-prefixed semantic name
-//            and a 24-byte attribute block of six words), and the stage blob's kind word, size word, 0x40 head tag,
-//            0x41/0x42/0x43 record tags, 16-byte source digest and the 12 zero bytes after it.
-//   unknown, kept raw: the whole fixed-function state blob (no word's meaning is measured), the meaning of the input
-//            layout's attribute words (this file keeps all six verbatim; graphics_pso::build decides word 1 is the
+//            envelope (state and input-layout ranges, program size range, kind-2 blob record envelope), the state
+//            blob's measured container (its two size families, the stage-block/common-block boundaries and the
+//            varying tail, docs/state_blob.md), the input layout's 0x50-byte header, its element count and its
+//            per-element records (a length-prefixed semantic name and a 24-byte attribute block of six words), and the
+//            stage blob's kind word, size word, 0x40 head tag, 0x41/0x42/0x43 record tags, 16-byte source digest and
+//            the 12 zero bytes after it.
+//   unknown, kept raw: every fixed-function word of the state blob (its container decodes; no rasterizer, blend,
+//            depth-stencil, topology, sample or attachment field is measured, docs/state_blob.md), the meaning of the
+//            input layout's attribute words (this file keeps all six verbatim; graphics_pso::build decides word 1 is the
 //            format and word 3 the aligned byte offset from the measured values, docs/input_layout.md), and the stage
 //            blob's head words and 0x41/0x42 record bodies. They stay unknown on purpose: a guessed format or a
 //            guessed state produces a wrong PSO, which is far harder to find than a refusal.
@@ -134,9 +137,10 @@ struct Record {
 
 // Parses the record's own bytes. `available` must cover kDescriptorValidatedBytes; the record's tail beyond that is
 // ignored. Never dereferences `root_signature`, the blob pointers or the program pointers: the blob decoders take the
-// spans this fills in. Returns false on any inconsistency (short read, a size outside the measured range, a half-set
-// pair, a non-zero unused pair, a non-zero byte where the measurement says zero, zero stages, or vertex and mesh
-// stages together).
+// spans this fills in. Returns false on any inconsistency (short read, a size outside the measured range, a state size
+// in a measured envelope that is neither measured family or that disagrees with the record's programmable stage - the
+// vertex family is 380 + 8*k and the mesh family 464 + 8*k, docs/state_blob.md - a half-set pair, a non-zero unused
+// pair, a non-zero byte where the measurement says zero, zero stages, or vertex and mesh stages together).
 bool decode(const void* descriptor, std::size_t available, Record* out);
 
 // ---- The input layout -------------------------------------------------------------------------------------------
@@ -164,17 +168,82 @@ bool decode_input_layout(Span blob, std::vector<Element>* out);
 
 // ---- The fixed-function state blob ------------------------------------------------------------------------------
 
-// The measured 380..520-byte state blob. No word's meaning is measured, so this struct decodes no field: it validates
-// the size envelope and keeps every word verbatim under an explicit unknown marker. The converter must not infer
-// rasterizer/blend/depth-stencil/sample/topology state from these words.
+// The 380..520-byte blob is the console driver's serialized graphics-pipeline state record (docs/state_blob.md). This
+// decoder proves its container and copies the words out; it decodes no rasterizer, blend, depth-stencil, sample,
+// topology, strip-cut or attachment field, because no word's meaning is pinned by a measurement of this title's data.
+//
+// Measured on this title's whole library (5,680 distinct state blobs, referenced by 25,471 graphics records):
+//
+//   * two size families: a vertex family 380 + 8*k, k = 0..5, and a mesh family 464 + 8*k, k = 0..7. The family is the
+//     record's programmable stage: every one of the 13,409 vertex-family records names a VS slot and every one of the
+//     12,062 mesh-family records names an MS slot (and no record names the other).
+//   * the fixed layout is 40 header bytes, then a stage block - 76 bytes for the vertex family, 160 for the mesh
+//     family - then a 168-byte block shared by both families, then the variable region. So the variable region starts
+//     at 0x11C for the vertex family and 0x170 for the mesh family.
+//   * +0x28 holds (variable payload bytes << 16) | variable-region offset; the payload is size - offset - 28, so the
+//     variable region is 28 header bytes plus 68 + 8*k payload bytes, and the whole blob is filled exactly.
+//   * the header words are the same in every measured blob apart from the varying tail's count and three flag sets:
+//     +0x00 is 0x4005D800 with only bits 3 and 4 varying, +0x04 is 4 (vertex family) or 6 (mesh family), +0x08 is
+//     0x00100060, +0x0C is (the item count << 1) with flag bits {0, 0x20040, 0x400C0}, and +0x10 is 0xB50516A0.
+//
+// What the variable items and the flag bits mean is not measured, so they are kept raw; see docs/state_blob.md for the
+// histogram of what this rule decodes and what it refuses.
+enum class StateFamily {
+    kVertex,
+    kMesh,
+};
+
+// "vertex" or "mesh": the stage family the state record's size names.
+const char* state_family_name(StateFamily family);
+
+// The measured shape of the state record. All numbers are offsets into the blob or measured sizes; they are checks,
+// not decoded state values.
+inline constexpr std::size_t kStateVertexFamilyBaseBytes = 380;  // 380 + 8*k
+inline constexpr std::size_t kStateVertexFamilyMaxItems = 5;
+inline constexpr std::size_t kStateMeshFamilyBaseBytes = 464;  // 464 + 8*k
+inline constexpr std::size_t kStateMeshFamilyMaxItems = 7;
+inline constexpr std::size_t kStateFamilyStepBytes = 8;  // one varying-tail item
+inline constexpr std::size_t kStateHeaderBytes = 40;    // +0x00..+0x28
+inline constexpr std::size_t kStateVertexStageBlockBytes = 76;  // +0x28..+0x74
+inline constexpr std::size_t kStateMeshStageBlockBytes = 160;   // +0x28..+0xC8
+inline constexpr std::size_t kStateCommonBlockBytes = 168;      // then 0x74..0x11C (vertex) or 0xC8..0x170 (mesh)
+inline constexpr std::size_t kStateVariableHeaderBytes = 28;    // the variable region's own header
+inline constexpr std::size_t kStateVariablePayloadBaseBytes = 68;  // plus 8 per item
+inline constexpr std::size_t kStateVariablePairOffset = 0x28;   // (payload << 16) | variable-region offset
+inline constexpr std::size_t kStateItemCountOffset = 0x0C;      // item count << 1, plus flags
+inline constexpr std::uint32_t kStateHeaderWord00Base = 0x4005D800u;   // +0x00: only bits 3 and 4 vary
+inline constexpr std::uint32_t kStateHeaderWord00Flags = 0x18u;
+inline constexpr std::uint32_t kStateHeaderWord08 = 0x00100060u;  // +0x08
+inline constexpr std::uint32_t kStateHeaderWord10 = 0xB50516A0u;  // +0x10
+inline constexpr std::uint32_t kStateStageWordVertex = 4;         // +0x04, vertex family
+inline constexpr std::uint32_t kStateStageWordMesh = 6;           // +0x04, mesh family
+inline constexpr std::uint32_t kStateItemCountMask = 0x0Fu;       // the measured item count is << 1
+inline constexpr std::uint32_t kStateItemCountFlags[3] = {0x0u, 0x20040u, 0x400C0u};  // measured flag sets
+
+// The measured 380..520-byte state blob, as its container is decoded (docs/state_blob.md). `raw` keeps every word
+// verbatim: the decoded fields are the container's shape, not the fixed-function state. The converter must not infer
+// rasterizer/blend/depth-stencil/sample/topology/attachment state from these words; graphics_pso::
+// decode_fixed_function_state() refuses all eight fields by name.
 struct State {
     static constexpr std::size_t kMinBytes = kStateMinBytes;
     static constexpr std::size_t kMaxBytes = kStateMaxBytes;
-    std::size_t size = 0;
-    std::vector<std::uint32_t> raw;  // all words of the blob, unknown
+    std::size_t size = 0;                          // the blob's own size
+    StateFamily family = StateFamily::kVertex;     // the size family, which names the record's programmable stage
+    std::size_t stage_block_bytes = kStateVertexStageBlockBytes;  // +0x28..: 76 (vertex) or 160 (mesh)
+    std::size_t common_block_bytes = kStateCommonBlockBytes;      // the block shared by both families
+    std::size_t variable_offset = 0;               // where the variable region starts (0x11C or 0x170)
+    std::size_t variable_bytes = 0;                // size - variable_offset (96 + 8*k)
+    std::size_t variable_item_count = 0;           // k; what an item means is not decoded
+    std::size_t variable_payload_bytes = 0;        // 68 + 8*k
+    std::uint32_t item_count_word = 0;             // +0x0C verbatim: the item count << 1 with the measured flag bits
+    std::uint32_t header_word00 = 0;               // +0x00 verbatim: 0x4005D800 with the measured flag bits
+    std::vector<std::uint32_t> raw;                // every word of the blob; no fixed-function field is decoded
 };
 
-// Validates the size envelope (380..520 bytes, a multiple of 4) and copies the words out. Returns false otherwise.
+// Validates the measured container exactly - the size family and its step, the header words, the item-count word, the
+// variable-region pair, and that the blob is filled to its end with 28 + 68 + 8*k variable bytes - then copies the
+// words out. Returns false for any other shape (including a size in the measured 380..520 envelope that no measured
+// state has), naming nothing: the caller refuses the record. The fixed-function fields stay undecoded.
 bool decode_state(Span blob, State* out);
 
 // ---- The kind-2 stage blob --------------------------------------------------------------------------------------

@@ -54,6 +54,10 @@ const char* stage_slot_name(int slot) {
     }
 }
 
+const char* state_family_name(StateFamily family) {
+    return family == StateFamily::kVertex ? "vertex" : "mesh";
+}
+
 bool decode(const void* descriptor, std::size_t available, Record* out) {
     if (!out) return false;
     if (!descriptor) return false;
@@ -112,6 +116,22 @@ bool decode(const void* descriptor, std::size_t available, Record* out) {
         return false;
     };
     if (has_stage(kStageSlotVs) && has_stage(kStageSlotMs)) return false;
+
+    // The state blob's size family names the record's programmable stage, and the measurements agree on all 25,471
+    // records: the vertex family (380 + 8*k) only on records with a VS slot, the mesh family (464 + 8*k) only on
+    // records with an MS slot. A size in the envelope that is neither family, or one that disagrees with the slots, is
+    // a record shape this decoder was not measured on (docs/state_blob.md).
+    const bool state_vertex_family =
+        state.size >= kStateVertexFamilyBaseBytes &&
+        state.size <= kStateVertexFamilyBaseBytes + kStateFamilyStepBytes * kStateVertexFamilyMaxItems &&
+        (state.size - kStateVertexFamilyBaseBytes) % kStateFamilyStepBytes == 0;
+    const bool state_mesh_family =
+        state.size >= kStateMeshFamilyBaseBytes &&
+        state.size <= kStateMeshFamilyBaseBytes + kStateFamilyStepBytes * kStateMeshFamilyMaxItems &&
+        (state.size - kStateMeshFamilyBaseBytes) % kStateFamilyStepBytes == 0;
+    if (!state_vertex_family && !state_mesh_family) return false;
+    if (has_stage(kStageSlotVs) && !state_vertex_family) return false;
+    if (has_stage(kStageSlotMs) && !state_mesh_family) return false;
 
     // Everything after the slot pairs is zero to +0x108 in every measured sample. A non-zero byte there is a shape
     // this decoder was not measured on; refuse instead of silently ignoring a field we do not know.
@@ -179,8 +199,69 @@ bool decode_state(Span blob, State* out) {
     if (blob.size < kStateMinBytes || blob.size > kStateMaxBytes) return false;
     if (blob.size % 4 != 0) return false;  // the blob is read as 32-bit words in the measurements
 
+    // The size family, and the item count its size step gives. 421..463 bytes is inside the measured envelope but is
+    // no measured state shape (the two families are 380 + 8*k, k = 0..5, and 464 + 8*k, k = 0..7), so it is refused
+    // rather than fitted to whichever family it is nearer.
     State state;
+    std::size_t base = 0;
+    if (blob.size <= kStateVertexFamilyBaseBytes + kStateFamilyStepBytes * kStateVertexFamilyMaxItems) {
+        state.family = StateFamily::kVertex;
+        state.stage_block_bytes = kStateVertexStageBlockBytes;
+        base = kStateVertexFamilyBaseBytes;
+    } else if (blob.size >= kStateMeshFamilyBaseBytes) {
+        state.family = StateFamily::kMesh;
+        state.stage_block_bytes = kStateMeshStageBlockBytes;
+        base = kStateMeshFamilyBaseBytes;
+    } else {
+        return false;
+    }
+    if ((blob.size - base) % kStateFamilyStepBytes != 0) return false;
+    const std::size_t items = (blob.size - base) / kStateFamilyStepBytes;
+    const std::size_t max_items =
+        state.family == StateFamily::kVertex ? kStateVertexFamilyMaxItems : kStateMeshFamilyMaxItems;
+    if (items > max_items) return false;
+
+    // The variable region follows the same layout in both families: 40 header bytes, the family's stage block, the
+    // 168-byte shared block, then 28 + 68 + 8*k bytes, which is the blob's end exactly.
+    const std::size_t variable_offset =
+        kStateHeaderBytes + state.stage_block_bytes + kStateCommonBlockBytes;
+    const std::size_t payload_bytes =
+        blob.size - variable_offset - kStateVariableHeaderBytes;  // 68 + 8*k when filled exactly
+    if (payload_bytes != kStateVariablePayloadBaseBytes + kStateFamilyStepBytes * items) return false;
+
+    // The header words every measured blob carries. A deviating word is a shape this decoder was not measured on, so
+    // it refuses instead of keeping a word the measurement does not explain.
+    const std::uint32_t word00 = load_u32(blob.data + 0x00);
+    if ((word00 & ~kStateHeaderWord00Flags) != kStateHeaderWord00Base) return false;
+    const std::uint32_t stage_word = load_u32(blob.data + 0x04);
+    const std::uint32_t expected_stage_word =
+        state.family == StateFamily::kVertex ? kStateStageWordVertex : kStateStageWordMesh;
+    if (stage_word != expected_stage_word) return false;
+    if (load_u32(blob.data + 0x08) != kStateHeaderWord08) return false;
+    const std::uint32_t count_word = load_u32(blob.data + kStateItemCountOffset);
+    // The measured item-count word is (count * 2) in its low nibble plus one of three measured flag sets. 2*k fits the
+    // nibble for k = 0..7, which is both families' bound.
+    if ((count_word & kStateItemCountMask) != static_cast<std::uint32_t>(items * 2)) return false;
+    const std::uint32_t count_flags = count_word & ~kStateItemCountMask;
+    bool known_flags = false;
+    for (const std::uint32_t flags : kStateItemCountFlags) known_flags = known_flags || count_flags == flags;
+    if (!known_flags) return false;
+    if (load_u32(blob.data + 0x10) != kStateHeaderWord10) return false;
+
+    // +0x28: the variable region's offset in the high 16 bits and its payload length in the low ones, as the measured
+    // pair spells it: (payload << 16) | offset.
+    const std::uint32_t pair = load_u32(blob.data + kStateVariablePairOffset);
+    const std::uint32_t expected_pair =
+        (static_cast<std::uint32_t>(payload_bytes) << 16) | static_cast<std::uint32_t>(variable_offset);
+    if (pair != expected_pair) return false;
+
     state.size = blob.size;
+    state.variable_offset = variable_offset;
+    state.variable_bytes = blob.size - variable_offset;
+    state.variable_item_count = items;
+    state.variable_payload_bytes = payload_bytes;
+    state.item_count_word = count_word;
+    state.header_word00 = word00;
     state.raw.resize(blob.size / 4);
     std::memcpy(state.raw.data(), blob.data, blob.size);
     *out = std::move(state);

@@ -14,8 +14,9 @@
 // shader index themselves (runtime/test/graphics_pso_test.cpp).
 //
 // What the console record does not yield is an explicit input, never a default: the root signature (the decoder copies
-// only the pointer value) and the whole fixed-function state, because no word of the 380..520-byte state blob is decoded
-// (docs/graphics_record.md section 4). GraphicsPsoInputs::defaults is that state, every field the caller's, and
+// only the pointer value) and the whole fixed-function state, because the 380..520-byte state blob's container decodes
+// but no word of it is pinned to a D3D12 field (docs/state_blob.md) - decode_fixed_function_state() refuses all eight
+// fields by name and returns false. GraphicsPsoInputs::defaults is that state, every field the caller's, and
 // documented_default_state() is the one set the project documents as the measurement stand-in for the undecoded blob.
 // What the record cannot prove is a refusal with the field named in `why`, never a guess: a layout element whose format
 // word is not one of the measured DXGI values, whose input slot, input-slot class or instance step rate is not the
@@ -23,7 +24,8 @@
 // is refused by name (docs/input_layout.md); nothing is mapped by analogy.
 //
 // docs/graphics_pso.md has the input contract, the refusal table, the documented default set and the wiring;
-// docs/input_layout.md has the measured input-layout element table and the format-word decision.
+// docs/input_layout.md has the measured input-layout element table and the format-word decision; docs/state_blob.md has
+// the state record's measured container and the histogram of what decodes and what refuses.
 #pragma once
 
 #include <windows.h>
@@ -109,6 +111,38 @@ struct FixedFunctionState {
 // off, sample count 1 with the full mask. It is a measurement stand-in, not the console's state: passing it is a
 // decision the caller makes and logs (the create_standin_graphics_pipeline defaults are the same set).
 FixedFunctionState documented_default_state();
+
+// Which of FixedFunctionState's eight fields a decoded state record yielded. The state blob's container decodes
+// (rt::graphics_record::decode_state, docs/state_blob.md) but no measurement of this title's data pins any of its
+// words to a fixed-function field, so every member is false today; the struct exists so the refusal is per field and
+// the slot-57 histogram can key on the field that stops a decode.
+struct FixedFunctionFieldStatus {
+    bool rasterizer = false;
+    bool blend = false;
+    bool depth_stencil = false;
+    bool topology_type = false;
+    bool strip_cut = false;
+    bool sample_count = false;
+    bool sample_quality = false;
+    bool sample_mask = false;
+};
+
+// The eight field names FixedFunctionFieldStatus reports, in the order above (for logs and tests).
+inline constexpr const char* kFixedFunctionFieldNames[8] = {
+    "rasterizer", "blend", "depth_stencil", "topology_type", "strip_cut", "sample_count", "sample_quality",
+    "sample_mask",
+};
+
+// Tries to fill `out` with the fixed-function state the decoded state record carries. Returns false, because the
+// 380..520-byte state record is the console driver's serialized pipeline state (docs/state_blob.md): its container is
+// decoded, but no word of it is pinned to a D3D12 rasterizer, blend, depth-stencil, topology, strip-cut or sample
+// field by any measurement of this title's data, so filling `out` would be a guess. `why` names every refused field
+// and the histogram field prefix is `state.fixed_function`; `fields` (when given) is set to all-false, and `out` is
+// untouched. A caller that must still build uses documented_default_state() and logs the substitution, which is what
+// the slot-57 wiring does (docs/slot57_wiring.md). A state record the container decoder refused (State::size 0) is
+// refused as `state` instead, because nothing at all was decoded.
+bool decode_fixed_function_state(const rt::graphics_record::State& state, FixedFunctionState* out,
+                                 FixedFunctionFieldStatus* fields, std::string* why);
 
 // One input-layout format word this tree has measured, with the DXGI format it means and its bytes per vertex.
 struct InputFormat {

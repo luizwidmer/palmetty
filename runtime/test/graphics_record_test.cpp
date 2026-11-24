@@ -1,17 +1,20 @@
 // Synthetic blobs for runtime/src/graphics_record.*: the slot-57 record's six pointer/size pairs, its fixed-function
 // state blob, its input-layout blob and two kind-2 stage blobs, all built byte by byte here. Nothing in this file is
-// game data: the state blob's first words are the raw words the measurements quote (docs/graphics_record.md), and
-// every other byte is a pattern this test chose.
+// game data: the state blob's container words are the structural words the measurements quote (docs/state_blob.md),
+// and every other byte is a pattern this test chose.
 //
 // Covered: a PS+VS record that decodes to the expected spans/offsets; the decoder promises not to read through the
 // record's pointers (a record full of fake pointers still decodes); an 80-byte mesh input layout with no elements; the
 // measured input-layout element table (count at +0x4C, then per element a u32 name length incl NUL, the name and a
-// 24-byte attribute block, zero-padded to a 4-byte boundary) on all six measured shapes; every measured bound
-// (380..520 B state, 80..340 B layout, 52..239,464 B program, 0x10 + 32*k stage blob) on both sides; and the malformed
-// cases: a short descriptor, zero stages, half-set pairs, a non-zero reserved byte, a vertex and mesh stage together,
-// an input layout whose count, names, lengths, padding or fill are not the measured shape (including the refuted
-// contiguous-names form), a stage blob whose kind, size word, 0x40 head tag, tag order, final 0x43 record or 12 zero
-// bytes disagree. It prints the decoded/unknown field table so the boundary is visible without reading the header.
+// 24-byte attribute block, zero-padded to a 4-byte boundary) on all six measured shapes; the state blob's measured
+// container on all fourteen size shapes (two families, the variable-region pair, the header constants) and the
+// state-size/stage-family cross-check; every measured bound (380..520 B state, 80..340 B layout, 52..239,464 B
+// program, 0x10 + 32*k stage blob) on both sides; and the malformed cases: a short descriptor, zero stages, half-set
+// pairs, a non-zero reserved byte, a vertex and mesh stage together, a state size no measured family has or one that
+// disagrees with the record's stages, a state header word outside the measurement, an input layout whose count, names,
+// lengths, padding or fill are not the measured shape (including the refuted contiguous-names form), a stage blob whose
+// kind, size word, 0x40 head tag, tag order, final 0x43 record or 12 zero bytes disagree. It prints the
+// decoded/unknown field table so the boundary is visible without reading the header.
 
 #include "../src/graphics_record.h"
 
@@ -59,17 +62,38 @@ void put_span_pair(Bytes* bytes, std::size_t at, const Bytes& blob) {
     put_u64(bytes, at + 8, blob.size());
 }
 
-// The measured 388-byte state sample: +0x00..+0x14 words, the 0x40 word at +0x150, four trailing zero bytes.
-Bytes make_state_blob() {
-    Bytes blob(388, 0);
-    put_u32(&blob, 0x00, 0x4005d808u);
-    put_u32(&blob, 0x04, 0x00000004u);
-    put_u32(&blob, 0x08, 0x00100060u);
-    put_u32(&blob, 0x0c, 0x00020042u);
-    put_u32(&blob, 0x10, 0xb50516a0u);
-    put_u32(&blob, 0x150, 0x00000040u);
+// A state blob in the measured container shape (docs/state_blob.md): the vertex family is 380 + 8*k (k 0..5), the
+// mesh family 464 + 8*k (k 0..7); a shape carries the measured header words, the variable-region pair and zeros
+// elsewhere. The words are structural, not this title's state: the decoder keeps them all raw.
+Bytes make_state_shape(std::size_t size) {
+    const std::size_t vertex_max =
+        rt::graphics_record::kStateVertexFamilyBaseBytes +
+        rt::graphics_record::kStateFamilyStepBytes * rt::graphics_record::kStateVertexFamilyMaxItems;
+    const bool vertex_family = size <= vertex_max;
+    const std::size_t base = vertex_family ? rt::graphics_record::kStateVertexFamilyBaseBytes
+                                           : rt::graphics_record::kStateMeshFamilyBaseBytes;
+    const std::size_t stage_bytes = vertex_family ? rt::graphics_record::kStateVertexStageBlockBytes
+                                                  : rt::graphics_record::kStateMeshStageBlockBytes;
+    const std::size_t variable_at =
+        rt::graphics_record::kStateHeaderBytes + stage_bytes + rt::graphics_record::kStateCommonBlockBytes;
+    const std::size_t items = (size - base) / rt::graphics_record::kStateFamilyStepBytes;
+    Bytes blob(size, 0);
+    put_u32(&blob, 0x00, rt::graphics_record::kStateHeaderWord00Base | (items != 0 ? 0x08u : 0u));
+    put_u32(&blob, 0x04, vertex_family ? rt::graphics_record::kStateStageWordVertex
+                                       : rt::graphics_record::kStateStageWordMesh);
+    put_u32(&blob, 0x08, rt::graphics_record::kStateHeaderWord08);
+    put_u32(&blob, 0x0c, static_cast<std::uint32_t>(items * 2) | (items != 0 ? 0x20040u : 0u));
+    put_u32(&blob, 0x10, rt::graphics_record::kStateHeaderWord10);
+    const std::uint32_t payload =
+        static_cast<std::uint32_t>(size - variable_at - rt::graphics_record::kStateVariableHeaderBytes);
+    put_u32(&blob, rt::graphics_record::kStateVariablePairOffset,
+            (payload << 16) | static_cast<std::uint32_t>(variable_at));
+    put_u32(&blob, 0x150, 0x00000040u);  // a state word the measurements quote: kept raw, never interpreted
     return blob;
 }
+
+// The measured 388-byte state sample's shape (the vertex family, k = 1).
+Bytes make_state_blob() { return make_state_shape(388); }
 
 // One element of the measured input-layout table: its printable name and its six attribute words (docs/input_layout.md).
 // Attribute word 1 is the format and word 3 the aligned byte offset in the measured samples; every other word is 0.
@@ -259,35 +283,93 @@ void test_state() {
     const Fixture fixture;
     State state;
     check(rt::graphics_record::decode_state(Span{fixture.state.data(), fixture.state.size()}, &state),
-          "state: the 388-byte sample decodes");
-    check(state.size == 388, "state: the size is kept");
-    check(state.raw.size() == 388 / 4, "state: every word is kept");
+          "state: the 388-byte measured-container sample decodes");
+    check(state.size == 388 && state.raw.size() == 388 / 4,
+          "state: the size is kept and every word is copied");
+    check(state.family == rt::graphics_record::StateFamily::kVertex, "state: 388 B is the vertex family");
+    check(state.stage_block_bytes == rt::graphics_record::kStateVertexStageBlockBytes &&
+              state.common_block_bytes == rt::graphics_record::kStateCommonBlockBytes,
+          "state: the vertex stage block is 76 B and the shared block 168 B");
+    check(state.variable_offset == 0x11cu && state.variable_bytes == 104 && state.variable_item_count == 1 &&
+              state.variable_payload_bytes == 76,
+          "state: k = 1 puts a 104-byte variable region at 0x11C (28 header + 76 payload)");
+    check(state.header_word00 == 0x4005d808u, "state: +0x00 is kept with its measured flag bits");
+    check(state.item_count_word == 0x00020042u, "state: +0x0C is the item count << 1 with its measured flags");
+
+    // The words are kept verbatim and are not interpreted: the measured sample words and a later state word.
     const std::uint32_t measured[5] = {0x4005d808u, 0x00000004u, 0x00100060u, 0x00020042u, 0xb50516a0u};
     bool measured_kept = true;
     for (std::size_t word = 0; word < 5; ++word) measured_kept = measured_kept && state.raw[word] == measured[word];
     check(measured_kept, "state: the measured sample words are kept verbatim");
     check(state.raw[0x150 / 4] == 0x40, "state: the 0x40 word at +0x150 is kept raw, not interpreted");
-    check(state.raw.back() == 0 && state.raw[state.raw.size() - 2] == 0,
-          "state: the trailing zero bytes are kept as words");
 
-    // Measured envelope: 380..520 bytes and a whole number of words.
-    const std::size_t accepted[3] = {380, 388, 520};
-    for (const std::size_t size : accepted) {
-        Bytes blob(size, 0);
-        State boundary;
-        check(rt::graphics_record::decode_state(Span{blob.data(), blob.size()}, &boundary),
-              "state: a measured-size blob is accepted");
-        check(boundary.size == size, "state: the accepted size is kept");
+    // All fourteen measured size shapes decode: the vertex family 380 + 8*k (k 0..5) and the mesh family
+    // 464 + 8*k (k 0..7). The item count, the variable-region offset and the payload follow the size.
+    const std::size_t shapes[14] = {380, 388, 396, 404, 412, 420, 464, 472, 480, 488, 496, 504, 512, 520};
+    for (const std::size_t size : shapes) {
+        const Bytes blob = make_state_shape(size);
+        State decoded;
+        check(rt::graphics_record::decode_state(Span{blob.data(), blob.size()}, &decoded),
+              "state: a measured size shape decodes");
+        const bool mesh = size >= rt::graphics_record::kStateMeshFamilyBaseBytes;
+        const std::size_t base = mesh ? rt::graphics_record::kStateMeshFamilyBaseBytes
+                                      : rt::graphics_record::kStateVertexFamilyBaseBytes;
+        const std::size_t stage_bytes = mesh ? rt::graphics_record::kStateMeshStageBlockBytes
+                                             : rt::graphics_record::kStateVertexStageBlockBytes;
+        const std::size_t items = (size - base) / rt::graphics_record::kStateFamilyStepBytes;
+        check(decoded.size == size && decoded.family == (mesh ? rt::graphics_record::StateFamily::kMesh
+                                                              : rt::graphics_record::StateFamily::kVertex) &&
+                  decoded.stage_block_bytes == stage_bytes && decoded.variable_item_count == items &&
+                  decoded.variable_offset == rt::graphics_record::kStateHeaderBytes + stage_bytes +
+                                                 rt::graphics_record::kStateCommonBlockBytes &&
+                  decoded.variable_payload_bytes ==
+                      rt::graphics_record::kStateVariablePayloadBaseBytes +
+                          rt::graphics_record::kStateFamilyStepBytes * items &&
+                  decoded.variable_bytes == rt::graphics_record::kStateVariableHeaderBytes + decoded.variable_payload_bytes,
+              "state: the shape's family, stage block, item count, variable region and payload follow the measurement");
     }
-    const std::size_t rejected[3] = {376, 379, 524};
-    for (const std::size_t size : rejected) {
-        Bytes blob(size, 0);
+
+    // Sizes inside the measured 380..520 envelope that no measured state has: the 421..463 gap between the families,
+    // and a size off a family's 8-byte step.
+    const std::size_t no_family[4] = {424, 436, 452, 460};
+    for (const std::size_t size : no_family) {
+        const Bytes blob(size, 0);
+        check(!rt::graphics_record::decode_state(Span{blob.data(), blob.size()}, &state),
+              "state: a size in the 421..463 gap between the two measured families is refused");
+    }
+    const std::size_t outside[3] = {376, 379, 524};
+    for (const std::size_t size : outside) {
+        const Bytes blob(size, 0);
         check(!rt::graphics_record::decode_state(Span{blob.data(), blob.size()}, &state),
               "state: a size outside 380..520 is refused");
     }
     Bytes not_words(382, 0);
     check(!rt::graphics_record::decode_state(Span{not_words.data(), not_words.size()}, &state),
           "state: a size that is not a whole number of words is refused");
+
+    // Each measured header word is a check: one word away from the measurement is a shape the decoder was not
+    // measured on, so it refuses instead of keeping a word it cannot explain.
+    struct Broken {
+        std::size_t at;
+        std::uint32_t value;
+        const char* what;
+    };
+    const Broken broken[] = {
+        {0x00, 0x4005dc00u, "state: +0x00 outside 0x4005D800's measured flag bits is refused"},
+        {0x04, rt::graphics_record::kStateStageWordMesh,
+         "state: the mesh stage word on a vertex-family blob is refused"},
+        {0x08, 0x00100061u, "state: +0x08 off the measured constant is refused"},
+        {0x0c, 0x00020044u, "state: +0x0C whose count nibble disagrees with the size step is refused"},
+        {0x0c, 0x00030042u, "state: +0x0C with an unmeasured flag set is refused"},
+        {0x10, 0xb50516a1u, "state: +0x10 off the measured constant is refused"},
+        {0x28, 0x004c011du, "state: +0x28 off the measured variable-region pair is refused"},
+    };
+    for (const Broken& bad : broken) {
+        Bytes blob = make_state_shape(388);
+        put_u32(&blob, bad.at, bad.value);
+        check(!rt::graphics_record::decode_state(Span{blob.data(), blob.size()}, &state), bad.what);
+    }
+
     check(!rt::graphics_record::decode_state(Span{nullptr, 388}, &state), "state: a null blob is refused");
     check(!rt::graphics_record::decode_state(Span{fixture.state.data(), fixture.state.size()}, nullptr),
           "state: a null output is refused");
@@ -579,10 +661,28 @@ void test_record_malformed() {
 
     Bytes ms_and_ps = vs_and_ms;
     for (std::size_t at = 0x48; at < 0x68; ++at) ms_and_ps[at] = 0;  // drop the VS slot
+    const Bytes mesh_state = make_state_shape(464);  // the measured mesh family
+    put_span_pair(&ms_and_ps, 0x08, mesh_state);
     check(rt::graphics_record::decode(ms_and_ps.data(), ms_and_ps.size(), &record),
           "decode: a pixel and a mesh stage pair is accepted");
     check(record.stage_count == 2 && record.stages[1].slot == rt::graphics_record::kStageSlotMs,
           "decode: the mesh stage is slot 2");
+
+    // The state blob's size family names the record's programmable stage (docs/state_blob.md): a mesh record whose
+    // state is the vertex family, and a vertex record whose state is the mesh family, are both refused.
+    Bytes mesh_with_vertex_state = ms_and_ps;
+    put_span_pair(&mesh_with_vertex_state, 0x08, make_state_shape(388));
+    check(!rt::graphics_record::decode(mesh_with_vertex_state.data(), mesh_with_vertex_state.size(), &record),
+          "decode: a mesh record with a vertex-family state size is refused");
+    Bytes vertex_with_mesh_state = fixture.descriptor;
+    put_span_pair(&vertex_with_mesh_state, 0x08, mesh_state);
+    check(!rt::graphics_record::decode(vertex_with_mesh_state.data(), vertex_with_mesh_state.size(), &record),
+          "decode: a vertex record with a mesh-family state size is refused");
+    // A state size inside the measured envelope that is neither family (the 421..463 gap) is refused at the record.
+    Bytes gap_state = fixture.descriptor;
+    put_span_pair(&gap_state, 0x08, Bytes(424, 0));
+    check(!rt::graphics_record::decode(gap_state.data(), gap_state.size(), &record),
+          "decode: a state size in the 421..463 gap is refused at the record");
 
     // A pixel-only record is a subset the measurements do not forbid.
     Bytes ps_only = fixture.descriptor;
@@ -616,11 +716,17 @@ void print_findings() {
          "every measured sample is zero to +0x108; a non-zero byte is refused"},
         {"record tail +0x108..", "unknown",
          "unidentified tail; not represented, ignored by decode()"},
-        {"State.size", "decoded (range check)", "380..520 B, a whole number of 32-bit words"},
+        {"State container", "decoded", "the measured state-record container: two size families, stage/common blocks, "
+                                       "the variable region and its pair (docs/state_blob.md)"},
+        {"State family", "decoded (cross-checked)", "380 + 8*k = vertex family, 464 + 8*k = mesh family; the record's "
+                                                    "VS/MS slots must agree (all 25,471 measured records do)"},
+        {"State.variable_item_count", "decoded (meaning unknown)", "k = 0..5 (vertex) / 0..7 (mesh); the item count "
+                                                                   "word at +0x0C is k << 1 with measured flags"},
         {"State.raw words", "unknown (kept raw)",
-         "the whole 388-byte sample, 0x40 word at +0x150 included; no meaning measured"},
-        {"fixed-function state", "unknown",
-         "rasterizer/blend/depth-stencil/sample/topology: raw words only"},
+         "every word of the blob, the 0x40 word at +0x150 included; no fixed-function meaning measured"},
+        {"fixed-function state", "unknown (refused by name)",
+         "rasterizer/blend/depth_stencil/topology_type/strip_cut/sample_count/sample_quality/sample_mask: "
+         "graphics_pso::decode_fixed_function_state refuses all eight"},
         {"InputLayout.element count", "decoded", "u32 at +0x4C (all six measured shapes, docs/input_layout.md)"},
         {"InputLayout element table", "decoded",
          "from +0x50: u32 name length incl NUL, the name, a 24-byte attribute block; zero pad to a 4-byte boundary"},

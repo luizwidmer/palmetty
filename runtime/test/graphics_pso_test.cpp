@@ -18,6 +18,9 @@
 //     bytes for a stage the record does not name, bad attachment lists, a zeroed fixed-function state and a mesh stage
 //     are refused, each with its field named; the fixed-function state is used verbatim (a second, different state
 //     changes the description field for field), so there is no silent default.
+//   - decode_fixed_function_state(): the decoded state record's container passes, but all eight fixed-function fields
+//     refuse by name with the histogram key `state.fixed_function` and the output untouched; an undecoded container
+//     refuses as `state` (docs/state_blob.md).
 // It prints the input and refusal tables so the boundary is visible without reading the header.
 
 #include "../src/graphics_pso.h"
@@ -76,16 +79,41 @@ void put_span_pair(Bytes* bytes, std::size_t at, const Bytes& blob) {
     put_u64(bytes, at + 8, blob.size());
 }
 
-// The measured 388-byte state sample: the words docs/graphics_record.md quotes at +0x00..+0x14, the 0x40 word at
-// +0x150 and four trailing zero bytes. The converter never interprets them; they only have to pass the envelope.
+// A state blob in the measured container shape (docs/state_blob.md): 388 B is the vertex family at k = 1 (the header
+// words, the +0x28 variable-region pair and a later raw word). Its container decodes; its fixed-function fields do
+// not, which is the point of the state tests. Not game data: the container words only.
 Bytes make_state_blob() {
     Bytes blob(388, 0);
-    put_u32(&blob, 0x00, 0x4005d808u);
-    put_u32(&blob, 0x04, 0x00000004u);
-    put_u32(&blob, 0x08, 0x00100060u);
+    put_u32(&blob, 0x00, rt::graphics_record::kStateHeaderWord00Base | 0x08u);
+    put_u32(&blob, 0x04, rt::graphics_record::kStateStageWordVertex);
+    put_u32(&blob, 0x08, rt::graphics_record::kStateHeaderWord08);
     put_u32(&blob, 0x0c, 0x00020042u);
-    put_u32(&blob, 0x10, 0xb50516a0u);
+    put_u32(&blob, 0x10, rt::graphics_record::kStateHeaderWord10);
     put_u32(&blob, 0x150, 0x00000040u);
+    const std::size_t variable_at =
+        rt::graphics_record::kStateHeaderBytes + rt::graphics_record::kStateVertexStageBlockBytes +
+        rt::graphics_record::kStateCommonBlockBytes;
+    put_u32(&blob, rt::graphics_record::kStateVariablePairOffset,
+            ((388 - variable_at - rt::graphics_record::kStateVariableHeaderBytes) << 16) |
+                static_cast<std::uint32_t>(variable_at));
+    return blob;
+}
+
+// A state blob in the measured mesh-family container shape (docs/state_blob.md): 464 B, k = 0. A record that names the
+// mesh stage has to carry this family (the state size names the record's programmable stage).
+Bytes make_mesh_state_blob() {
+    Bytes blob(464, 0);
+    put_u32(&blob, 0x00, rt::graphics_record::kStateHeaderWord00Base);
+    put_u32(&blob, 0x04, rt::graphics_record::kStateStageWordMesh);
+    put_u32(&blob, 0x08, rt::graphics_record::kStateHeaderWord08);
+    put_u32(&blob, 0x0c, 0x00000000u);
+    put_u32(&blob, 0x10, rt::graphics_record::kStateHeaderWord10);
+    const std::size_t variable_at =
+        rt::graphics_record::kStateHeaderBytes + rt::graphics_record::kStateMeshStageBlockBytes +
+        rt::graphics_record::kStateCommonBlockBytes;
+    put_u32(&blob, rt::graphics_record::kStateVariablePairOffset,
+            ((464 - variable_at - rt::graphics_record::kStateVariableHeaderBytes) << 16) |
+                static_cast<std::uint32_t>(variable_at));
     return blob;
 }
 
@@ -264,6 +292,10 @@ struct RecordFixture {
 // omitted).
 RecordFixture make_record(const std::vector<int>& slots = {kStageSlotPs, kStageSlotVs}, const Bytes& layout = Bytes{}) {
     RecordFixture fixture;
+    // A record that names the mesh stage carries the mesh-family state record (docs/state_blob.md): decode() checks
+    // that the state size family names the record's programmable stage.
+    for (const int slot : slots)
+        if (slot == kStageSlotMs) fixture.state = make_mesh_state_blob();
     if (!layout.empty()) fixture.layout = layout;
     fixture.descriptor = make_descriptor(fixture.state, fixture.layout, slots, fixture.ps_program, fixture.ps_blob,
                                          fixture.vs_program, fixture.vs_blob, fixture.ms_program, fixture.ms_blob);
@@ -515,6 +547,45 @@ void test_documented_default_state() {
     check(state.strip_cut == D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED, "defaults: no strip cut");
     check(state.sample_count == 1 && state.sample_quality == 0 && state.sample_mask == 0xffffffffu,
           "defaults: one sample, full mask");
+}
+
+// The state record's container decodes but its fixed-function fields do not: decode_fixed_function_state() must
+// refuse all eight by name, key the refusal state.fixed_function, report every field false, and leave the output
+// untouched; an undecoded container is refused as `state`. This is the measurement behind the documented stand-in
+// (docs/state_blob.md): the container is decoded, no field is pinned.
+void test_fixed_function_state_decode() {
+    const Bytes blob = make_state_blob();
+    rt::graphics_record::State state;
+    check(rt::graphics_record::decode_state(Span{blob.data(), blob.size()}, &state),
+          "state: the fixture's measured container decodes");
+    check(state.family == rt::graphics_record::StateFamily::kVertex && state.variable_item_count == 1,
+          "state: the fixture is the vertex family at k = 1");
+
+    pso::FixedFunctionState out{};
+    out.sample_count = 77;  // a sentinel: a refusal must not write the output
+    pso::FixedFunctionFieldStatus fields;
+    fields.rasterizer = true;  // a sentinel: the refusal resets every field status
+    std::string why;
+    check(!pso::decode_fixed_function_state(state, &out, &fields, &why), "state fields: all eight fields refuse");
+    check(out.sample_count == 77, "state fields: the output is untouched on refusal");
+    const bool none = !fields.rasterizer && !fields.blend && !fields.depth_stencil && !fields.topology_type &&
+                      !fields.strip_cut && !fields.sample_count && !fields.sample_quality && !fields.sample_mask;
+    check(none, "state fields: every field status is false");
+    check(why.rfind("state.fixed_function:", 0) == 0, "state fields: the refusal is keyed state.fixed_function");
+    bool named = true;
+    for (const char* name : pso::kFixedFunctionFieldNames) named = named && why.find(name) != std::string::npos;
+    check(named, "state fields: the refusal names all eight refused fields");
+    check(why.find("documented stand-in") != std::string::npos,
+          "state fields: the refusal says the documented stand-in stays");
+    check(why.find("388-byte") != std::string::npos, "state fields: the refusal names the decoded container's size");
+
+    // A container the decoder refused (State::size 0) is refused as `state`, not as a fixed-function field.
+    const rt::graphics_record::State undecoded;
+    why.clear();
+    check(!pso::decode_fixed_function_state(undecoded, &out, &fields, &why),
+          "state fields: an undecoded container is refused");
+    check(why.rfind("state:", 0) == 0 && why.find("state.fixed_function") == std::string::npos,
+          "state fields: an undecoded container is keyed state, not state.fixed_function");
 }
 
 pso::GraphicsPsoInputs base_inputs(const void* ps, SIZE_T ps_size, const void* vs, SIZE_T vs_size) {
@@ -987,7 +1058,8 @@ void print_findings() {
         {"Rasterizer/Blend/DepthStencil/Sample/Topology", "caller's FixedFunctionState (docs/graphics_pso.md)"},
         {"RTVFormats/DSVFormat/NumRenderTargets", "caller"},
         {"NodeMask/Flags/CachedPSO/StreamOutput", "neutral values: the record carries none of them"},
-        {"record.state", "decoded for its envelope only; no field is used"},
+        {"record.state", "container decoded (two size families, stage blocks, variable region); no field is used"},
+        {"decode_fixed_function_state", "refuses all eight fields: no word is pinned by a measurement (docs/state_blob.md)"},
         {"mesh record (slot 2)", "refused: D3D12_GRAPHICS_PIPELINE_STATE_DESC has no mesh field"},
     };
     std::printf("graphics_pso_test: where each D3D12_GRAPHICS_PIPELINE_STATE_DESC field comes from\n");
@@ -1025,6 +1097,7 @@ int main() {
     test_resolve_native_stage();
     test_pick_entry();
     test_documented_default_state();
+    test_fixed_function_state_decode();
     test_build_success();
     test_build_ps_only();
     test_build_input_layout();

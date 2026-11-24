@@ -166,6 +166,33 @@ FixedFunctionState documented_default_state() {
     return state;
 }
 
+bool decode_fixed_function_state(const rt::graphics_record::State& state, FixedFunctionState* out,
+                                 FixedFunctionFieldStatus* fields, std::string* why) {
+    if (fields) *fields = FixedFunctionFieldStatus{};
+    (void)out;  // untouched on refusal, like build(): a guessed state is never written to the caller's struct
+    if (state.size == 0) {
+        if (why)
+            *why = "state: the fixed-function state record was not decoded (its container was refused before this "
+                   "call, docs/state_blob.md)";
+        return false;
+    }
+    // The container is decoded; what it does not yield is any fixed-function field. Naming every field keeps the
+    // slot-57 histogram honest: one row says the whole set refuses, and the eight names say exactly what a measurement
+    // would have to pin before the stand-in can be replaced.
+    if (why) {
+        std::string refused;
+        for (const char* name : kFixedFunctionFieldNames) {
+            if (!refused.empty()) refused += ", ";
+            refused += name;
+        }
+        *why = "state.fixed_function: no fixed-function field is pinned by a measurement of this title's data, so the "
+               "documented stand-in stays; refused: " +
+               refused + " (the state record is the console driver's serialized " +
+               std::to_string(state.size) + "-byte pipeline state, docs/state_blob.md)";
+    }
+    return false;
+}
+
 bool build(const rt::graphics_record::Record& record, const GraphicsPsoInputs& inputs,
            D3D12_GRAPHICS_PIPELINE_STATE_DESC* out, std::string* why) {
     if (why) why->clear();
