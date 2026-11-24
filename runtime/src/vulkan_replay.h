@@ -772,6 +772,11 @@ struct GraphicsPipeline {
     std::uint32_t zero_step_slots = 0;    // per-instance slots with InstanceDataStepRate 0: stride 0 at draw time
     std::uint32_t strip_cut = 0;          // D3D12_INDEX_BUFFER_STRIP_CUT_VALUE (0: off, 1: 0xFFFF, 2: 0xFFFFFFFF)
     bool mesh = false;                    // a mesh shader instead of a vertex shader: drawn by DispatchMesh only
+    // Which user-data dwords hold a descriptor table's 64-bit VA, from the root signature's parameter types
+    // (RootArgumentLayout; the graphics layout gives every table two dwords). The title's descriptor-heap and
+    // placed-buffer VAs overlap in its address space, so a value in both ranges is rebased by what the parameter says
+    // it is (docs/page_address_space.md).
+    std::uint32_t table_windows = 0;
     // The same pipeline with some attachment formats VK_FORMAT_UNDEFINED, for a draw that leaves those slots
     // unbound (D3D12 allows it; dynamic rendering needs the formats to agree). Bit i: colour slot i, bit 8: depth
     // and stencil. Null when it cannot be built.
@@ -908,6 +913,19 @@ struct ReplayFunctions {
     // Host bytes for a whole console VA range; `not_cpu_written` when it names GPU-writable memory. For small
     // CPU-written inputs, such as the pointer list of an ARRAY_OF_POINTERS TLAS build.
     std::function<HostReadStatus(std::uint64_t va, std::uint64_t bytes, const std::uint8_t*&)> host_at;
+    // The title's own console VAs (design B, docs/page_address_space.md): a VA inside a range the layer aliased
+    // returns the arena VA that stands in for it. Every shader-visible copy of a title VA is rebased with this before
+    // it reaches a shader, because the shader computes heap_base + console_va and only an arena offset satisfies that.
+    // `descriptor_range` says which of two overlapping title ranges the site means: a descriptor table names a console
+    // descriptor heap, a root descriptor names a placed buffer. Unset: no title VAs are aliased, so nothing to rebase.
+    std::function<bool(std::uint64_t va, std::uint64_t& rebased, bool descriptor_range)> rebase_console_va;
+    // False while a title range the title can name as a shader-visible VA has no arena stand-in: a draw that might
+    // carry such a VA must stay refused, never executed (it would fault the GPU). Unset: nothing to check.
+    std::function<bool()> console_va_ready;
+    // Refreshes the arena mirrors of the title's shader-visible console descriptor heaps from the title's CPU
+    // descriptors, rebasing the V# bases the title wrote (console_va_map.h). Called once per submission, before its
+    // command buffers are recorded.
+    std::function<void()> sync_console_heaps;
     // Zeroed memory that unbound vertex-buffer slots and an unbound index buffer read (D3D12 reads zeros there).
     VkBuffer zero_buffer = VK_NULL_HANDLE;
     VkDeviceSize zero_offset = 0;
@@ -990,6 +1008,36 @@ struct ReplayFunctions {
     std::function<QueryPool*(QueryHeapId)> query_pool;
     bool separate_depth_stencil_layouts = false;  // must match the LayoutTracker, if one is used
 };
+
+// Replaces the title VAs among the 32 user-data dwords every translated shader receives (s0..s31, docs section 3.5)
+// with the arena VAs of the ranges they alias (design B, docs/page_address_space.md): the shader adds heap_base to a
+// root-descriptor or descriptor-table VA, so a two-terabyte title VA there is a wild address and the draw faults the
+// whole queue submission. `table_windows` is the pipeline's mask of descriptor-table dwords (two per table); a window
+// in it is rebased as a descriptor-heap VA, every other window as a placed-buffer VA, because the title's two ranges
+// overlap. Matches are collected before anything is written, because rewriting one dword pair changes the bytes the
+// next pair would be read from. A match whose neighbour was already rewritten is dropped: two real addresses cannot
+// overlap.
+inline unsigned rebase_user_data(const ReplayFunctions& vk, ShaderUserData& data, std::uint32_t table_windows = 0) {
+    if (!vk.rebase_console_va) return 0;
+    std::uint64_t rebased[32] = {};
+    bool match[32] = {};
+    unsigned matches = 0;
+    for (unsigned i = 0; i + 1 < 32 && matches < 16; ++i) {
+        const std::uint64_t value = std::uint64_t(data.s[i]) | (std::uint64_t(data.s[i + 1]) << 32);
+        if (!value || !vk.rebase_console_va(value, rebased[i], (table_windows >> i) & 1u)) continue;
+        match[i] = true;
+        ++matches;
+    }
+    if (!matches) return 0;
+    unsigned applied = 0;
+    for (unsigned i = 0; i + 1 < 32; ++i) {
+        if (!match[i] || (i && match[i - 1])) continue;  // overlapping windows cannot both be addresses
+        data.s[i] = std::uint32_t(rebased[i]);
+        data.s[i + 1] = std::uint32_t(rebased[i] >> 32);
+        ++applied;
+    }
+    return applied;
+}
 
 namespace detail {
 
@@ -2142,6 +2190,23 @@ ReplayResult prepare_draw(const Draw& draw, Resolve&& resolve, const ReplayFunct
         !vk.set_blend_constants || !vk.draw ||
         !vk.draw_indexed || !vk.bind_pipeline || !vk.push_constants)
         return ReplayResult::unsupported;
+    // A title VA the layer could not give an arena stand-in would reach a shader unrebased and fault the GPU. Such a
+    // draw stays refused, never executed (design B, docs/page_address_space.md). Unset when no title VAs exist.
+    {
+        // Diagnostic (bounded): the 64-bit user-data values of the first draws, so the VAs the title's root arguments
+        // name are measured rather than assumed. Values only; no call changes.
+        static std::atomic<unsigned> dumped{0};
+        if (dumped.fetch_add(1, std::memory_order_relaxed) < 4) {
+            std::fprintf(stderr, "[rt] replay: draw user data 64-bit windows:");
+            for (unsigned i = 0; i + 1 < 32; ++i) {
+                const std::uint64_t value = std::uint64_t(draw.user_data[i]) |
+                                            (std::uint64_t(draw.user_data[i + 1]) << 32);
+                if (value >> 32) std::fprintf(stderr, " s%u=0x%llx", i, static_cast<unsigned long long>(value));
+            }
+            std::fprintf(stderr, "\n");
+        }
+    }
+    if (vk.console_va_ready && !vk.console_va_ready()) return unresolved_at("draw.console_va");
     const GraphicsPipeline* pipeline = vk.graphics_pipeline(draw.pipeline);
     if (!pipeline || !pipeline->pipeline) return unresolved_at("draw.pipeline", draw.pipeline);
     if (pipeline->mesh != draw.mesh) return ReplayResult::invalid_draw;
@@ -3182,6 +3247,7 @@ ReplayResult prepare(const CommandList& list, Resolve&& resolve, const ReplayFun
         } else if (const auto* dispatch = std::get_if<Dispatch>(&command)) {
             if (!vk.bind_pipeline || !vk.push_constants || !vk.dispatch || !vk.compute_pipeline)
                 return ReplayResult::unsupported;
+            if (vk.console_va_ready && !vk.console_va_ready()) return unresolved_at("dispatch.console_va");
             const ComputePipeline* pipeline = vk.compute_pipeline(dispatch->pipeline);
             if (!pipeline || !pipeline->pipeline) return ReplayResult::unresolved_resource;
             if (pipeline->bindless_set && !vk.bind_descriptor_sets) return ReplayResult::unsupported;
@@ -4040,6 +4106,7 @@ inline void emit(const PreparedList& prepared, VkCommandBuffer command_buffer, c
                         std::copy(ind->user_data.begin(), ind->user_data.end(), data.s);
                         data.heap_base = vk.heap_base;
                         data.code_base = p.pipeline.code_base;
+                        rebase_user_data(vk, data);
                         vk.bind_pipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, p.pipeline.pipeline);
                         if (p.pipeline.bindless_set) {
                             const VkDescriptorSet set0 = vk.bindless_set ? vk.bindless_set : p.pipeline.bindless_set;
@@ -4160,6 +4227,7 @@ inline void emit(const PreparedList& prepared, VkCommandBuffer command_buffer, c
             std::copy(dispatch->user_data.begin(), dispatch->user_data.end(), data.s);
             data.heap_base = vk.heap_base;
             data.code_base = p.pipeline.code_base;
+            rebase_user_data(vk, data);
             vk.bind_pipeline(command_buffer, VK_PIPELINE_BIND_POINT_COMPUTE, p.pipeline.pipeline);
             if (p.pipeline.bindless_set) {
                 const VkDescriptorSet set0 = vk.bindless_set ? vk.bindless_set : p.pipeline.bindless_set;
@@ -4213,6 +4281,15 @@ inline void emit(const PreparedList& prepared, VkCommandBuffer command_buffer, c
             std::copy(draw->user_data.begin(), draw->user_data.end(), data.s);
             data.heap_base = vk.heap_base;
             data.code_base = graphics.code_base;
+            const unsigned rebased = rebase_user_data(vk, data, graphics.table_windows);
+            {
+                static std::atomic<unsigned> emitted{0};
+                if (emitted.fetch_add(1, std::memory_order_relaxed) < 8)
+                    std::fprintf(stderr,
+                                 "[rt] replay: emitting a draw: %u count(s), %u instance(s), %u title VA(s) rebased in "
+                                 "its user data\n",
+                                 draw->count, draw->instances, rebased);
+            }
             vk.bind_pipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, d.pipeline);
             if (graphics.bindless_set) {
                 const VkDescriptorSet set0 = vk.bindless_set ? vk.bindless_set : graphics.bindless_set;

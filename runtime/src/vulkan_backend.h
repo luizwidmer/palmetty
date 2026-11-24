@@ -11,6 +11,7 @@
 #endif
 #include "binary_occlusion_spirv.h"
 #include "buffer_va_index.h"
+#include "console_va_map.h"
 #include "occlusion_sum_spirv.h"
 #include "queue_holds.h"
 #include "retire_tickets.h"
@@ -26,6 +27,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
@@ -999,6 +1001,11 @@ public:
         // A range that runs past its buffer is cut at the buffer's end (`size` is updated): D3D12 reads past a view's
         // buffer as out of bounds, which is no reason to drop the submission.
         replay_.buffer_at = [this](std::uint64_t va, std::uint64_t& size, VkBuffer& buffer, VkDeviceSize& offset) {
+            // A command argument that names a title-placed buffer by the VA the title chose: the title VA is an alias
+            // for the arena range that stands in for it (docs/page_address_space.md), so the view resolves to the
+            // stand-in's bytes through the same lookup as every other buffer.
+            std::uint64_t rebased = 0;
+            if (console_vas_.rebase(va, rebased, leonida::ConsoleVaKind::buffer)) va = rebased;
             BufferVaIndex<ResourceId>::Hit hit{};
             if (!buffer_vas_.find(va, hit, size)) {
                 static std::atomic<unsigned> misses{0};
@@ -1024,6 +1031,8 @@ public:
         // mapping: a partial read would see bytes the application has not written through the D3D12 API. The
         // binding's host pointer is null on DEFAULT and READBACK heaps, whose mapped bytes the GPU can write.
         replay_.host_at = [this](std::uint64_t va, std::uint64_t bytes, const std::uint8_t*& host) {
+            std::uint64_t rebased = 0;
+            if (console_vas_.rebase(va, rebased, leonida::ConsoleVaKind::buffer)) va = rebased;
             BufferVaIndex<ResourceId>::Hit hit{};
             if (!buffer_vas_.find(va, hit)) return HostReadStatus::absent;
             const ResourceBinding* b = resolve(hit.id);
@@ -1033,6 +1042,30 @@ public:
             if (offset > b->size || bytes > b->size - offset) return HostReadStatus::absent;
             host = b->host + offset;
             return HostReadStatus::ok;
+        };
+        // The title's own VAs (console_va_map.h, docs/page_address_space.md): a value inside a range the layer aliased
+        // names that range's arena stand-in. `descriptor_range` says which of two overlapping ranges the site means: a
+        // descriptor table's VA is in a console descriptor heap, a root descriptor's VA names a placed buffer. Rebase
+        // every shader-visible copy before it reaches a shader, and refuse draws while a title range the title can name
+        // is not aliased (console_va_ready).
+        replay_.rebase_console_va = [this](std::uint64_t va, std::uint64_t& rebased, bool descriptor_range) {
+            if (!console_vas_.rebase(va, rebased,
+                                     descriptor_range ? ConsoleVaKind::descriptors : ConsoleVaKind::buffer))
+                return false;
+            console_vas_.count_rebase();
+            static std::atomic<unsigned> logged{0};
+            if (logged.fetch_add(1, std::memory_order_relaxed) < 8)
+                std::fprintf(stderr,
+                             "[rt] replay: title VA 0x%llx (%s) rebased to arena VA 0x%llx (heap_base + VA is its "
+                             "stand-in)\n",
+                             static_cast<unsigned long long>(va),
+                             descriptor_range ? "descriptor heap" : "placed buffer",
+                             static_cast<unsigned long long>(rebased));
+            return true;
+        };
+        replay_.console_va_ready = [this] { return !console_vas_.incomplete(); };
+        replay_.sync_console_heaps = [this] {
+            if (console_heap_sync_) console_heap_sync_();
         };
         if (xdxr && loaded_) {
             xdxr_ = std::make_unique<XdxrBuilder>(get, device);
@@ -1291,6 +1324,53 @@ public:
         replay_.zero_buffer = buffer;
         replay_.zero_offset = offset;
         replay_.zero_size = size;
+    }
+
+    // The title's own console VAs (console_va_map.h, docs/page_address_space.md). A placed buffer or a console
+    // descriptor heap gets a range in the arena that stands in for it: `title` is the VA the title names it by, `size`
+    // its bytes and `arena` the arena VA of the stand-in. The title VA stays an alias for command arguments through
+    // buffer_at; every shader-visible copy of it is rebased (replay_.rebase_console_va) before a shader sees it.
+    void add_console_va_range(std::uint64_t title, std::uint64_t size, std::uint64_t arena, ConsoleVaKind kind) {
+        if (console_vas_.add(title, size, arena, kind)) {
+            static std::atomic<unsigned> logged{0};
+            if (logged.fetch_add(1, std::memory_order_relaxed) < 8)
+                std::fprintf(stderr,
+                             "[rt] replay: title VA range 0x%llx + 0x%llx (%s) is arena VA 0x%llx\n",
+                             static_cast<unsigned long long>(title), static_cast<unsigned long long>(size),
+                             console_va_kind_name(kind), static_cast<unsigned long long>(arena));
+            return;
+        }
+        // Two stand-ins for one VA is a range the layer cannot decide; refuse rather than execute a guess.
+        console_vas_.mark_incomplete();
+        std::fprintf(stderr,
+                     "[rt] replay: title VA range 0x%llx + 0x%llx (%s) overlaps one already aliased; draws stay "
+                     "refused\n",
+                     static_cast<unsigned long long>(title), static_cast<unsigned long long>(size),
+                     console_va_kind_name(kind));
+    }
+    void remove_console_va_range(std::uint64_t title) { console_vas_.remove(title); }
+    bool console_va_ready() const { return !console_vas_.incomplete(); }
+    // The boot's one-line report of the title-VA work: ranges aliased, shader-visible VAs rebased, V# bases patched.
+    std::size_t console_va_ranges() const { return console_vas_.size(); }
+    std::uint64_t console_va_rebased_values() const { return console_vas_.rebased_values(); }
+    std::uint64_t console_va_rebased_fields() const { return console_vas_.rebased_fields(); }
+    // A title range the title can name as a shader-visible VA has no arena stand-in: every draw stays refused.
+    void mark_console_va_incomplete() { console_vas_.mark_incomplete(); }
+    // Rewrites the V# base fields in a console descriptor heap's arena mirror that name a title-placed buffer, so the
+    // descriptors the title wrote name the buffer's arena range (console_va_map.h). Returns how many were rewritten.
+    std::size_t patch_console_descriptor_bases(std::uint8_t* bytes, std::size_t size) {
+        const std::size_t patched = console_vas_.patch_descriptor_bases(bytes, size);
+        if (patched) console_vas_.count_fields(patched);
+        return patched;
+    }
+    // Copies the title's shader-visible console descriptor heaps into their arena mirrors and rebases the V# bases the
+    // title wrote there. Set by the device; called before a queue records a submission's lists.
+    void set_console_heap_sync(std::function<void()> sync) {
+        std::unique_lock lock(resource_mutex_);
+        console_heap_sync_ = std::move(sync);
+    }
+    void sync_console_heaps() {
+        if (console_heap_sync_) console_heap_sync_();
     }
 
     // Physical-device COLOR_ATTACHMENT format check for reinterpreted UAV clears.
@@ -1710,6 +1790,10 @@ private:
     QueueHolds<VkSemaphore> holds_;
     std::unordered_map<ResourceId, ResourceBinding> resources_;
     BufferVaIndex<ResourceId> buffer_vas_;  // the addressable buffers of resources_, by VA range (buffer_at)
+    // The title's own VAs and the arena ranges that stand in for them (console_va_map.h, docs/page_address_space.md).
+    // A resource or heap adds its range when it is created and removes it when it is destroyed.
+    ConsoleVaMap console_vas_;
+    std::function<void()> console_heap_sync_;  // the device's copy of its console heaps' bytes into their mirrors
     std::unordered_map<ResourceId, std::shared_ptr<SparseResource>> sparse_resources_;
     std::unordered_map<std::uintptr_t, ComputePipeline> pipelines_;
     std::unordered_map<std::uintptr_t, GraphicsPipeline> graphics_pipelines_;
@@ -2287,6 +2371,25 @@ private:
 
     ReplayResult execute_now(std::span<const CommandList* const> lists) {
         if (context_.is_device_lost() || !wait_for_room()) return ReplayResult::unsupported;
+        // The title's shader-visible console descriptor heaps are CPU memory; their GPU-visible mirrors are refreshed
+        // here, before anything that reads them is recorded (console_va_map.h, docs/page_address_space.md). Copying
+        // the title's own bytes is what a console GPU would read, so a title that rewrites descriptors still in flight
+        // keeps the same race it would have on the console.
+        context_.sync_console_heaps();
+        // Bounded progress diagnostic (counts only): how fast submissions come, so a clean boot's draw count can be
+        // told apart from a stalled or slowed title.
+        {
+            static std::atomic<std::uint64_t> executed{0};
+            static const auto started = std::chrono::steady_clock::now();
+            const std::uint64_t count = executed.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (count == 1 || count == 16 || count == 256 || count == 1024 ||
+                (count % 4096) == 0) {
+                const double seconds =
+                    std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+                std::fprintf(stderr, "[rt] replay: submission %llu at %.1f s\n",
+                             static_cast<unsigned long long>(count), seconds);
+            }
+        }
         if (kind_ != QueueKind::direct)
             for (const auto* list : lists)
                 for (const auto& command : list->commands())

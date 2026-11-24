@@ -560,6 +560,8 @@ std::filesystem::path shader_directory_from_file(const std::filesystem::path& co
 }
 
 // What a device's children need from it, kept apart from the COM class so children can hold a plain pointer.
+class DescriptorHeap;  // defined below; DeviceState keeps the console-addressed shader-visible ones to refresh
+
 struct DeviceState {
     VulkanDeviceInfo info;
     std::vector<std::uint32_t> families;
@@ -578,6 +580,22 @@ struct DeviceState {
     bool upload_in_vram = false;
     // D3D-299: the first texture or default-heap buffer that lands outside device-local memory is logged, once.
     mutable std::once_flag spill_logged;
+
+    // The shader-visible descriptor heaps the title placed at a console address (device slot 14): their descriptors are
+    // CPU memory the GPU cannot address, so each keeps an arena mirror that a queue refreshes before a submission
+    // (docs/page_address_space.md). Guarded by console_heaps_mutex; sync_console_heaps is defined after DescriptorHeap.
+    std::mutex console_heaps_mutex;
+    std::vector<DescriptorHeap*> console_heaps;
+    void add_console_heap(DescriptorHeap* heap) {
+        std::lock_guard lock(console_heaps_mutex);
+        if (std::find(console_heaps.begin(), console_heaps.end(), heap) == console_heaps.end())
+            console_heaps.push_back(heap);
+    }
+    void remove_console_heap(DescriptorHeap* heap) {
+        std::lock_guard lock(console_heaps_mutex);
+        std::erase(console_heaps, heap);
+    }
+    void sync_console_heaps();
 
     // What D3D12_OPTIONS1 answers with: the physical device's own subgroup facts, read on first use.
     struct SubgroupFacts {
@@ -753,6 +771,16 @@ struct DeviceState {
                      arena.use_peak[arena_descriptor_heap] * mib, arena.use_peak[arena_shader] * mib,
                      arena.use_peak[arena_heap] * mib,
                      (unsigned long long)arena.allocations, (unsigned long long)arena.failures);
+        // The title-VA work of docs/page_address_space.md: the arena ranges that stand in for title VAs, and how many
+        // shader-visible copies of those VAs the replay had to rewrite. Counts only.
+        if (context) {
+            std::fprintf(stderr,
+                         "[rt] d3d12: title VAs: %zu arena range(s), %llu shader-visible VA(s) rebased, %llu "
+                         "descriptor V# base(s) rewritten\n",
+                         context->console_va_ranges(),
+                         static_cast<unsigned long long>(context->console_va_rebased_values()),
+                         static_cast<unsigned long long>(context->console_va_rebased_fields()));
+        }
     }
 
     void arena_release(VkDeviceSize offset, VkDeviceSize bytes, ArenaUse use) {
@@ -1707,6 +1735,19 @@ struct ConsoleDescriptorHeapDesc {
     std::uint64_t size = 0;
 };
 
+// The title-VA rebasing of docs/page_address_space.md (design B): a slot-133 stand-in is aliased under the VA the title
+// placed the pages at, and the title's shader-visible VAs are rebased into the arena. LEONIDA_TITLE_VA=0 disables it,
+// for an A/B boot in which every draw that names the title's pages stays refused, as the tree behaved before it.
+inline bool title_va_rebasing() {
+    static const bool on = [] {
+        char value[8] = {};
+        size_t length = 0;
+        if (getenv_s(&length, value, "LEONIDA_TITLE_VA") != 0 || length <= 1) return true;
+        return value[0] != '0' && value[0] != 'n';
+    }();
+    return on;
+}
+
 // 64 KiB, the console's page size and the granularity the title's own placeholders use.
 constexpr std::uint64_t kConsoleHeapPage = 0x10000;
 
@@ -1887,6 +1928,33 @@ public:
                                                           : reinterpret_cast<void*>(static_cast<std::uintptr_t>(
                                                                 console_address_)));
             in_arena_ = false;
+            // A shader-visible heap's descriptors are CPU memory the GPU cannot address: a shader that reads a table
+            // at heap_base + table_VA only lands in an arena range. Keep an arena mirror of the descriptors here, which
+            // a queue refreshes before every submission, and register the title's console VA as an alias for it
+            // (docs/page_address_space.md). The GPU handle stays the console VA, so the title's own address arithmetic
+            // is unchanged; every copy of that VA is rebased to the mirror at replay.
+            const bool shader_visible = (desc_.Flags & D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE) != 0;
+            if (!shader_visible || !bytes || !title_va_rebasing()) return;
+            if (!backing || !device.arena.mapped) {
+                // Nothing the GPU could read: a draw that names this heap must stay refused, never executed.
+                device.context->mark_console_va_incomplete();
+                log_once("a console descriptor heap cannot be mirrored into the arena; draws that name it stay "
+                         "refused; bytes",
+                         int(std::min<VkDeviceSize>(bytes, INT_MAX)));
+                return;
+            }
+            if (!device.arena_allocate(bytes, 256, mirror_offset_, DeviceState::arena_descriptor_heap)) {
+                device.context->mark_console_va_incomplete();
+                log_once("GPU address arena full for a console descriptor heap mirror; draws that name it stay "
+                         "refused; bytes",
+                         int(std::min<VkDeviceSize>(bytes, INT_MAX)));
+                return;
+            }
+            mirrored_ = true;
+            device.context->add_console_va_range(console_address_, bytes, mirror_offset_,
+                                                 leonida::ConsoleVaKind::descriptors);
+            device.add_console_heap(this);
+            sync_console_descriptors();
             return;
         }
         if ((desc_.Flags & D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE) && device.arena.mapped) {
@@ -1898,6 +1966,11 @@ public:
             in_arena_ = true;
             cpu_ = device.arena.mapped + arena_offset_;
             std::memset(cpu_, 0, std::size_t(bytes));
+            // The title can write its own V#s here through the CPU handle, naming its pages by title VAs. Those bases
+            // are rebased in place before each submission, like a console heap's mirror (docs/page_address_space.md).
+            if (!title_va_rebasing()) return;
+            scan_in_place_ = true;
+            device.add_console_heap(this);
         } else {
             storage_.reset(new std::byte[std::size_t(bytes)]());
             cpu_ = reinterpret_cast<std::uint8_t*>(storage_.get());
@@ -1905,8 +1978,71 @@ public:
     }
 
     ~DescriptorHeap() override {
+        if (mirrored_) {
+            device_.remove_console_heap(this);  // no refresh in flight once this returns
+            device_.context->remove_console_va_range(console_address_);
+            device_.arena_release(mirror_offset_, VkDeviceSize(desc_.NumDescriptors) * kDescriptorSize,
+                                  DeviceState::arena_descriptor_heap);
+        } else if (scan_in_place_) {
+            device_.remove_console_heap(this);
+        }
         if (in_arena_) device_.arena_release(arena_offset_, VkDeviceSize(desc_.NumDescriptors) * kDescriptorSize,
                                             DeviceState::arena_descriptor_heap);
+    }
+
+    // Copies the title's CPU descriptors into the arena mirror, rebasing the V# bases the title wrote there to the
+    // arena ranges that stand in for the title-placed buffers they name. Runs on the replay thread before a
+    // submission, with the device's console-heap list locked (DeviceState::sync_console_heaps).
+    void sync_console_descriptors() {
+        if (!cpu_) return;
+        const VkDeviceSize bytes = VkDeviceSize(desc_.NumDescriptors) * kDescriptorSize;
+        if (!mirrored_) {
+            // A shader-visible heap in the arena: the title may have written its own V#s straight into it through the
+            // CPU handle, so the bases that name a title-placed buffer are rewritten in place. The rewrite is
+            // idempotent: a rebased base is an arena VA, which no title range holds.
+            if (!scan_in_place_) return;
+            const std::size_t patched = device_.context->patch_console_descriptor_bases(cpu_, std::size_t(bytes));
+            static std::atomic<unsigned> logged{0};
+            if (patched && logged.fetch_add(1, std::memory_order_relaxed) < 4)
+                std::fprintf(stderr,
+                             "[rt] d3d12: shader-visible heap in the arena at VA 0x%llx: %zu title-written V# base(s) "
+                             "rebased\n",
+                             static_cast<unsigned long long>(arena_offset_), patched);
+            return;
+        }
+        // Nothing the title wrote changed since the last refresh: copying the same bytes again would only cost time.
+        std::uint8_t* mirror = device_.arena.mapped + mirror_offset_;
+        if (mirrored_bytes_.size() != bytes) {
+            // First refresh: the whole heap at once.
+            mirrored_bytes_.assign(cpu_, cpu_ + bytes);
+            std::memcpy(mirror, cpu_, std::size_t(bytes));
+            const std::size_t patched = device_.context->patch_console_descriptor_bases(mirror, std::size_t(bytes));
+            static std::atomic<unsigned> logged{0};
+            if (patched && logged.fetch_add(1, std::memory_order_relaxed) < 4)
+                std::fprintf(stderr,
+                             "[rt] d3d12: console descriptor heap 0x%llx: %zu V# base(s) rebased in its arena mirror at "
+                             "VA 0x%llx\n",
+                             static_cast<unsigned long long>(console_address_), patched,
+                             static_cast<unsigned long long>(mirror_offset_));
+            return;
+        }
+        // A frame rewrites only a few descriptors, but the heap's GPU-visible mirror is large: copy and rebase the
+        // slots that changed, so a submission costs one pass over the title's (CPU) bytes, not a rewrite of the whole
+        // mirror. The mirror is GPU-readable memory (BAR/system), where a full rewrite is the expensive side.
+        std::size_t changed = 0, patched_total = 0;
+        for (std::size_t at = 0; at + kDescriptorSize <= std::size_t(bytes);
+             at += kDescriptorSize) {
+            if (std::memcmp(cpu_ + at, mirrored_bytes_.data() + at, kDescriptorSize) == 0) continue;
+            std::memcpy(mirror + at, cpu_ + at, kDescriptorSize);
+            std::memcpy(mirrored_bytes_.data() + at, cpu_ + at, kDescriptorSize);
+            patched_total += device_.context->patch_console_descriptor_bases(mirror + at, kDescriptorSize);
+            ++changed;
+        }
+        static std::atomic<unsigned> logged_changes{0};
+        if (changed && logged_changes.fetch_add(1, std::memory_order_relaxed) < 4)
+            std::fprintf(stderr,
+                         "[rt] d3d12: console descriptor heap 0x%llx: %zu changed slot(s), %zu V# base(s) rebased\n",
+                         static_cast<unsigned long long>(console_address_), changed, patched_total);
     }
 
     bool ok() const { return cpu_ != nullptr; }
@@ -1943,7 +2079,31 @@ private:
     std::uint64_t console_address_ = 0;
     std::uint64_t console_size_ = 0;
     bool console_addressed_ = false;
+    // The arena mirror of a console-addressed shader-visible heap's descriptors (docs/page_address_space.md), and
+    // whether it exists: without one the heap's table VAs stay unrebased, and draws that name it are refused.
+    VkDeviceSize mirror_offset_ = 0;
+    bool mirrored_ = false;
+    bool scan_in_place_ = false;  // a shader-visible heap in the arena: title-written V# bases are rebased in place
+    std::vector<std::uint8_t> mirrored_bytes_;  // the console bytes the mirror was last made from (unrebased)
 };
+
+// Called by the queue before it records a submission's lists (ReplayFunctions::sync_console_heaps): every
+// shader-visible descriptor heap a title can write itself gets the title VAs it wrote rebased, so nothing a shader
+// reads through a table names a VA outside the arena the shader adds heap_base to.
+void DeviceState::sync_console_heaps() {
+    const auto started = std::chrono::steady_clock::now();
+    {
+        std::lock_guard lock(console_heaps_mutex);
+        for (DescriptorHeap* heap : console_heaps) heap->sync_console_descriptors();
+    }
+    // Bounded diagnostic: what the refresh costs each submission, so a frame that turns slow can be told apart from a
+    // GPU-side cost. Microseconds, counts only.
+    static std::atomic<unsigned> logged{0};
+    if (logged.fetch_add(1, std::memory_order_relaxed) < 12) {
+        const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - started).count();
+        std::fprintf(stderr, "[rt] d3d12: console heap refresh took %.0f us\n", us);
+    }
+}
 
 class Resource final
     : public Child<Resource, ID3D12ResourceStubs, ID3D12Object, ID3D12DeviceChild, ID3D12Pageable, ID3D12Resource> {
@@ -1962,6 +2122,8 @@ public:
         : device_(device), desc_(desc), heap_(heap), heap_flags_(heap_flags), placed_(true), va_(placed_va) {}
 
     ~Resource() override {
+        // The title VA this resource's stand-in was aliased under goes away with it (docs/page_address_space.md).
+        if (console_alias_) device_.context->remove_console_va_range(console_alias_);
         if (accel_) {
             device_.context->unregister_acceleration_structure(gpu_va_);
             if (buffer_va_ && buffer_va_ != gpu_va_) device_.context->unregister_acceleration_structure(buffer_va_);
@@ -2014,6 +2176,26 @@ public:
     std::uint64_t image_address() const { return image_address_; }  // what a T# names the texture by
     VkMemoryPropertyFlags memory_flags() const { return memory_flags_; }  // of the memory type behind it
     const DeviceState& device_state() const { return device_; }
+
+    // This buffer as an arena range, when it is one: its console VA is an arena offset and heap_base + VA is its device
+    // address. That is what lets the VA the title placed a slot-133 resource at be an alias for it (docs page
+    // page_address_space.md).
+    bool arena_range(VkDeviceSize& offset, VkDeviceSize& bytes) const {
+        if (!in_arena_ || !desc_.Width) return false;
+        offset = arena_offset_;
+        bytes = desc_.Width;
+        return true;
+    }
+    // Registers the title VA `title` as an alias for this buffer's arena range, so command arguments that name the
+    // pages by the VA the title chose resolve to the stand-in (VulkanContext::buffer_at) and every shader-visible copy
+    // of the VA is rebased to the arena range (ReplayFunctions::rebase_console_va).
+    void alias_console_va(std::uint64_t title) {
+        if (!title_va_rebasing()) return;
+        VkDeviceSize offset = 0, bytes = 0;
+        if (!title || !arena_range(offset, bytes)) return;
+        console_alias_ = title;
+        device_.context->add_console_va_range(title, bytes, offset, leonida::ConsoleVaKind::buffer);
+    }
 
     // Default-heap buffers are ranges of the GPU address arena: console VA = offset, zeroed through the arena's host
     // mapping. Upload and readback buffers keep their own host memory; with buffer device addresses their console
@@ -2795,6 +2977,9 @@ private:
     D3D12_GPU_VIRTUAL_ADDRESS va_ = 0;
     VkDeviceSize arena_offset_ = 0;
     bool in_arena_ = false;
+    // The title VA this resource stands in for (device slot 133), when its arena range was registered as an alias:
+    // 0 for every other resource (docs/page_address_space.md).
+    std::uint64_t console_alias_ = 0;
     // A placed buffer's heap range, held as a D3D12 placed resource holds its heap: the app may release the heap
     // first, and the range must not go to another allocation while this buffer lives.
     std::shared_ptr<const leonida::TileHeapAllocation> heap_range_;
@@ -4185,6 +4370,17 @@ public:
             code_base_ = offset;
             graphics_.code_base = offset;
         }
+        // Which user-data dwords hold a descriptor table's 64-bit VA: the graphics layout packs every table as two
+        // dwords (rt::rootsig::pack). The title's console descriptor-heap VAs and the VAs of its placed buffers overlap
+        // in its address space, so the replay rebases a value that is in both by what the root parameter says it is
+        // (docs/page_address_space.md).
+        if (const RootArgumentLayout* root = root_signature_layout(desc.pRootSignature)) {
+            for (const auto& parameter : root->parameters) {
+                if (parameter.type != rt::rootsig::ParamType::Table || parameter.user_offset + 1 >= 32) continue;
+                graphics_.table_windows |= std::uint32_t(1) << parameter.user_offset;
+                graphics_.table_windows |= std::uint32_t(1) << (parameter.user_offset + 1);
+            }
+        }
         device_.context->add_graphics_pipeline(id(), graphics_);
         registered_ = true;
         is_graphics_ = true;
@@ -5394,6 +5590,11 @@ public:
         }
         if (info.buffer_device_address && state_.context->loaded() && !create_arena())
             std::fprintf(stderr, "[rt] d3d12: the GPU address arena could not be created\n");
+        // A queue refreshes the arena mirrors of the title's console descriptor heaps before each submission
+        // (docs/page_address_space.md). Registered even without an arena: a heap created later decides whether it can
+        // be mirrored, and refuses draws if it cannot.
+        if (state_.context->loaded())
+            state_.context->set_console_heap_sync([this] { state_.sync_console_heaps(); });
         if (info.conditional_rendering) {
             const auto properties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
                 info.get_instance_proc(info.instance, "vkGetPhysicalDeviceProperties"));
@@ -7430,8 +7631,18 @@ public:
                      "the title's writes do not reach; HRESULT",
                      int(hr));
             const D3D12_HEAP_PROPERTIES fallback{D3D12_HEAP_TYPE_DEFAULT};
-            return d3d12_trace::result(method, create_committed(&fallback, D3D12_HEAP_FLAG_NONE, &desc,
-                                                                D3D12_RESOURCE_STATE_COMMON, 0, nullptr, riid, out));
+            const HRESULT created = create_committed(&fallback, D3D12_HEAP_FLAG_NONE, &desc,
+                                                     D3D12_RESOURCE_STATE_COMMON, 0, nullptr, riid, out);
+            // The stand-in is a default-heap buffer, so it is an arena range: its console VA is an arena offset and
+            // heap_base + VA is its device address. Register the VA the title placed the pages at as an alias for it,
+            // so the views and descriptors that name the pages by that VA resolve to the stand-in and every
+            // shader-visible copy of the VA is rebased to the arena range (docs/page_address_space.md). The bytes are
+            // still not the title's writes (the line above); that is the separate copy/page-import limitation.
+            if (SUCCEEDED(created) && out && *out) {
+                if (Resource* stand_in = Resource::from<Resource>(static_cast<IUnknown*>(*out)))
+                    stand_in->alias_console_va(reinterpret_cast<std::uintptr_t>(address));
+            }
+            return d3d12_trace::result(method, created);
         }
         return d3d12_trace::result(method, hand_out(resource, riid, out));
     }
