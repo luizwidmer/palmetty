@@ -14,10 +14,12 @@
 //     physical-page requests still fail with E_NOTIMPL (later PRs: they become the stages after the zlib stage).
 // Nothing here goes online or touches the GPU.
 #include <windows.h>
+#include <intrin.h>
 #include <d3d12.h>
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdio>
 #include <cstring>
@@ -28,6 +30,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -68,6 +71,54 @@ std::string hr_text(HRESULT hr) {
     char b[16];
     std::snprintf(b, sizeof b, "0x%08lx", static_cast<unsigned long>(hr));
     return b;
+}
+
+// LEONIDA_DSTORAGE_TRACE=1: one bounded line per queue call and per entry the worker runs, so a boot shows what the
+// title asked the queue to do (requests, status, fence signals, events set) and what the shim delivered. Handles,
+// fence pointers, values and HRESULTs only; no file data, no paths (docs/wait_state.md). Off by default.
+bool storage_trace_enabled() {
+    static const bool on = [] {
+        char value[8] = {};
+        size_t length = 0;
+        return getenv_s(&length, value, "LEONIDA_DSTORAGE_TRACE") == 0 && length > 1 && value[0] != '0' &&
+               value[0] != 'n';
+    }();
+    return on;
+}
+
+void storage_trace(const std::string& line) {
+    if (!storage_trace_enabled()) return;
+    std::lock_guard lock(log_mutex());
+    std::fprintf(stderr, "[rt] dstorage trace: %s\n", line.c_str());
+}
+
+// The same for a repeated kind of line: the first few per site, so the trace shows what was asked without a flood of
+// one repeated request (the progress counters carry the totals).
+void storage_trace_site(const char* site, const std::string& line) {
+    if (!storage_trace_enabled()) return;
+    static std::mutex mutex;
+    static std::unordered_map<std::string, unsigned> printed;
+    {
+        const std::lock_guard lock(mutex);
+        if (++printed[site] > 8) return;
+    }
+    std::lock_guard lock(log_mutex());
+    std::fprintf(stderr, "[rt] dstorage trace: %s\n", line.c_str());
+}
+
+// The same, with the title-side caller's module+RVA: the return address names which title subsystem drives the queue
+// (docs/wait_state.md). Only formatted when the line is actually printed.
+void storage_trace_site_at(const char* site, const std::string& line, void* caller) {
+    if (!storage_trace_enabled()) return;
+    static std::mutex mutex;
+    static std::unordered_map<std::string, unsigned> printed;
+    {
+        const std::lock_guard lock(mutex);
+        if (++printed[site] > 8) return;
+    }
+    std::lock_guard lock(log_mutex());
+    std::fprintf(stderr, "[rt] dstorage trace: %s caller %s\n", line.c_str(),
+                 rt::shims::module_offset((std::uint64_t)(std::uintptr_t)caller).c_str());
 }
 
 // dstorageerr.h's decompression failure code ("a generic error has happened during decompression"; the console ABI
@@ -538,6 +589,20 @@ public:
             }
             e.counted = true;  // TotalRequestCount is "submitted requests" (DSTORAGE_PRIORITY_STATS): see submit_locked
         }
+        if (storage_trace_enabled() && request) {
+            const uint64_t o = request->Options.AsUINT64;
+            char b[192];
+            std::snprintf(b, sizeof b,
+                          "enqueue request source=%s src=%llu dst=%llu dst_ptr=%p zlib=%d bcpack=%llu swizzle=%llu "
+                          "enqueue_hr=%s",
+                          options::source_type(o) == DSTORAGE_REQUEST_SOURCE_FILE ? "file" : "memory",
+                          static_cast<unsigned long long>(request->SourceSize),
+                          static_cast<unsigned long long>(request->DestinationSize),
+                          const_cast<void*>(request->Destination), options::zlib(o) ? 1 : 0,
+                          static_cast<unsigned long long>(options::bcpack(o)),
+                          static_cast<unsigned long long>(options::swizzle(o)), hr_text(e.enqueue_error).c_str());
+            storage_trace_site_at("request", b, _ReturnAddress());
+        }
         enqueue(std::move(e));
     }
 
@@ -558,6 +623,11 @@ public:
             std::lock_guard lock(stats().mutex);
             ++priority_stats(stats().s, desc_.Priority).TotalStatusCount;
         }
+        if (storage_trace_enabled()) {
+            char b[96];
+            std::snprintf(b, sizeof b, "enqueue status index=%u enqueue_hr=%s", index, hr_text(e.enqueue_error).c_str());
+            storage_trace_site_at("status", b, _ReturnAddress());
+        }
         enqueue(std::move(e));
     }
 
@@ -575,6 +645,13 @@ public:
             std::lock_guard lock(stats().mutex);
             ++priority_stats(stats().s, desc_.Priority).TotalFenceCount;
         }
+        if (storage_trace_enabled()) {
+            char b[96];
+            std::snprintf(b, sizeof b, "enqueue signal fence=%p value=%llu enqueue_hr=%s",
+                          static_cast<void*>(fence), static_cast<unsigned long long>(value),
+                          hr_text(e.enqueue_error).c_str());
+            storage_trace_site_at("signal", b, _ReturnAddress());
+        }
         enqueue(std::move(e));
     }
 
@@ -591,10 +668,24 @@ public:
             e.event = nullptr;
             e.enqueue_error = HRESULT_FROM_WIN32(GetLastError());
         }
+        if (storage_trace_enabled()) {
+            char b[112];
+            std::snprintf(b, sizeof b, "enqueue set-event handle=%p duplicate=%p enqueue_hr=%s",
+                          static_cast<void*>(handle), static_cast<void*>(e.event), hr_text(e.enqueue_error).c_str());
+            storage_trace_site_at("setevent", b, _ReturnAddress());
+        }
         enqueue(std::move(e));
     }
 
     void STDMETHODCALLTYPE Submit() override {
+        {
+            std::lock_guard lock(mutex_);
+            if (storage_trace_enabled()) {
+                char b[96];
+                std::snprintf(b, sizeof b, "submit: %zu entr(ies), %zu submitted before", entries_.size(), submitted_);
+                storage_trace_site_at("submit", b, _ReturnAddress());
+            }
+        }
         std::lock_guard lock(mutex_);
         submit_locked();
     }
@@ -737,6 +828,7 @@ private:
                 in_flight_ = true;
             }
             process(e);
+            trace_progress(e);
             release_references(e);
             {
                 std::lock_guard lock(mutex_);
@@ -745,6 +837,25 @@ private:
                 if (entries_.empty()) idle_.notify_all();
             }
         }
+    }
+
+    // Trace-level progress counters, so a long streaming run says how much it moved (requests, bytes, rate) instead of
+    // only the first bounded lines (docs/wait_state.md).
+    void trace_progress(const Entry& e) {
+        if (!storage_trace_enabled()) return;
+        static std::atomic<std::uint64_t> requests{0}, bytes{0};
+        static const auto started = std::chrono::steady_clock::now();
+        if (e.type != Entry::Type::Request) return;
+        const std::uint64_t now_requests = requests.fetch_add(1, std::memory_order_relaxed) + 1;
+        const std::uint64_t now_bytes =
+            bytes.fetch_add(e.request.DestinationSize, std::memory_order_relaxed) + e.request.DestinationSize;
+        if (now_requests % 1024 != 0) return;
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        char b[160];
+        std::snprintf(b, sizeof b, "progress: %llu request(s), %.1f MiB decompressed in %.1f s (%.1f MiB/s)",
+                      static_cast<unsigned long long>(now_requests), double(now_bytes) / double(1 << 20), seconds,
+                      seconds > 0.0 ? double(now_bytes) / double(1 << 20) / seconds : 0.0);
+        storage_trace(b);
     }
 
     // Runs on the worker. since_notify_ is the first failure since the last status entry or fence signal: the
@@ -778,6 +889,28 @@ private:
             case Entry::Type::Event:
                 if (SUCCEEDED(hr) && !SetEvent(e.event)) hr = HRESULT_FROM_WIN32(GetLastError());
                 break;
+        }
+        // Trace: what the worker delivered for this entry, so the boot log shows whether a signal/event the title waits
+        // for was actually set (docs/wait_state.md).
+        if (storage_trace_enabled()) {
+            char b[192];
+            switch (e.type) {
+                case Entry::Type::Request:
+                    std::snprintf(b, sizeof b, "request done hr=%s enqueue_hr=%s", hr_text(hr).c_str(),
+                                  hr_text(e.enqueue_error).c_str());
+                    break;
+                case Entry::Type::Status:
+                    std::snprintf(b, sizeof b, "status done index=%u hr=%s", e.index, hr_text(hr).c_str());
+                    break;
+                case Entry::Type::Signal:
+                    std::snprintf(b, sizeof b, "signal fence=%p value=%llu hr=%s", static_cast<void*>(e.fence),
+                                  static_cast<unsigned long long>(e.value), hr_text(hr).c_str());
+                    break;
+                case Entry::Type::Event:
+                    std::snprintf(b, sizeof b, "set event=%p hr=%s", static_cast<void*>(e.event), hr_text(hr).c_str());
+                    break;
+            }
+            storage_trace_site("done", b);
         }
         if (FAILED(hr)) {
             DSTORAGE_ERROR_FIRST_FAILURE f{};

@@ -17,14 +17,18 @@
 // --game-dir is also where a title's GAME: paths read from; anything it writes or deletes goes to the overlay
 // (--overlay, default <game-dir>/overlay) so the package is never modified (shims/file_system.cpp).
 #include <windows.h>
+#include <algorithm>
+#include <tlhelp32.h>
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <filesystem>
 #include <chrono>
 #include <intrin.h>
 #include <map>
+#include <mutex>
 #include <thread>
 #include <string>
 #include <system_error>
@@ -60,6 +64,314 @@ int usage() {
                  "       gta6rt --init <image> [--game-dir DIR] [--overlay DIR] [--mods DIR] [--archetype-lookup RVA[,ARG]] [--view-mode-getter RVA] [--trace-d3d12] [--trace FILE]\n"
                  "       gta6rt --run <exe> [--game-dir DIR] [--overlay DIR] [--mods DIR] [--archetype-lookup RVA[,ARG]] [--view-mode-getter RVA] [--trace-d3d12] [--trace FILE] [-- game arguments...]\n");
     return 2;
+}
+
+}  // namespace
+
+// ---- Wait-state sampler (LEONIDA_WAIT_SAMPLE) -----------------------------------------------------------------------
+//
+// Diagnostic, off unless the environment variable names comma-separated seconds ("5,10,20,40,60"; "1" means the
+// default set). At each time it samples every other thread of the process: the instruction pointer, the four
+// integer-argument registers, the thread's start address, and a shallow scan of the stack for return addresses that
+// fall inside the mapped title image or a loaded module. A thread inside an ntdll/kernelbase wait stub is named with
+// that wait API and, when the wait passes a HANDLE, with the object type that handle names. The output is a small
+// per-sample site histogram plus one line per waiting thread, so one boot says which title function is blocked and on
+// what. Counts, RVAs and handle values only; no game data.
+namespace {
+
+using NtQueryObjectFn = LONG(NTAPI*)(HANDLE, ULONG, void*, ULONG, ULONG*);
+using NtQueryInformationThreadFn = LONG(NTAPI*)(HANDLE, ULONG, void*, ULONG, ULONG*);
+
+struct WaitSampleApi {
+    const char* name;
+    std::uintptr_t address;
+};
+
+struct WaitSampleModules {
+    std::uintptr_t image_base = 0, image_end = 0;
+    std::vector<std::pair<std::uintptr_t, std::uintptr_t>> ranges;  // host modules, for the stack filter
+    bool in_code(std::uintptr_t address) const {
+        if (address >= image_base && address < image_end) return true;
+        for (const auto& range : ranges)
+            if (address >= range.first && address < range.second) return true;
+        return false;
+    }
+};
+
+// Reads up to `cap` stack words at `rsp` and keeps the ones that look like code addresses. No C++ objects in this
+// function, so __try is legal; each page is VirtualQuery'd before it is read (a guard page or an uncommitted page is
+// skipped instead of faulted), so a bad stack end costs a skipped page, not a logged access violation.
+unsigned scan_stack_words(std::uint64_t rsp, std::uint64_t* out, unsigned cap, const WaitSampleModules& modules) {
+    unsigned found = 0;
+    const std::uint64_t page = 0x1000;
+    for (std::uint64_t at = rsp & ~(page - 1); at < rsp + 4096; at += page) {
+        MEMORY_BASIC_INFORMATION info{};
+        if (VirtualQuery((const void*)(std::uintptr_t)at, &info, sizeof(info)) != sizeof(info)) continue;
+        if (info.State != MEM_COMMIT || (info.Protect & (PAGE_NOACCESS | PAGE_GUARD))) continue;
+        __try {
+            const auto* words = reinterpret_cast<const std::uint64_t*>((std::uintptr_t)at);
+            for (unsigned i = 0; i < page / 8 && found < cap; ++i) {
+                const std::uint64_t value = words[i];
+                if ((std::uintptr_t)value < rsp) continue;  // only the frames above this stack pointer
+                if (modules.in_code((std::uintptr_t)value)) out[found++] = value;
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            return found;
+        }
+    }
+    return found;
+}
+
+const char* wait_api_name(const WaitSampleApi* apis, unsigned count, std::uint64_t rip) {
+    const WaitSampleApi* best = nullptr;
+    for (unsigned i = 0; i < count; ++i) {
+        const auto at = apis[i].address;
+        if (rip >= at && rip < at + 0x40) {
+            if (!best || apis[i].address > best->address) best = &apis[i];
+        }
+    }
+    return best ? best->name : nullptr;
+}
+
+void resolve_wait_apis(std::vector<WaitSampleApi>& apis) {
+    struct Request {
+        const wchar_t* module;
+        const char* name;
+    };
+    static const Request requests[] = {
+        {L"ntdll.dll", "NtWaitForSingleObject"},
+        {L"ntdll.dll", "NtWaitForMultipleObjects"},
+        {L"ntdll.dll", "NtDelayExecution"},
+        {L"ntdll.dll", "NtRemoveIoCompletion"},
+        {L"ntdll.dll", "NtWaitForAlertByThreadId"},
+        {L"ntdll.dll", "NtSignalAndWaitForSingleObject"},
+        {L"kernelbase.dll", "WaitForSingleObjectEx"},
+        {L"kernelbase.dll", "WaitForMultipleObjectsEx"},
+        {L"kernelbase.dll", "SleepEx"},
+        {L"kernelbase.dll", "GetOverlappedResult"},
+        {L"kernelbase.dll", "GetQueuedCompletionStatus"},
+        {L"kernelbase.dll", "GetQueuedCompletionStatusEx"},
+        {L"kernelbase.dll", "SwitchToThread"},
+        {L"kernel32.dll", "WaitForSingleObject"},
+        {L"kernel32.dll", "WaitForMultipleObjects"},
+        {L"kernel32.dll", "Sleep"},
+    };
+    for (const Request& request : requests) {
+        const HMODULE module = GetModuleHandleW(request.module);
+        if (!module) continue;
+        if (FARPROC fn = GetProcAddress(module, request.name))
+            apis.push_back({request.name, (std::uintptr_t)fn});
+    }
+}
+
+// The handle-wait APIs whose first argument is a HANDLE (Sleep/SwitchToThread take a delay or nothing).
+bool wait_takes_handle(const char* name) {
+    if (!name) return false;
+    return std::strstr(name, "NtWaitForSingleObject") || std::strstr(name, "NtSignalAndWaitForSingleObject") ||
+           std::strstr(name, "WaitForSingleObject") || std::strstr(name, "WaitForMultipleObjects") ||
+           std::strstr(name, "NtRemoveIoCompletion") || std::strstr(name, "GetQueuedCompletionStatus") ||
+           std::strstr(name, "GetOverlappedResult");
+}
+
+// The object type a HANDLE names, from ntdll's ObjectTypeInformation: "Event", "Mutant", "Semaphore", "Thread",
+// "IoCompletion", ... Empty when the handle is not ours to ask about.
+void wait_object_type(HANDLE handle, char* out, std::size_t cap) {    out[0] = '\0';
+    if (!handle) return;
+    static NtQueryObjectFn query = reinterpret_cast<NtQueryObjectFn>(
+        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryObject"));
+    if (!query) return;
+    struct TypeName {
+        USHORT length;
+        USHORT maximum;
+        wchar_t* buffer;
+    };
+    unsigned char buffer[1024] = {};
+    if (query(handle, 2 /*ObjectTypeInformation*/, buffer, sizeof(buffer), nullptr) < 0) return;
+    TypeName name{};
+    std::memcpy(&name, buffer, sizeof(name));
+    if (!name.buffer || !name.length) return;
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, name.buffer, name.length / 2, out, static_cast<int>(cap) - 1,
+                                          nullptr, nullptr);
+    if (bytes > 0) out[bytes] = '\0';
+}
+
+// Reads up to `cap` handles from an array the wait call names. No C++ objects, so __try is legal; a bad pointer just
+// yields no handles.
+unsigned read_wait_handles(std::uint64_t pointer, HANDLE* out, unsigned cap) {
+    if (!pointer) return 0;
+    MEMORY_BASIC_INFORMATION info{};
+    if (VirtualQuery((const void*)(std::uintptr_t)pointer, &info, sizeof(info)) != sizeof(info)) return 0;
+    if (info.State != MEM_COMMIT || (info.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return 0;
+    unsigned found = 0;
+    __try {
+        const auto* handles = reinterpret_cast<const std::uint64_t*>((std::uintptr_t)pointer);
+        for (unsigned i = 0; i < cap; ++i) out[found++] = (HANDLE)(std::uintptr_t)handles[i];
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return found;
+    }
+    return found;
+}
+
+struct WaitThreadSample {
+    DWORD tid = 0;
+    std::uint64_t rip = 0, rsp = 0, rcx = 0, rdx = 0, r8 = 0, r9 = 0, start = 0;
+    unsigned stack_count = 0;
+    std::uint64_t stack[8] = {};
+};
+
+void wait_state_sample_once(std::uintptr_t image_base, std::uintptr_t image_size,
+                            const std::vector<WaitSampleApi>& apis, const char* at_seconds) {
+    WaitSampleModules modules;
+    modules.image_base = image_base;
+    modules.image_end = image_base + image_size;
+    {
+        const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
+        if (snapshot != INVALID_HANDLE_VALUE) {
+            MODULEENTRY32W entry{};
+            entry.dwSize = sizeof(entry);
+            if (Module32FirstW(snapshot, &entry))
+                do {
+                    modules.ranges.emplace_back((std::uintptr_t)entry.modBaseAddr,
+                                                (std::uintptr_t)entry.modBaseAddr + entry.modBaseSize);
+                } while (Module32NextW(snapshot, &entry));
+            CloseHandle(snapshot);
+        }
+    }
+    std::vector<DWORD> tids;
+    {
+        const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        if (snapshot == INVALID_HANDLE_VALUE) return;
+        THREADENTRY32 entry{};
+        entry.dwSize = sizeof(entry);
+        const DWORD pid = GetCurrentProcessId();
+        const DWORD self = GetCurrentThreadId();
+        if (Thread32First(snapshot, &entry))
+            do {
+                if (entry.th32OwnerProcessID == pid && entry.th32ThreadID != self && tids.size() < 256)
+                    tids.push_back(entry.th32ThreadID);
+            } while (Thread32Next(snapshot, &entry));
+        CloseHandle(snapshot);
+    }
+    static NtQueryInformationThreadFn query_thread = reinterpret_cast<NtQueryInformationThreadFn>(
+        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationThread"));
+    std::vector<WaitThreadSample> samples;
+    samples.reserve(tids.size());  // allocated before any thread is suspended
+    for (const DWORD tid : tids) {
+        const HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid);
+        if (!thread) continue;
+        if (SuspendThread(thread) == (DWORD)-1) {
+            CloseHandle(thread);
+            continue;
+        }
+        CONTEXT context{};
+        context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+        WaitThreadSample sample;
+        sample.tid = tid;
+        if (GetThreadContext(thread, &context)) {
+            sample.rip = context.Rip;
+            sample.rsp = context.Rsp;
+            sample.rcx = context.Rcx;
+            sample.rdx = context.Rdx;
+            sample.r8 = context.R8;
+            sample.r9 = context.R9;
+            if (query_thread) {
+                void* start = nullptr;
+                if (query_thread(thread, 9 /*ThreadQuerySetWin32StartAddress*/, &start, sizeof(start), nullptr) >= 0)
+                    sample.start = (std::uint64_t)(std::uintptr_t)start;
+            }
+            sample.stack_count = scan_stack_words(sample.rsp, sample.stack, 8, modules);
+        }
+        ResumeThread(thread);
+        CloseHandle(thread);
+        if (sample.rip) samples.push_back(sample);
+    }
+    // Everything below runs with every thread resumed: module_offset() takes the registry lock.
+    std::map<std::string, unsigned> sites;
+    unsigned waiting = 0;
+    std::string detail;
+    for (const WaitThreadSample& sample : samples) {
+        const std::string site = rt::shims::module_offset(sample.rip);
+        ++sites[site];
+        const char* api = wait_api_name(apis.data(), (unsigned)apis.size(), sample.rip);
+        const bool interesting = api != nullptr || (sample.rip >= modules.image_base && sample.rip < modules.image_end);
+        if (!interesting) continue;
+        if (++waiting > 24) continue;
+        char type[64] = {};
+        if (api && wait_takes_handle(api) && !std::strstr(api, "WaitForMultipleObjects"))
+            wait_object_type((HANDLE)(std::uintptr_t)sample.rcx, type, sizeof(type));
+        detail += "\n  tid " + std::to_string(sample.tid) + " rip " + site;
+        if (api) detail += std::string(" wait ") + api;
+        if (api && std::strstr(api, "WaitForMultipleObjects")) {
+            char count[32];
+            std::snprintf(count, sizeof count, " on %llu object(s)", (unsigned long long)sample.rcx);
+            detail += count;
+            HANDLE handles[4] = {};
+            const unsigned found = read_wait_handles(sample.rdx, handles,
+                                                     (unsigned)std::min<std::uint64_t>(sample.rcx, 4));
+            for (unsigned i = 0; i < found; ++i) {
+                char one[96];
+                char kind[64] = {};
+                wait_object_type(handles[i], kind, sizeof(kind));
+                std::snprintf(one, sizeof one, " 0x%llx%s%s", (unsigned long long)(std::uintptr_t)handles[i],
+                              kind[0] ? " (" : "", kind[0] ? kind : "");
+                detail += one;
+                if (kind[0]) detail += ")";
+            }
+        } else if (api && wait_takes_handle(api)) {
+            char handle[32];
+            std::snprintf(handle, sizeof handle, "0x%llx", (unsigned long long)sample.rcx);
+            detail += std::string(" handle ") + handle;
+            if (type[0]) detail += std::string(" (") + type + ")";
+        }
+        char start[48];
+        std::snprintf(start, sizeof start, " start %s", rt::shims::module_offset(sample.start).c_str());
+        detail += start;
+        if (sample.stack_count) {
+            detail += "\n         stack";
+            for (unsigned i = 0; i < sample.stack_count; ++i)
+                detail += " " + rt::shims::module_offset(sample.stack[i]);
+        }
+    }
+    std::string histogram;
+    unsigned shown = 0;
+    for (const auto& [site, count] : sites) {
+        if (shown++ == 12) break;
+        histogram += "\n  " + std::to_string(count) + "x " + site;
+    }
+    std::fprintf(stderr,
+                 "[rt] wait sample at %s s: %zu thread(s), %u in a wait/busy title site, %zu distinct RIP site(s)%s\n"
+                 "[rt] wait sites at %s s:%s\n",
+                 at_seconds, samples.size(), waiting, sites.size(),
+                 detail.empty() ? "" : " (details below)", at_seconds, histogram.c_str());
+    if (!detail.empty()) std::fprintf(stderr, "[rt] wait detail at %s s:%s\n", at_seconds, detail.c_str());
+}
+
+// Starts the sampler thread when LEONIDA_WAIT_SAMPLE names sample times. Detached: it ends with the process.
+void start_wait_sampler(std::uintptr_t image_base, std::uintptr_t image_size, const char* spec) {
+    std::vector<double> times;
+    for (const char* at = spec; at && *at;) {
+        char* end = nullptr;
+        const double value = std::strtod(at, &end);
+        if (end == at) break;
+        if (value > 0.0 && value < 3600.0) times.push_back(value);
+        at = *end == ',' ? end + 1 : end;
+        if (*end == '\0') break;
+    }
+    if (times.empty()) {
+        if (std::strcmp(spec, "1") == 0) times = {5.0, 10.0, 20.0, 40.0, 60.0};
+        else return;
+    }
+    std::vector<WaitSampleApi> apis;
+    resolve_wait_apis(apis);
+    std::thread([image_base, image_size, apis, times] {
+        const auto started = std::chrono::steady_clock::now();
+        for (const double at : times) {
+            std::this_thread::sleep_until(started + std::chrono::milliseconds(static_cast<long long>(at * 1000.0)));
+            char label[32];
+            std::snprintf(label, sizeof label, "%.0f", at);
+            wait_state_sample_once(image_base, image_size, apis, label);
+        }
+    }).detach();
 }
 
 }  // namespace
@@ -410,6 +722,10 @@ int wmain(int argc, wchar_t** argv) {
         }
         rt::startup_trace::set_crash_image(main_module.base, main_module.size, main_module.function_table,
                                            main_module.function_count);
+        // LEONIDA_WAIT_SAMPLE=<seconds,...>: sample every thread's blocked site while the title runs (diagnostic; see
+        // the wait-state sampler above). Off when unset.
+        if (const char* spec = std::getenv("LEONIDA_WAIT_SAMPLE"); spec && *spec)
+            start_wait_sampler(reinterpret_cast<std::uintptr_t>(main_module.base), main_module.size, spec);
         std::printf("running %s\n", main_module.name.c_str());
         std::fflush(stdout);
         // LEONIDA_WATCH_GLOBAL=<hex rva> logs every change of a mapped image's 8-byte global with the millisecond it
