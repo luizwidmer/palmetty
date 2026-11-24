@@ -783,6 +783,12 @@ struct GraphicsPipeline {
     static constexpr std::uint32_t unbound_depth = 1u << 8;
     std::function<VkPipeline(std::uint32_t unbound)> variant;
     std::uint32_t samples = 1;  // rasterizationSamples; every bound attachment must have this count
+    // Diagnostic (docs/page_content.md): what the translated pixel stage does with images, counted from its SPIR-V at
+    // creation, so a black frame can be told apart from a texture-content gap. has_pixel_stage is false when the
+    // pipeline has no PS (depth/stencil only).
+    bool has_pixel_stage = false;
+    std::uint32_t ps_images = 0;  // image sample/gather/read instructions in the pixel shader
+    std::uint32_t vs_loads = 0;   // OpLoad instructions in the vertex shader
 };
 
 // The 144-byte push-constant block every translated shader declares: s0..s31, heap base, code base.
@@ -2311,13 +2317,15 @@ ReplayResult prepare_draw(const Draw& draw, Resolve&& resolve, const ReplayFunct
                              static_cast<unsigned long long>(p.depth.id), static_cast<int>(p.depth.binding.format));
             if (!p.colors.size() || (!p.colors[0].id && !p.depth.id)) std::fprintf(stderr, " none");
             std::fprintf(stderr,
-                         "; area %ux%u layers %u; viewport %.1fx%.1f at %.1f,%.1f depth %.3f..%.3f; topology %u; "
-                         "%s counts %u/%u first %d\n",
+                         "; area %ux%u layers %u; viewport %.1fx%.1f at %.1f,%.1f depth %.3f..%.3f; "
+                         "scissor %d,%d..%d,%d; topology %u; %s counts %u/%u first %d; ps %s %u image(s), vs %u load(s)\n",
                          p.area.width, p.area.height, p.layers, static_cast<double>(draw.viewport.width),
                          static_cast<double>(draw.viewport.height), static_cast<double>(draw.viewport.x),
                          static_cast<double>(draw.viewport.y), static_cast<double>(draw.viewport.min_depth),
-                         static_cast<double>(draw.viewport.max_depth), draw.topology,
-                         draw.indexed ? "indexed" : "vertices", draw.count, draw.instances, draw.first);
+                         static_cast<double>(draw.viewport.max_depth), draw.scissor.left, draw.scissor.top,
+                         draw.scissor.right, draw.scissor.bottom, draw.topology,
+                         draw.indexed ? "indexed" : "vertices", draw.count, draw.instances, draw.first,
+                         pipeline->has_pixel_stage ? "present" : "absent", pipeline->ps_images, pipeline->vs_loads);
         }
         // Once: the first draw's colour target is read back after its submission (docs/page_content.md), so the frame's
         // own bytes can be compared with what the present blits.

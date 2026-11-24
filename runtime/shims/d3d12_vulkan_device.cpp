@@ -3994,6 +3994,41 @@ public:
             }
             stage.words = library->spirv(*stage.entry);
             if (stage.words.empty()) return E_FAIL;
+            // Diagnostic (docs/page_content.md): what a translated stage actually does with descriptors and images, so a
+            // frame that renders black can be told apart from a texture-content gap. Counts only; the drawn pipeline
+            // reports the pixel stage's image count (GraphicsPipeline::ps_images).
+            {
+                unsigned samples = 0, reads = 0, writes = 0, loads = 0;
+                const std::vector<std::uint32_t>& words = stage.words;
+                for (std::size_t at = 5; at < words.size();) {
+                    const std::uint32_t opcode = words[at] & 0xffffu;
+                    const std::uint32_t length = words[at] >> 16;
+                    if (!length) break;
+                    if (opcode >= 86 && opcode <= 97) ++samples;
+                    else if (opcode == 98) ++reads;
+                    else if (opcode == 99) ++writes;
+                    else if (opcode == 61) ++loads;
+                    at += length;
+                }
+                const bool pixel = stage.bit == VK_SHADER_STAGE_FRAGMENT_BIT;
+                const bool vertex = stage.bit == VK_SHADER_STAGE_VERTEX_BIT;
+                if (pixel) {
+                    graphics_.has_pixel_stage = true;
+                    graphics_.ps_images = samples + reads;
+                } else if (vertex) {
+                    graphics_.vs_loads = loads;
+                }
+                static std::atomic<unsigned> vs_logged{0}, ps_logged{0};
+                std::atomic<unsigned>& logged = pixel ? ps_logged : vs_logged;
+                if (logged.fetch_add(1, std::memory_order_relaxed) < 8)
+                    std::fprintf(stderr,
+                                 "[rt] d3d12: pso stage %s %s: spv %zu word(s), %u image sample/gather, %u image read, "
+                                 "%u image write, %u load(s), %zu output(s), %zu binding(s), %zu literal sampler(s), "
+                                 "code base %d\n",
+                                 stage.name, stage.entry->stage.c_str(), words.size(), samples, reads, writes, loads,
+                                 stage.entry->outputs.size(), stage.entry->binding_count,
+                                 stage.entry->literal_samplers.size(), stage.entry->uses_code_base ? 1 : 0);
+            }
             const auto inner = leonida::conservative_raster::inner_coverage_requirements(stage.words);
             if (!inner.valid) return E_INVALIDARG;
             if (inner.fully_covered &&

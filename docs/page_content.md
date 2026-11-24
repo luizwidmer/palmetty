@@ -105,26 +105,85 @@ record's fixed-function state is not decoded.
 ```
 
 D3D12's documented defaults include back-face culling and depth test on; a pipeline built with them can discard a
-full-screen triangle whose winding or depth state the title's record would have set differently. The falsifier is
-bounded and next: force one stand-in field (for example cull mode off) for a diagnostic boot and read the target back
-again - non-black target means the fixed-function state is the blocker; black target means the translated shader's
-inputs/outputs are. Either way it is the state/blob or shader frontier, not addressing or page content.
+full-screen triangle whose winding or depth state the title's record would have set differently. That was tested with a
+bounded falsifier - one stand-in field overridden, target read back - and section 5 records the result: culling is not
+the cause.
 
-## 5. What was added, and what still refuses
+## 5. The fixed-function and geometry falsifiers: none of them moves it, and the readback instrument is proven
+
+`documented_default_state()` was temporarily given an env-gated diagnostic override (`LEONIDA_POSE_DEBUG_STATE`,
+uncommitted and reverted after these measurements). One field per boot:
+
+| Boot | Draws / submits / presents | Draw's target readback | Captured frames |
+|---|---|---|---|
+| `cull_off` | 26,088 / 26,090 ok / 13,045 | mean 0 0 0, non-black 0/16,384 | black, 24/24 |
+| `depthclip_off` | 626,652 d3d12 calls, frame loop steady | mean 0 0 0, non-black 0/16,384 | black, 24/24 |
+
+All runs ALIVE 150.3 s, 0 exceptions, 0 device-lost, 0 refused, 0 failed `Close`. So back-face culling is **not** what keeps
+the frame black, and neither is depth clipping. A "depth off" combo needs no boot: `documented_default_state()` already
+sets `DepthEnable = FALSE`. With culling disabled, winding order cannot matter either.
+
+The draw state around the target is equally clean: colour target a real 4K image (format 37, one layer), area
+3840x2160, viewport 3840x2160 at 0,0, **scissor 0,0..3840,2160**, triangle-list topology, 3 vertices, one instance, no
+depth attachment.
+
+The readback was then given a **write control** in the same submission: after the frame's commands, the same target is
+cleared by the layer to (0.2, 0.4, 0.8) and copied into a second window of the same host buffer. Measured:
+
+```
+[rt] replay: render-target readback: 128x128 at the target's origin of 3840x2160, 4-byte texel:
+            mean 0 0 0, non-black 0/16384, peak 0
+[rt] replay: write control: mean 51 102 204, non-black 16384/16384, peak 204
+```
+
+51/102/204 are exactly 0.2/0.4/0.8 on 8 bits. The image copy, the host mapping, the offsets and the target's
+writability are therefore proven; the frame's own window is genuinely black. The diagnostic override is reverted (its
+findings are negative).
+
+## 6. What the drawn pixel stages actually sample
+
+A bounded pipeline-stage diagnostic counts, per translated stage, the SPIR-V image sample/gather, image read/write and
+load instructions, from the shader module the layer uploads. For the pipelines the frame's draws use it measured two
+alternating pixel stages:
+
+| Drawn pixel stage | SPIR-V image sample/gather | set-0 bindings | literal samplers | output locations |
+|---|---:|---:|---:|---:|
+| one | **0** | 0 | 0 | 1 |
+| the other | **6** | 3 | 1 | 1 (some 0) |
+
+The vertex stages have 0 images and 77/213 loads. So one of the two drawn passes samples nothing and reads its colour
+from root arguments alone, and the other samples three bindings (images/samplers) and one literal sampler. Both
+alternate on the same draws into the same presented resource and both leave it black.
+
+That points at the texture-content path for the sampling pass, and the page pull has a measured gap that makes it
+concrete: the pull covers the buffers a **draw** names (vertex, index, constants), but not the buffers a **copy**
+names. A texture is filled by `CopyTextureRegion`/`CopyBufferRegion` from a source buffer - often the title's placed
+pages - and the replay resolves that source VA through the title-VA alias but does not pull its bytes, so the copy
+reads the stand-in's stale bytes and the texture stays empty. The sampling pass would then legitimately produce black
+whatever the state and geometry are. Pulling copy sources (and other upload paths) is the next increment.
+
+## 7. What was added, and what still refuses
 
 Added: the page pull (`console_pull_pages`/`console_pull_table` in `runtime/shims/d3d12_vulkan_device.cpp`, the
-`pull_title_pages`/`pull_title_table` replay hooks, `ConsoleVaMap::rebase_span`/`title_span`), the bounded
-diagnostics (page pull content counts, page table scan, draw attachments, one-shot render-target readback), and the
-`LEONIDA_PAGE_PULL=0` A/B switch. `docs/page_address_space.md`'s refusal policy is unchanged: anything the VA map
-cannot place still refuses at `draw.console_va`, never executes.
+`pull_title_pages`/`pull_title_table` replay hooks, `ConsoleVaMap::rebase_span`/`title_span`), the bounded diagnostics
+(page pull content counts, page table scan, draw attachments with scissor and pixel-stage sampling counts, pipeline-stage
+SPIR-V instruction counts, one-shot render-target readback with a write control), and the `LEONIDA_PAGE_PULL=0` A/B
+switch. `docs/page_address_space.md`'s refusal policy is unchanged: anything the VA map cannot place still refuses at
+`draw.console_va`, never executes.
 
 Still open, in order:
 
-1. **The PSO's fixed-function state** (above): every field of the slot-57 state record is refused by name, so draws use
-   documented defaults. This is the measured next blocker for a visible frame, and it is the state-blob frontier.
-2. **Texture content.** The draws sample images through T# keys; whether those images hold the title's texture data is
-   a separate copy path (the page pull deliberately does not touch images). A sampled-but-empty image would also keep
-   the picture black after the pipeline state is fixed.
-3. **Compute-layout descriptor tables** (32-bit dwords) and any unrebased title VA stay refused, as in
+1. **Copy sources are not pulled.** The next increment: pull the bytes of a copy's source buffer when its VA is a title
+   range (buffer -> image, buffer -> buffer, and the upload paths), so the textures the sampling pass reads contain the
+   title's data instead of stand-in stale bytes. This is the measured gap that fits a sampling pass drawing black.
+2. **The pixel path itself.** The target is real, sized, write-controlled and bound to the presented resource, and reads
+   back black; culling, depth and depth clipping are ruled out by measurement. After (1), if the sampling pass still
+   draws black, the remaining candidates are the sampled constants/inputs and the stand-in fields that are still
+   unmeasured (blend, stand-in attachment format, topology type, sample state) - the state-blob frontier.
+3. **The fixed-function state stand-in.** Every field of the slot-57 state record is refused by name, so draws use
+   `documented_default_state()`. Culling, depth and depth clipping are measured not to be the blocker, but blend and the
+   other stand-in fields remain unmeasured.
+4. **Compute-layout descriptor tables** (32-bit dwords) and any unrebased title VA stay refused, as in
    `docs/page_address_space.md` section 5.
-4. The readback is one-shot and drains its queue; it is a diagnostic, not a per-frame path, and stays off unless armed.
+5. The readback is one-shot and drains its queue, and its write control clears the captured target at frame end; it is a
+   diagnostic, not a per-frame path, and only runs when armed.

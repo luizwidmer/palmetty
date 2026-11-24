@@ -2849,7 +2849,9 @@ private:
             capture_region.width = std::min(128u, context_.capture_extent_.width);
             capture_region.height = std::min(128u, context_.capture_extent_.height);
             VkBufferCreateInfo buffer_info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-            buffer_info.size = VkDeviceSize(capture_region.width) * capture_region.height * capture_texel;
+            // Two windows: the frame's own content, then a write control (the same target cleared by us to a known
+            // colour), so an all-zero readback cannot be an artefact of the copy or the host mapping.
+            buffer_info.size = 2 * VkDeviceSize(capture_region.width) * capture_region.height * capture_texel;
             buffer_info.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
             if (context_.vk.vkCreateBuffer(context_.device(), &buffer_info, nullptr, &capture_buffer) == VK_SUCCESS) {
                 VkMemoryRequirements requirements{};
@@ -2889,6 +2891,36 @@ private:
                     region.imageExtent = {capture_region.width, capture_region.height, 1};
                     context_.vk.vkCmdCopyImageToBuffer(command_buffer, context_.capture_image_,
                                                        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, capture_buffer, 1, &region);
+                    // Write control: clear the same target to a known colour, then copy it into the second window. If
+                    // the frame's window is black and this one carries the colour, the black is the frame's content and
+                    // not the copy.
+                    const VkDeviceSize capture_window =
+                        VkDeviceSize(capture_region.width) * capture_region.height * capture_texel;
+                    if (context_.vk.vkCmdClearColorImage) {
+                        to.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                        to.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                        to.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                        to.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                        context_.vk.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                                                         &to);
+                        const VkClearColorValue control_colour{{0.2f, 0.4f, 0.8f, 1.0f}};
+                        context_.vk.vkCmdClearColorImage(command_buffer, context_.capture_image_,
+                                                         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &control_colour, 1,
+                                                         &to.subresourceRange);
+                        to.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                        to.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                        to.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                        to.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                        context_.vk.vkCmdPipelineBarrier(command_buffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                                         VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                                                         &to);
+                        VkBufferImageCopy control = region;
+                        control.bufferOffset = capture_window;
+                        context_.vk.vkCmdCopyImageToBuffer(command_buffer, context_.capture_image_,
+                                                           VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, capture_buffer, 1,
+                                                           &control);
+                    }
                     to.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
                     to.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
                     to.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
@@ -2989,6 +3021,28 @@ private:
                                  static_cast<unsigned long long>(non_black),
                                  static_cast<unsigned long long>(pixels),
                                  static_cast<unsigned long long>(peak));
+                    // The write control: the same target, cleared by us to a known colour after the frame's commands.
+                    const std::uint8_t* control = bytes + pixels * capture_texel;
+                    std::uint64_t control_sums[3] = {0, 0, 0}, control_non_black = 0, control_peak = 0;
+                    for (std::uint64_t i = 0; i < pixels; ++i) {
+                        const std::uint8_t* texel = control + i * std::size_t(capture_texel);
+                        const unsigned r = texel[0];
+                        const unsigned g = capture_texel > 1 ? texel[1] : 0;
+                        const unsigned b = capture_texel > 2 ? texel[2] : 0;
+                        control_sums[0] += r;
+                        control_sums[1] += g;
+                        control_sums[2] += b;
+                        if (r || g || b) ++control_non_black;
+                        control_peak = std::max<std::uint64_t>(control_peak, std::max(r, std::max(g, b)));
+                    }
+                    std::fprintf(stderr,
+                                 "[rt] replay: write control: mean %llu %llu %llu, non-black %llu/%llu, peak %llu\n",
+                                 static_cast<unsigned long long>(control_sums[0] / (pixels ? pixels : 1)),
+                                 static_cast<unsigned long long>(control_sums[1] / (pixels ? pixels : 1)),
+                                 static_cast<unsigned long long>(control_sums[2] / (pixels ? pixels : 1)),
+                                 static_cast<unsigned long long>(control_non_black),
+                                 static_cast<unsigned long long>(pixels),
+                                 static_cast<unsigned long long>(control_peak));
                     context_.vk.vkUnmapMemory(context_.device(), capture_memory);
                 }
             }
