@@ -24,6 +24,13 @@
 // behind the device before a presenter exists, so WaitFrameEventX returns at once with a fresh non-zero token.
 #include "d3d12_xs_device.h"
 #include "d3d12_trace.h"
+// docs/present_wiring.md: the presentation core (xbox_present.cpp) publishes the console PresentX path through this
+// header's registration hook. Only its hook-only layer is included, so this translation unit - which is also compiled
+// into the GPU-free proxy test binaries that link neither Vulkan nor xbox_present.cpp - stays free of the Vulkan layer;
+// with nothing registered the hook refuses honestly.
+#define LEONIDA_XBOX_PRESENT_HOOK_ONLY
+#include "xbox_present.h"
+#undef LEONIDA_XBOX_PRESENT_HOOK_ONLY
 // create_console_descriptor_heap lives in d3d12_vulkan_device.cpp, which the GPU-free test binaries do not link.
 // That file registers its own function here at startup, so this proxy can call it directly when it is present and
 // fall back to the PC CreateDescriptorHeap when it is not. (A GetProcAddress lookup does not work: the symbol is not
@@ -110,7 +117,8 @@ namespace rt::d3d12_xs {
 namespace {
 
 // The retail title calls device slots well past ID3D12Device14 (slot 133 at least); every slot past the PC device's
-// vtable goes through the generic thunk and is refused with E_NOTIMPL, so the table must outlast the highest one.
+// vtable goes through the generic thunk and is refused with E_NOTIMPL, except the console extensions the proxy models
+// itself (76, 78-80, 127, 133), so the table must outlast the highest one.
 constexpr unsigned kMaxSlots = 192;
 static_assert(kMaxSlots > 133, "the proxy table must cover the slots the retail title calls (up to 133)");
 static_assert(kMaxSlots > 83, "the proxy table must cover ID3D12Device14 (83 slots)");
@@ -346,6 +354,7 @@ const char* slot_name(unsigned slot) {
         case 78: return "Xbox SetFrameIntervalX";
         case 79: return "Xbox ScheduleFrameEventX";
         case 80: return "Xbox WaitFrameEventX";
+        case 127: return "Xbox CreateCommittedResource with a barrier layout (display surfaces)";
         case 133: return "Xbox CreatePlacedResourceX (a buffer on the title's pages)";
         default: return "forwarded";
     }
@@ -2165,8 +2174,16 @@ std::uint64_t WINAPI child_slot(ChildProxy* self, std::uint64_t a1, std::uint64_
             d3d12_trace::record(child_trace_name<K>(Slot));
             return hr_to_u64(S_OK);
         }
-        d3d12_trace::record(child_trace_name<K>(Slot), "unsupported");
-        return hr_to_u64(E_NOTIMPL);
+        // docs/present_wiring.md: console PresentX through the presentation the Vulkan backend registered (the
+        // leonida_register_* hook above; the registration carries the present-to-queue call and the frame-token bridge).
+        // With nothing registered - a GPU-free test binary, or a boot before the backend registered - the hook answers
+        // HRESULT_FROM_WIN32(ERROR_INVALID_STATE) and the call stays an honest refusal.
+        const HRESULT present_result = rt::d3d12::xbox_present_queue_present(
+            self->real, static_cast<std::uint32_t>(a1),
+            reinterpret_cast<const rt::d3d12::XboxPresentPlaneParameters*>(a2),
+            reinterpret_cast<const rt::d3d12::XboxPresentParameters*>(a3));
+        d3d12_trace::record(child_trace_name<K>(Slot), SUCCEEDED(present_result) ? "ok" : "failed");
+        return hr_to_u64(present_result);
     } else if constexpr (K == ChildKind::queue && Slot == 35) {
         // The console's submit. Measured (docs/render_loop.md): the title's frame function calls it as
         // (count, command-list array, frame token, reserved), with the array being the same storage the startup filled
@@ -2377,8 +2394,9 @@ std::uint64_t forward_device(DeviceProxy* self, std::uint64_t a1, std::uint64_t 
 // A device slot past the PC device's vtable (the real device predates the interface): E_NOTIMPL, logged once per
 // slot. The generic thunk and the slots the proxy handles itself (31/34/35/45/46/50, 75) log the same line.
 HRESULT refuse_beyond_device(unsigned slot, unsigned slot_count) {
-    // The console device vtable is longer than any PC one (the retail title calls slot 127, a one-argument method,
-    // from 45 sites). Those slots are console extensions with no PC counterpart, and refusing them aborts the title.
+    // The console device vtable is longer than any PC one (the retail title reaches slots 81, 86 and 127; 127 is a
+    // resource creation the proxy now models, 81 and 86 are answered here). Those slots are console extensions with
+    // no PC counterpart, and refusing them aborts the title.
     // Log the slot and answer success with a zero result, the same policy the frame-event slots already use: a boot
     // must not abort on an extension the runtime does not model, and the log names every one that was stubbed.
     bool expected = false;
@@ -2442,6 +2460,10 @@ HRESULT proxy_wait_frame_event_x(DeviceProxy* self, std::uint64_t event, std::ui
     std::uint64_t value = self->frame_next_token.fetch_add(1, std::memory_order_relaxed);
     if (value == 0) value = self->frame_next_token.fetch_add(1, std::memory_order_relaxed);  // skip the null token
     *token = value;
+    // docs/present_wiring.md: the frame-token bridge's report side. The presentation's pacer has not issued this token,
+    // so it would refuse it as "never handed out"; reporting it before the title can present it makes it presentable.
+    // A no-op until a presentation is registered.
+    rt::d3d12::xbox_present_note_issued_token(value);
     return S_OK;
 }
 
@@ -2770,6 +2792,15 @@ struct Slot57Stats {
     // printable runs' offsets says whether the names are contiguous or interleaved with the attribute bytes).
     std::map<std::string, std::uint64_t> layout_shapes;
     std::set<std::string> layout_shapes_logged;
+    // The state record's measured container (docs/state_blob.md): how many calls carried a container this tree's
+    // decoder proves, by family/item count, how many it refused, and how many fixed-function fields it yielded.
+    std::uint64_t state_decoded = 0;
+    std::uint64_t state_refused = 0;
+    std::uint64_t state_fields_pinned = 0;
+    std::map<std::string, std::uint64_t> state_shapes;
+    std::set<std::string> state_shapes_logged;
+    std::map<std::string, std::uint64_t> state_reasons;  // "state.fixed_function" today: no field is pinned
+    std::set<std::string> state_reasons_logged;
     unsigned summaries = 0;
 };
 
@@ -2795,6 +2826,11 @@ struct Slot57Call {
     bool layout_count_read = false;
     std::string layout_runs;         // printable runs with offsets, for the first occurrence of each layout shape
     const std::uint8_t* layout_data = nullptr;  // the blob itself, kept for LEONIDA_XS_SLOT57_LAYOUT_DUMP
+    bool state_decoded = false;      // the state record's container decoded (docs/state_blob.md)
+    bool state_fields_decoded = false;  // ...and its fixed-function fields were yielded (none is pinned today)
+    std::string state_shape;         // "vertex k=1" / "mesh k=0": the container's family and variable item count
+    std::string state_reason;        // the fixed-function refusal's field ("state.fixed_function")
+    std::string state_why;           // its full sentence, for the first-occurrence line
     Slot57Root root = Slot57Root::kNull;
     bool reached_create = false;
     HRESULT result = E_FAIL;
@@ -2838,12 +2874,27 @@ void print_slot57_summary_locked(Slot57Stats& stats) {
     }
     std::fprintf(stderr, "[rt] d3d12_xs: slot 57   input-layout blobs by size/count@+0x4C: %s\n",
                  layout_shapes.empty() ? "none" : layout_shapes.c_str());
+    std::string state_shapes;
+    for (const auto& entry : stats.state_shapes) {
+        if (!state_shapes.empty()) state_shapes += ", ";
+        state_shapes += entry.first + " " + std::to_string(entry.second);
+    }
+    std::uint64_t state_reason_rows = 0;
+    for (const auto& entry : stats.state_reasons) state_reason_rows += entry.second;
+    std::fprintf(stderr,
+                 "[rt] d3d12_xs: slot 57   state records by family/item count: %s; containers decoded %llu, refused %llu; "
+                 "fixed-function fields pinned %llu (state.fixed_function rows %llu)\n",
+                 state_shapes.empty() ? "none" : state_shapes.c_str(),
+                 static_cast<unsigned long long>(stats.state_decoded),
+                 static_cast<unsigned long long>(stats.state_refused),
+                 static_cast<unsigned long long>(stats.state_fields_pinned),
+                 static_cast<unsigned long long>(state_reason_rows));
     const std::uint64_t untracked = stats.roots[static_cast<int>(Slot57Root::kUntracked)];
     std::fprintf(stderr,
                  "[rt] d3d12_xs: slot 57   gates: input layouts empty %llu, with elements %llu, undecodable %llu; "
                  "root signatures PC object %llu, via a title slot %llu, untracked %llu, null %llu; unreadable stage "
                  "bytes %llu; attachments stand-in 1xR8G8B8A8_UNORM (no depth-stencil, sample count 1); fixed-function "
-                 "state stand-in documented_default_state()\n",
+                 "state = documented_default_state() while no field of the decoded state record is pinned\n",
                  static_cast<unsigned long long>(stats.layout_empty),
                  static_cast<unsigned long long>(stats.layout_with_elements),
                  static_cast<unsigned long long>(stats.layout_refused),
@@ -2915,6 +2966,25 @@ void note_slot57(Slot57Call& call) {
     } else {
         ++stats.decode_refused;
     }
+    if (call.state_decoded) {
+        ++stats.state_decoded;
+        ++stats.state_shapes[call.state_shape];
+        if (stats.state_shapes_logged.insert(call.state_shape).second)
+            std::fprintf(stderr,
+                         "[rt] d3d12_xs: slot 57 state record container (first of %s): the measured container decodes; "
+                         "no fixed-function field of it is pinned by a measurement of this title's data "
+                         "(docs/state_blob.md)\n",
+                         call.state_shape.c_str());
+    } else {
+        ++stats.state_refused;
+    }
+    if (call.state_fields_decoded) ++stats.state_fields_pinned;
+    if (!call.state_reason.empty()) {
+        ++stats.state_reasons[call.state_reason];
+        if (stats.state_reasons_logged.insert(call.state_reason).second)
+            std::fprintf(stderr, "[rt] d3d12_xs: slot 57 fixed-function state refused (first of \"%s\"): %s\n",
+                         call.state_reason.c_str(), call.state_why.c_str());
+    }
     if (!call.reason.empty()) {
         Slot57ReasonStats& reason = stats.reasons[call.reason];
         ++reason.calls;
@@ -2983,16 +3053,18 @@ HRESULT convert_slot57_record(DeviceProxy* self, const void* desc, const IID* ri
     *out = nullptr;  // a refusal never leaves a stale PSO; the PC device nulls it too
     Slot57Call call;
 
-    // The stand-in declaration, once: a reader of the histogram has to know the attachment list and the state it
-    // measured were substitutes. Both are required to be explicit (docs/graphics_pso.md sections 4 and 5).
+    // The stand-in declaration, once: a reader of the histogram has to know the attachment list and the fixed-function
+    // state it measured were substitutes. Both are required to be explicit (docs/graphics_pso.md sections 4 and 5);
+    // the state record's container is decoded (docs/state_blob.md) but no fixed-function field of it is pinned.
     static std::atomic<bool> standins_logged{false};
     if (!standins_logged.exchange(true, std::memory_order_relaxed))
         std::fprintf(stderr,
                      "[rt] d3d12_xs: slot 57 stand-ins (logged once): attachments = 1x R8G8B8A8_UNORM, no "
                      "depth-stencil, sample count 1 (the slot-57 call carries no formats; the console's are in the "
-                     "undecoded state blob); fixed-function state = rt::graphics_pso::documented_default_state() "
-                     "(docs/graphics_pso.md section 4). Refusals are counted by field and printed every %llu calls; a "
-                     "record that cannot be built returns its named refusal\n",
+                     "state record and are not decoded); fixed-function state = "
+                     "rt::graphics_pso::documented_default_state() while every field of the state record is refused by "
+                     "name (docs/state_blob.md; counted as state.fixed_function every %llu calls). Refusals are counted "
+                     "by field; a record that cannot be built returns its named refusal\n",
                      static_cast<unsigned long long>(kSlot57SummaryInterval));
 
     // 1. The record's own bytes. decode() validates the shape and never follows the record's pointers, so the spans it
@@ -3036,6 +3108,26 @@ HRESULT convert_slot57_record(DeviceProxy* self, const void* desc, const IID* ri
         note_slot57(call);
         return E_INVALIDARG;
     }
+
+    // 2b. The state record's measured container (docs/state_blob.md): its family and variable item count are decoded,
+    //     and its fixed-function fields are requested by name. The container is the same shape build() proves, so a
+    //     container that does not decode still refuses later as record.state; the fixed-function fields refuse with
+    //     their own histogram row and the documented default set below stays the explicit stand-in. Nothing is guessed.
+    rt::graphics_record::State state_record;
+    call.state_decoded = rt::graphics_record::decode_state(record.state, &state_record);
+    rt::graphics_pso::FixedFunctionState measured_state{};
+    if (call.state_decoded) {
+        call.state_shape = std::string(rt::graphics_record::state_family_name(state_record.family)) + " k=" +
+                           std::to_string(state_record.variable_item_count);
+        rt::graphics_pso::FixedFunctionFieldStatus measured_fields;
+        std::string state_why;
+        call.state_fields_decoded =
+            rt::graphics_pso::decode_fixed_function_state(state_record, &measured_state, &measured_fields, &state_why);
+        if (!call.state_fields_decoded) {
+            call.state_reason = slot57_reason_field(state_why);
+            call.state_why = state_why;
+        }
+    }
     std::vector<rt::graphics_record::Element> elements;
     call.layout_decoded = rt::graphics_record::decode_input_layout(record.input_layout, &elements);
     call.elements = elements.size();
@@ -3065,7 +3157,9 @@ HRESULT convert_slot57_record(DeviceProxy* self, const void* desc, const IID* ri
     inputs.render_target_count = kSlot57StandinRenderTargetCount;
     inputs.rtv_formats[0] = kSlot57StandinRtvFormat;
     inputs.dsv_format = DXGI_FORMAT_UNKNOWN;
-    inputs.defaults = rt::graphics_pso::documented_default_state();
+    // The state the record actually yielded, when a measurement pins it; the documented default set is the explicit
+    // stand-in while decode_fixed_function_state refuses (today every field of every state record is unpinned).
+    inputs.defaults = call.state_fields_decoded ? measured_state : rt::graphics_pso::documented_default_state();
     for (std::size_t i = 0; i < record.stage_count; ++i)
         inputs.stages[record.stages[i].slot] = {record.stages[i].program.data, record.stages[i].program.size};
 
@@ -3490,6 +3584,92 @@ HRESULT proxy_create_resource(DeviceProxy* self, const D3D12_HEAP_PROPERTIES* he
                                                *riid, out);
 }
 
+// The PC resource state a console D3D12_BARRIER_LAYOUT names. The console's resource creations carry a layout in the
+// initial-state's place (docs/surface_population.md section 2); 0 is COMMON/PRESENT and 0xFFFFFFFF is "undefined",
+// which is the PC's COMMON (contents undefined, any use) for a resource it makes now.
+D3D12_RESOURCE_STATES state_from_barrier_layout(std::uint32_t layout) {
+    switch (layout) {
+        case 1: return D3D12_RESOURCE_STATE_GENERIC_READ;
+        case 2: return D3D12_RESOURCE_STATE_RENDER_TARGET;
+        case 3: return D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+        case 4: return D3D12_RESOURCE_STATE_DEPTH_WRITE;
+        case 5: return D3D12_RESOURCE_STATE_DEPTH_READ;
+        case 6: return D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE;
+        case 7: return D3D12_RESOURCE_STATE_COPY_SOURCE;
+        case 8: return D3D12_RESOURCE_STATE_COPY_DEST;
+        case 9: return D3D12_RESOURCE_STATE_RESOLVE_SOURCE;
+        case 10: return D3D12_RESOURCE_STATE_RESOLVE_DEST;
+        default: return D3D12_RESOURCE_STATE_COMMON;
+    }
+}
+
+// Device slot 127 is the console's CreateCommittedResource with a D3D12_BARRIER_LAYOUT in the initial state's place:
+// (heap properties, heap flags, desc, layout, clear value, protected session, castable-format count, castable formats,
+// riid, out), measured on the retail executable (docs/surface_population.md section 2). The title creates its two
+// display surfaces through it with heap flags 0x8 (D3D12_HEAP_FLAG_ALLOW_DISPLAY), and those surfaces are the ones
+// the present names and two of the render-target views come from. The slot used to fall past the PC vtable into the
+// beyond-vtable stub, which answers S_OK without writing the out pointer: the title then kept the null the stub never
+// wrote in its own surface record and presented it. The PC resource is made from the console description the way slots
+// 76/133 translate theirs, and the layout is mapped to the PC state it names; a host refusal is retried once with the
+// state COMMON (what a PC may always start in), and then once without the console heap flags, each retry logged.
+HRESULT proxy_create_committed_resource_layout(DeviceProxy* self, const D3D12_HEAP_PROPERTIES* heap_properties,
+                                               D3D12_HEAP_FLAGS heap_flags, const D3D12_RESOURCE_DESC* xbox_desc,
+                                               std::uint32_t layout, const D3D12_CLEAR_VALUE* clear_value,
+                                               const IID* riid, void** out) {
+    note_slot(127);
+    if (!out) return E_POINTER;
+    *out = nullptr;
+    if (!xbox_desc || !riid) return E_POINTER;
+    // An integer mask: a D3D12_RESOURCE_FLAGS constant past the SDK's last enumerator is not a constant expression.
+    constexpr std::uint32_t kPcResourceFlags = 0x5ff;
+    D3D12_RESOURCE_DESC pc_desc = *xbox_desc;
+    const auto xbox_flags = static_cast<std::uint32_t>(pc_desc.Flags);
+    pc_desc.Flags = static_cast<D3D12_RESOURCE_FLAGS>(xbox_flags & kPcResourceFlags);
+    const auto xbox_layout = static_cast<std::uint32_t>(pc_desc.Layout);
+    pc_desc.Layout = pc_desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER ? D3D12_TEXTURE_LAYOUT_ROW_MAJOR
+                                                                         : D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    // A console alignment is not one of the PC's two placement alignments: the driver picks its own.
+    if (pc_desc.Alignment != 0 && pc_desc.Alignment != D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT &&
+        pc_desc.Alignment != D3D12_DEFAULT_MSAA_RESOURCE_PLACEMENT_ALIGNMENT)
+        pc_desc.Alignment = 0;
+    const D3D12_RESOURCE_STATES state = state_from_barrier_layout(layout);
+    static std::atomic<bool> logged{false};
+    if (!logged.exchange(true, std::memory_order_relaxed)) {
+        std::fprintf(stderr,
+                     "[rt] d3d12_xs: slot 127 CreateCommittedResource with a barrier layout: dimension=%d width=%llu "
+                     "format=%u xbox flags=0x%x -> PC flags=0x%x, layout word 0x%x, barrier layout %u -> state 0x%x, "
+                     "heap flags 0x%x\n",
+                     static_cast<int>(pc_desc.Dimension), static_cast<unsigned long long>(pc_desc.Width),
+                     static_cast<unsigned>(pc_desc.Format), xbox_flags,
+                     static_cast<unsigned>(static_cast<std::uint32_t>(pc_desc.Flags)), xbox_layout, layout,
+                     static_cast<unsigned>(state), static_cast<unsigned>(static_cast<std::uint32_t>(heap_flags)));
+    }
+    HRESULT hr = self->real->CreateCommittedResource(heap_properties, heap_flags, &pc_desc, state, clear_value, *riid,
+                                                     out);
+    if (FAILED(hr) && state != D3D12_RESOURCE_STATE_COMMON) {
+        const HRESULT retry = self->real->CreateCommittedResource(
+            heap_properties, heap_flags, &pc_desc, D3D12_RESOURCE_STATE_COMMON, clear_value, *riid, out);
+        std::fprintf(stderr,
+                     "[rt] d3d12_xs: slot 127: state 0x%x for barrier layout %u failed with 0x%08lx; as COMMON the "
+                     "host answered 0x%08lx\n",
+                     static_cast<unsigned>(state), layout, static_cast<unsigned long>(hr),
+                     static_cast<unsigned long>(retry));
+        hr = retry;
+    }
+    if (FAILED(hr) && heap_flags != D3D12_HEAP_FLAG_NONE) {
+        const HRESULT retry =
+            self->real->CreateCommittedResource(heap_properties, D3D12_HEAP_FLAG_NONE, &pc_desc, state, clear_value,
+                                                *riid, out);
+        std::fprintf(stderr,
+                     "[rt] d3d12_xs: slot 127: heap flags 0x%x failed with 0x%08lx; without them the host answered "
+                     "0x%08lx\n",
+                     static_cast<unsigned>(static_cast<std::uint32_t>(heap_flags)), static_cast<unsigned long>(hr),
+                     static_cast<unsigned long>(retry));
+        hr = retry;
+    }
+    return hr;
+}
+
 // Device slot 133 is the console's CreatePlacedResourceX: (va, desc, state, clear, riid, out), measured on the retail
 // executable (docs/retail_boot_chain.md, section 3.4). `va` is the start of a physical-page range the title has just
 // mapped, `desc` a 56-byte description with Xbox bits above the PC resource flags and an Xbox layout word, and
@@ -3774,6 +3954,15 @@ std::uint64_t WINAPI proxy_slot(DeviceProxy* self, std::uint64_t a1, std::uint64
             static_cast<D3D12_RESOURCE_STATES>(static_cast<std::uint32_t>(a4)),
             reinterpret_cast<const D3D12_CLEAR_VALUE*>(a5), reinterpret_cast<const IID*>(a6),
             reinterpret_cast<void**>(a7)));
+    } else if constexpr (Slot == 127) {
+        // The title's display-surface creation (D3D12_HEAP_FLAG_ALLOW_DISPLAY) is this slot; it used to be answered
+        // by the beyond-vtable stub with S_OK and no out write (docs/surface_population.md).
+        return hr_to_u64(proxy_create_committed_resource_layout(
+            self, reinterpret_cast<const D3D12_HEAP_PROPERTIES*>(a1),
+            static_cast<D3D12_HEAP_FLAGS>(static_cast<std::uint32_t>(a2)),
+            reinterpret_cast<const D3D12_RESOURCE_DESC*>(a3), static_cast<std::uint32_t>(a4),
+            reinterpret_cast<const D3D12_CLEAR_VALUE*>(a5), reinterpret_cast<const IID*>(a9),
+            reinterpret_cast<void**>(a10)));
     } else if constexpr (Slot == 20) {
         // ID3D12Device::CreateRenderTargetView, forwarded unchanged. This branch exists only for the measurement probe:
         // it records the destination handle and the resource, then prints the capture the layer writes there, so a
@@ -3995,7 +4184,7 @@ ID3D12Device* device_proxy_real_device(const void* device) {
 bool device_slot_overridden(unsigned slot) {
     if (slot <= 2 || slot == 25 || slot == 26 || slot == 8 || slot == 9 || slot == 14 || slot == 31 || slot == 32 || slot == 34 || slot == 35 ||
         slot == 36 || slot == 45 || slot == 46 || slot == 50 || slot == 62 || slot == 67 ||
-        slot == 75 || slot == 76 || slot == 133)
+        slot == 75 || slot == 76 || slot == 127 || slot == 133)
         return true;
     const XboxDeviceSlotRoutes& routes = xbox_device_slot_routes();
     return slot == routes.frame_interval || slot == routes.schedule_event || slot == routes.wait_event ||

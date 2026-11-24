@@ -147,6 +147,14 @@ struct Mock {
     // Device slot 10 (PC CreateGraphicsPipelineState): the description the proxy's slot-57 conversion built, copied at
     // call time. It is the proxy's own structure, so the test reads its contents rather than a pointer's identity.
     D3D12_GRAPHICS_PIPELINE_STATE_DESC graphics_desc;
+    // Device slot 27 (PC CreateCommittedResource): what the proxy's slot-127 conversion (the console's
+    // CreateCommittedResource with a barrier layout in the initial state's place) hands the host, copied at call time,
+    // and whether the host's out write reached the title's pointer.
+    D3D12_HEAP_PROPERTIES committed_props;
+    D3D12_RESOURCE_DESC committed_desc;
+    D3D12_HEAP_FLAGS committed_heap_flags;
+    D3D12_RESOURCE_STATES committed_state;
+    bool committed_out_written;
     // Command list: the real PC list's own lifecycle. The proxy tracks the recording state itself and reopens a
     // closed list before a forwarded recording call (docs/list_lifecycle.md), so the mock models the two slots that
     // define that state: Close (9) leaves the real list closed, Reset (10) reopens it and reports reset_result
@@ -420,6 +428,29 @@ HRESULT WINAPI mock_create_graphics_pipeline_state(Mock* self, const D3D12_GRAPH
                        reinterpret_cast<std::uint64_t>(out));
 }
 
+// PC ID3D12Device::CreateCommittedResource (slot 27): the proxy's slot-127 conversion (the console's
+// CreateCommittedResource with a barrier layout in the initial state's place) hands the host a translated description.
+// The mock records what it was given and hands a resource out, as the PC device does; the generic thunk cannot,
+// because its out pointer is the seventh argument.
+HRESULT WINAPI mock_create_committed_resource(Mock* self, const D3D12_HEAP_PROPERTIES* props, D3D12_HEAP_FLAGS flags,
+                                              const D3D12_RESOURCE_DESC* desc, D3D12_RESOURCE_STATES state,
+                                              const D3D12_CLEAR_VALUE* clear, const IID* riid, void** out) {
+    if (self->kind != Kind::device)
+        return static_cast<HRESULT>(static_cast<std::uint32_t>(mock_slot<27>(
+            self, reinterpret_cast<std::uint64_t>(props), static_cast<std::uint64_t>(flags),
+            reinterpret_cast<std::uint64_t>(desc), static_cast<std::uint64_t>(state),
+            reinterpret_cast<std::uint64_t>(clear))));
+    ++self->calls[27];
+    self->committed_props = props ? *props : D3D12_HEAP_PROPERTIES{};
+    self->committed_desc = desc ? *desc : D3D12_RESOURCE_DESC{};
+    self->committed_heap_flags = flags;
+    self->committed_state = state;
+    if (!out) return S_FALSE;
+    *out = reinterpret_cast<void*>(0x1270);
+    self->committed_out_written = true;
+    return S_OK;
+}
+
 // PC ID3D12CommandQueue::GetDesc returns D3D12_COMMAND_QUEUE_DESC by value, so MSVC's convention hands that method the
 // hidden return buffer in RCX and the object in RDX - the opposite of the title's (queue, buffer) call, which is why
 // the proxy has a conversion for slot 18 (measured: forwarded the generic way, the descriptor went into the front of
@@ -445,6 +476,7 @@ void** mock_vtable() {
         table[10] = reinterpret_cast<void*>(&mock_create_graphics_pipeline_state);  // PC CreateGraphicsPipelineState
         table[12] = reinterpret_cast<void*>(&mock_create_command_list);
         table[16] = reinterpret_cast<void*>(&mock_create_root_signature);  // PC CreateRootSignature
+        table[27] = reinterpret_cast<void*>(&mock_create_committed_resource);  // PC CreateCommittedResource
         table[18] = reinterpret_cast<void*>(&mock_queue_get_desc);  // the struct-returning GetDesc, not the generic thunk
         return true;
     }();
@@ -459,10 +491,11 @@ using SlotFn = std::uint64_t(WINAPI*)(void*, std::uint64_t, std::uint64_t, std::
                                       std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
 
 std::uint64_t raw(const void* object, unsigned slot, std::uint64_t a1 = 0, std::uint64_t a2 = 0,
-                  std::uint64_t a3 = 0, std::uint64_t a4 = 0, std::uint64_t a5 = 0, std::uint64_t a6 = 0) {
+                  std::uint64_t a3 = 0, std::uint64_t a4 = 0, std::uint64_t a5 = 0, std::uint64_t a6 = 0,
+                  std::uint64_t a7 = 0, std::uint64_t a8 = 0, std::uint64_t a9 = 0, std::uint64_t a10 = 0) {
     void* const* vtable = *reinterpret_cast<void* const* const*>(object);
-    return reinterpret_cast<SlotFn>(vtable[slot])(const_cast<void*>(object), a1, a2, a3, a4, a5, a6, 0, 0, 0, 0, 0,
-                                                  0, 0, 0);
+    return reinterpret_cast<SlotFn>(vtable[slot])(const_cast<void*>(object), a1, a2, a3, a4, a5, a6, a7, a8, a9, a10,
+                                                  0, 0, 0, 0);
 }
 
 HRESULT hr_of(std::uint64_t value) {
@@ -677,6 +710,47 @@ int check_levels() {
 
             xs::set_placed_at_va_pages_hook(nullptr);
             xs::set_placed_at_va_handler(nullptr);
+        }
+
+        // 127: the console's CreateCommittedResource with a barrier layout in the initial state's place (heap
+        // properties, heap flags, desc, layout, clear value, protected session, castable-format count, castable
+        // formats, riid, out). This is the call the title's display surfaces come from, so the out pointer must reach
+        // the host's CreateCommittedResource: the proxy makes a PC committed resource from the console description
+        // (layout word replaced, console flag bits masked, console alignment dropped) and maps the barrier layout to
+        // the PC state it names.
+        {
+            D3D12_HEAP_PROPERTIES props{};
+            props.Type = D3D12_HEAP_TYPE_DEFAULT;
+            D3D12_RESOURCE_DESC xbox_desc{};
+            xbox_desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+            xbox_desc.Width = 1920;
+            xbox_desc.Height = 1080;
+            xbox_desc.DepthOrArraySize = 1;
+            xbox_desc.MipLevels = 1;
+            xbox_desc.SampleDesc.Count = 1;
+            xbox_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            xbox_desc.Layout = static_cast<D3D12_TEXTURE_LAYOUT>(0x101);  // the Xbox layout word
+            xbox_desc.Flags = static_cast<D3D12_RESOURCE_FLAGS>(0x20005);  // console bits + RT | UAV
+            xbox_desc.Alignment = 0x1234;                                 // not a PC placement alignment
+            D3D12_CLEAR_VALUE clear{};
+            clear.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            const GUID resource_iid = __uuidof(ID3D12Resource);
+            void* out = nullptr;
+            const HRESULT r127 = hr_of(raw(device, 127, word(&props), 8 /* D3D12_HEAP_FLAG_ALLOW_DISPLAY */,
+                                           word(&xbox_desc), 3 /* D3D12_BARRIER_LAYOUT_UNORDERED_ACCESS */,
+                                           word(&clear), 0, 0, 0, word(&resource_iid), word(&out)));
+            EXPECT(r127 == S_OK && out == reinterpret_cast<void*>(0x1270));
+            EXPECT(mock->calls[27] == 1 && mock->committed_out_written);
+            EXPECT(mock->committed_heap_flags == D3D12_HEAP_FLAG_ALLOW_DISPLAY);
+            EXPECT(mock->committed_state == D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            EXPECT(mock->committed_desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D);
+            EXPECT(mock->committed_desc.Width == 1920 && mock->committed_desc.Height == 1080);
+            EXPECT(mock->committed_desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM);
+            EXPECT(mock->committed_desc.Layout == D3D12_TEXTURE_LAYOUT_UNKNOWN);
+            EXPECT(mock->committed_desc.Alignment == 0);
+            EXPECT(static_cast<std::uint32_t>(mock->committed_desc.Flags) == 0x05);
+            EXPECT(mock->committed_props.Type == D3D12_HEAP_TYPE_DEFAULT);
+            EXPECT(xs::device_slot_overridden(127));
         }
 
         Mock* const queue_mock = reinterpret_cast<Mock*>(real_queue);
@@ -1179,11 +1253,15 @@ int check_tail(bool want_guarded) {
            queue_mock->args[14][0] == word(xs::fence_proxy_real_fence(fence)) && queue_mock->args[14][1] == 5);
     // Slot 35 is no longer part of the refused tail: the title calls it at two measured sites as (this, arg, pair*),
     // and the proxy answers a clock calibration pair instead of E_NOTIMPL (check_queue_console_slots checks the pair
-    // itself). The rest of the tail keeps the refused behaviour, and never reaches the real queue.
+    // itself). Slot 32 is the console PresentX: it goes through the presentation's registration hook
+    // (docs/present_wiring.md), and with nothing registered in this GPU-free binary the hook refuses with
+    // HRESULT_FROM_WIN32(ERROR_INVALID_STATE) without touching the real queue. The rest of the tail keeps the refused
+    // behaviour, and never reaches the real queue.
     for (unsigned slot = 21; slot < xs::queue_proxy_table_size(); ++slot) {  // 16..20 map to PC 14..18
-        if (slot == 35) continue;
+        if (slot == 32 || slot == 35) continue;
         EXPECT(hr_of(raw(queue, slot)) == E_NOTIMPL && queue_mock->calls[slot] == 0);
     }
+    EXPECT(hr_of(raw(queue, 32)) == HRESULT_FROM_WIN32(ERROR_INVALID_STATE) && queue_mock->calls[32] == 0);
     EXPECT(hr_of(raw(queue, 35)) == S_OK && queue_mock->calls[35] == 0);
     // Console fence slot 12 is answered (the completed-value cell, check_fence1); the refused tail starts at 13.
     for (unsigned slot = 13; slot < xs::fence_proxy_table_size(); ++slot) EXPECT(hr_of(raw(fence, slot)) == E_NOTIMPL);
@@ -1696,11 +1774,14 @@ int check_console_command_list() {
 // ---- The slot-57 record branch: decode -> build -> PC CreateGraphicsPipelineState (docs/graphics_pso.md section 5) ----
 
 // A slot-57 record built by hand (runtime/src/graphics_record.h): the 0x108 bytes of pointer/size pairs, the two blobs
-// the decoder reads (the state envelope and the input layout) and the program / kind-2 stage-blob bytes whose sizes the
-// decoder checks. This test makes every byte; no game data is involved.
+// the decoder reads (the state record's measured container and the input layout) and the program / kind-2 stage-blob
+// bytes whose sizes the decoder checks. This test makes every byte; no game data is involved.
 struct Slot57Record {
     std::uint8_t bytes[rt::graphics_record::kDescriptorValidatedBytes] = {};
-    std::uint8_t state[388] = {};   // inside the measured 380..520-byte state envelope; no word of it is used
+    // The state record's measured container (docs/state_blob.md): 388 B is the vertex family at k = 1, 464 B the mesh
+    // family at k = 0. The decoder proves the container; no fixed-function field of it is used.
+    std::uint8_t state[388] = {};
+    std::uint8_t mesh_state[464] = {};
     std::uint8_t layout[117] = {};  // the 80-byte empty layout, with room for the one-element layout
     std::uint8_t ps_program[128] = {};
     std::uint8_t vs_program[128] = {};
@@ -1708,6 +1789,8 @@ struct Slot57Record {
     std::uint8_t vs_blob[0x30] = {};
 
     Slot57Record() {
+        fill_state_record(state, sizeof(state), true);
+        fill_state_record(mesh_state, sizeof(mesh_state), false);
         pair(rt::graphics_record::kStatePairOffset, state, sizeof(state));
         pair(rt::graphics_record::kInputLayoutPairOffset, layout, 0x50);  // the empty layout: element count 0
         pair(rt::graphics_record::kStagePairOffset, ps_program, sizeof(ps_program));  // slot 0: PS
@@ -1718,6 +1801,30 @@ struct Slot57Record {
         pair(rt::graphics_record::kStagePairOffset + rt::graphics_record::kStagePairStride +
                  rt::graphics_record::kProgramToBlobPairOffset,
              vs_blob, sizeof(vs_blob));
+    }
+
+    // One measured state container (docs/state_blob.md): the header words, the variable-region pair and the size
+    // family the size names; every fixed-function word stays zero because none is read.
+    static void fill_state_record(std::uint8_t* blob, std::size_t size, bool vertex_family) {
+        const std::size_t base = vertex_family ? rt::graphics_record::kStateVertexFamilyBaseBytes
+                                               : rt::graphics_record::kStateMeshFamilyBaseBytes;
+        const std::size_t stage_bytes = vertex_family ? rt::graphics_record::kStateVertexStageBlockBytes
+                                                      : rt::graphics_record::kStateMeshStageBlockBytes;
+        const std::size_t variable_at =
+            rt::graphics_record::kStateHeaderBytes + stage_bytes + rt::graphics_record::kStateCommonBlockBytes;
+        const std::size_t items = (size - base) / rt::graphics_record::kStateFamilyStepBytes;
+        const std::uint32_t words[5] = {
+            rt::graphics_record::kStateHeaderWord00Base | (items != 0 ? 0x08u : 0u),
+            vertex_family ? rt::graphics_record::kStateStageWordVertex : rt::graphics_record::kStateStageWordMesh,
+            rt::graphics_record::kStateHeaderWord08,
+            static_cast<std::uint32_t>(items * 2) | (items != 0 ? 0x20040u : 0u),
+            rt::graphics_record::kStateHeaderWord10,
+        };
+        std::memcpy(blob, words, sizeof words);
+        const std::uint32_t pair_word =
+            (static_cast<std::uint32_t>(size - variable_at - rt::graphics_record::kStateVariableHeaderBytes) << 16) |
+            static_cast<std::uint32_t>(variable_at);
+        std::memcpy(blob + rt::graphics_record::kStateVariablePairOffset, &pair_word, sizeof(pair_word));
     }
 
     void pair(std::size_t at, const void* pointer, std::uint64_t size) {
@@ -1751,8 +1858,10 @@ struct Slot57Record {
         std::memcpy(layout + attribute + 4, &unmeasured_format, sizeof(unmeasured_format));
         layout_size(116);
     }
-    // Slot 2 only (a mesh stage): a D3D12_GRAPHICS_PIPELINE_STATE_DESC has no mesh-shader field.
+    // Slot 2 only (a mesh stage): a D3D12_GRAPHICS_PIPELINE_STATE_DESC has no mesh-shader field. The state record
+    // carries the mesh family, because the state size names the record's programmable stage (docs/state_blob.md).
     void mesh_only() {
+        pair(rt::graphics_record::kStatePairOffset, mesh_state, sizeof(mesh_state));
         std::memset(bytes + rt::graphics_record::kStagePairOffset, 0, 2 * rt::graphics_record::kStagePairStride);
         pair(rt::graphics_record::kStagePairOffset + 2 * rt::graphics_record::kStagePairStride, ps_program,
              sizeof(ps_program));
