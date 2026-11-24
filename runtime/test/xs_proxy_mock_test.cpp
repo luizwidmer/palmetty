@@ -1990,6 +1990,163 @@ int check_slot57_graphics_record() {
     return 0;
 }
 
+// ---- The slot-55 branch: console CreateDerivedPipelineStateX over a slot-57 base (docs/device_slot55.md) ----
+
+// The console patch record: a u32 part word and the part's payload, one 0x14C-byte record per part (the console's
+// measured layout; the largest payload is D3D12_BLEND_DESC's 0x148 bytes). The payloads are the PC structures.
+struct Slot55Patch {
+    std::uint32_t part;
+    std::uint8_t payload[0x148];
+};
+static_assert(sizeof(Slot55Patch) == 0x14C, "the console patch record is 0x14C bytes");
+
+int check_slot55_derived_pipeline_state() {
+    Mock* mock = nullptr;
+    void* device = make_device(mock, 11, true);
+    EXPECT(device != nullptr);
+
+    // The base is a graphics pipeline this device created through console slot 57 (the record branch above). The console
+    // derives from that object, so the proxy has to remember the description slot 57 built.
+    const IID root_iid = __uuidof(ID3D12RootSignature);
+    void* root_signature = nullptr;
+    std::uint8_t root_blob[64] = {};
+    EXPECT(hr_of(raw(device, 16, 1, word(root_blob), sizeof(root_blob), word(&root_iid), word(&root_signature))) == S_OK);
+    Slot57Record record;
+    record.root(root_signature);
+    const IID pso_iid = __uuidof(ID3D12PipelineState);
+    void* base = nullptr;
+    EXPECT(hr_of(raw(device, 57, word(&record), word(&pso_iid), word(&base))) == S_OK && base != nullptr);
+    const unsigned base_create_calls = mock->calls[10];
+    EXPECT(base_create_calls == 1 && mock->calls[55] == 0);
+
+    // A rasterizer (part 1) and a sample mask (part 3): non-zero in every field the check reads, so the derived
+    // description cannot match the base's documented default state by accident.
+    Slot55Patch patches[2] = {};
+    patches[0].part = 1;
+    D3D12_RASTERIZER_DESC rasterizer{};
+    rasterizer.FillMode = D3D12_FILL_MODE_WIREFRAME;
+    rasterizer.CullMode = D3D12_CULL_MODE_NONE;
+    rasterizer.DepthClipEnable = FALSE;
+    rasterizer.ForcedSampleCount = 2;
+    std::memcpy(patches[0].payload, &rasterizer, sizeof(rasterizer));
+    patches[1].part = 3;
+    const std::uint32_t sample_mask = 0x0000ffffu;
+    std::memcpy(patches[1].payload, &sample_mask, sizeof(sample_mask));
+
+    // 1. The console call reaches the PC device's own CreateGraphicsPipelineState with the base's description rebuilt
+    //    and the patched parts replaced; the title's riid and out pointer are the ones forwarded, and the PC object comes
+    //    back through them. The console slot itself is answered by the proxy - it never reaches PC slot 55
+    //    (CreateReservedResource1), which is what used to fail every one of these calls.
+    void* derived = nullptr;
+    EXPECT(hr_of(raw(device, 55, word(base), 2, word(patches), word(&pso_iid), word(&derived))) == S_OK);
+    EXPECT(mock->calls[55] == 0);
+    EXPECT(derived != nullptr && derived != base && mock->calls[10] == base_create_calls + 1);
+    EXPECT(reinterpret_cast<Mock*>(derived)->kind == Kind::pipeline_state);
+    EXPECT(mock->args[10][1] == word(&pso_iid) && mock->args[10][2] == word(&derived));
+    const D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc = mock->graphics_desc;
+    EXPECT(desc.pRootSignature == root_signature);
+    EXPECT(desc.RasterizerState.FillMode == D3D12_FILL_MODE_WIREFRAME);
+    EXPECT(desc.RasterizerState.CullMode == D3D12_CULL_MODE_NONE);
+    EXPECT(desc.RasterizerState.DepthClipEnable == FALSE);
+    EXPECT(desc.RasterizerState.ForcedSampleCount == 2);
+    EXPECT(desc.SampleMask == sample_mask);
+    // The parts the call does not patch stay the base's: slot 57's documented default state and attachment stand-in.
+    EXPECT(desc.DepthStencilState.DepthEnable == FALSE);
+    EXPECT(desc.BlendState.RenderTarget[0].BlendEnable == FALSE);
+    EXPECT(desc.NumRenderTargets == 1 && desc.RTVFormats[0] == DXGI_FORMAT_R8G8B8A8_UNORM &&
+           desc.DSVFormat == DXGI_FORMAT_UNKNOWN);
+    // The stage bytecode is rebuilt from the copy the description table owns: same bytes, not the record's pointer.
+    EXPECT(desc.PS.BytecodeLength == sizeof(record.ps_program) &&
+           std::memcmp(desc.PS.pShaderBytecode, record.ps_program, sizeof(record.ps_program)) == 0);
+    EXPECT(desc.VS.BytecodeLength == sizeof(record.vs_program) &&
+           std::memcmp(desc.VS.pShaderBytecode, record.vs_program, sizeof(record.vs_program)) == 0);
+
+    // 2. A pipeline derived from a derived one: the new pipeline state is remembered like a slot-57 one, so a chain of
+    //    derivations works and each step keeps the state the previous steps patched.
+    Slot55Patch blend_patch = {};
+    blend_patch.part = 2;
+    D3D12_BLEND_DESC blend{};
+    blend.RenderTarget[0].BlendEnable = TRUE;
+    blend.RenderTarget[0].SrcBlend = D3D12_BLEND_SRC_ALPHA;
+    blend.RenderTarget[0].DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+    blend.RenderTarget[0].BlendOp = D3D12_BLEND_OP_ADD;
+    blend.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
+    blend.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_ONE;
+    blend.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
+    blend.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_RED;
+    std::memcpy(blend_patch.payload, &blend, sizeof(blend));
+    void* second = nullptr;
+    const unsigned after_first = mock->calls[10];
+    EXPECT(hr_of(raw(device, 55, word(derived), 1, word(&blend_patch), word(&pso_iid), word(&second))) == S_OK);
+    EXPECT(second != nullptr && second != derived && mock->calls[10] == after_first + 1);
+    EXPECT(mock->graphics_desc.BlendState.RenderTarget[0].BlendEnable == TRUE);
+    EXPECT(mock->graphics_desc.BlendState.RenderTarget[0].SrcBlend == D3D12_BLEND_SRC_ALPHA);
+    EXPECT(mock->graphics_desc.BlendState.RenderTarget[0].RenderTargetWriteMask == D3D12_COLOR_WRITE_ENABLE_RED);
+    EXPECT(mock->graphics_desc.RasterizerState.FillMode == D3D12_FILL_MODE_WIREFRAME);  // from the first derivation
+    EXPECT(mock->graphics_desc.SampleMask == sample_mask);
+    EXPECT(release(second) == 0);
+
+    // 3. A base this device did not create has no description to rebuild from: refused by name (E_NOTIMPL) before any
+    //    PC call, with the output cleared - not forwarded to a PC method with unrelated arguments.
+    {
+        void* untracked = reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x1234));
+        void* out = reinterpret_cast<void*>(1);
+        const unsigned before = mock->calls[10];
+        EXPECT(hr_of(raw(device, 55, word(untracked), 0, 0, word(&pso_iid), word(&out))) == E_NOTIMPL);
+        EXPECT(out == nullptr && mock->calls[10] == before && mock->calls[55] == 0);
+    }
+
+    // 4. A patch part the console's table does not name has no PC field: the derivation is refused (E_NOTIMPL) rather
+    //    than created with unproven state missing, and nothing reaches the PC device.
+    {
+        Slot55Patch unknown = {};
+        unknown.part = 4;
+        void* out = reinterpret_cast<void*>(1);
+        const unsigned before = mock->calls[10];
+        EXPECT(hr_of(raw(device, 55, word(base), 1, word(&unknown), word(&pso_iid), word(&out))) == E_NOTIMPL);
+        EXPECT(out == nullptr && mock->calls[10] == before && mock->calls[55] == 0);
+    }
+
+    // 5. A null base is an invalid argument (E_INVALIDARG), as the console's first parameter is required.
+    {
+        void* out = reinterpret_cast<void*>(1);
+        EXPECT(hr_of(raw(device, 55, 0, 0, 0, word(&pso_iid), word(&out))) == E_INVALIDARG);
+        EXPECT(out == nullptr && mock->calls[55] == 0);
+    }
+
+    // 6. Count 0 derives a pipeline that is the base's description unchanged: the console call is legal without patches.
+    {
+        void* clone = nullptr;
+        const unsigned before = mock->calls[10];
+        EXPECT(hr_of(raw(device, 55, word(base), 0, 0, word(&pso_iid), word(&clone))) == S_OK);
+        EXPECT(clone != nullptr && mock->calls[10] == before + 1);
+        EXPECT(mock->graphics_desc.RasterizerState.FillMode == D3D12_FILL_MODE_SOLID);
+        EXPECT(mock->graphics_desc.SampleMask == 0xffffffffu);
+        EXPECT(release(clone) == 0);
+    }
+
+    // 7. A PC refusal comes back unchanged with no object: the branch forwards the host's HRESULT, it does not answer
+    //    success for a pipeline the device did not create.
+    {
+        mock->create_result = E_FAIL;
+        void* out = reinterpret_cast<void*>(1);
+        EXPECT(hr_of(raw(device, 55, word(base), 0, 0, word(&pso_iid), word(&out))) == E_FAIL);
+        EXPECT(out == nullptr);
+        mock->create_result = S_OK;
+    }
+
+    EXPECT(xs::device_slot_overridden(55));
+    EXPECT(release(derived) == 0);
+    EXPECT(release(base) == 0);
+    EXPECT(release(device) == 0 && mock->refs == 0);
+    std::printf("%s: the slot-55 branch answers console CreateDerivedPipelineStateX over a slot-57 base - the base's "
+                "description is rebuilt with the patched rasterizer/blend/sample-mask parts and sent to PC "
+                "CreateGraphicsPipelineState with the title's IID and out pointer, no call reaches PC slot 55, derived "
+                "pipelines are tracked for chains, and an untracked base, an unnamed patch part and a null base are "
+                "refused by name\n", g_label);
+    return 0;
+}
+
 int main(int argc, char** argv) {
     no_dialogs();
     std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -2005,7 +2162,8 @@ int main(int argc, char** argv) {
     if (argc != 1) return 2;
     if (check_tail(true) || check_queue_console_slots() || check_levels() || check_fence1() ||
         check_create_failures() || check_open_shared() || check_alloc_failures() || check_allocators() ||
-        check_xbox_slots() || check_console_command_list() || check_slot57_graphics_record())
+        check_xbox_slots() || check_console_command_list() || check_slot57_graphics_record() ||
+        check_slot55_derived_pipeline_state())
         return 1;
     std::printf("xs_proxy_mock_test: PASS (%d allocations refused on purpose)\n", g_failed_news);
     return 0;

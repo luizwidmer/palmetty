@@ -118,7 +118,7 @@ namespace {
 
 // The retail title calls device slots well past ID3D12Device14 (slot 133 at least); every slot past the PC device's
 // vtable goes through the generic thunk and is refused with E_NOTIMPL, except the console extensions the proxy models
-// itself (76, 78-80, 127, 133), so the table must outlast the highest one.
+// itself (55, 76, 78-80, 127, 133), so the table must outlast the highest one.
 constexpr unsigned kMaxSlots = 192;
 static_assert(kMaxSlots > 133, "the proxy table must cover the slots the retail title calls (up to 133)");
 static_assert(kMaxSlots > 83, "the proxy table must cover ID3D12Device14 (83 slots)");
@@ -345,6 +345,7 @@ const char* slot_name(unsigned slot) {
         case 46: return "SetResidencyPriority (proxies unwrapped)";
         case 48: return "Xbox CreateCommandQueueX -> queue proxy";
         case 50: return "EnqueueMakeResident (proxies unwrapped)";
+        case 55: return "Xbox CreateDerivedPipelineStateX (not PC CreateReservedResource1)";
         case 57: return "Xbox CreateGraphicsPipelineState (probed)";
         case 62: return "Xbox CreateComputePipelineState";
         case 67: return "Xbox DeserializeComputePipelineStateX";
@@ -2643,6 +2644,399 @@ static bool readable_range(const void* ptr, std::size_t bytes) {
     return true;
 }
 
+// ---- Console device slot 55: CreateDerivedPipelineStateX ------------------------------------------------------------
+//
+// The console device vtable is the PC one only up to slot 43; from 44 on it is the console's own extension table, so a
+// console slot number there is not a PC method number. Slot 55 is one of the console's pipeline-state extensions:
+// CreateDerivedPipelineStateX(base, count, patches, riid, out), "the base pipeline with these state parts replaced".
+// PC slot 55 is ID3D12Device4::CreateReservedResource1(desc, state, clear, session, riid, out), which reads the same
+// five words in unrelated positions. The measured call is the console shape and not the PC one:
+// game+0x247A5C2 passes five arguments, IID_ID3D12PipelineState as the fourth and the out pointer as the fifth
+// (docs/display_path.md section 4; docs/device_slot55.md). Its neighbours in the same console table are the measured
+// #57 (a deserialized graphics record, docs/slot57_wiring.md), #62 (create compute) and #67 (deserialize a compute
+// record); the public HLE's device table numbers the same group the same way and gives the patch record the console's
+// layout: a u32 part at +0 and the part's payload at +4, one record of 0x14C bytes. The payloads are the PC structures
+// themselves - part 0 a D3D12_DEPTH_STENCIL_DESC (0x34 B), 1 a D3D12_RASTERIZER_DESC (0x2C), 2 a D3D12_BLEND_DESC
+// (0x148), 3 a UINT sample mask - and those three sizes are the PC structures' own: the second, independent
+// confirmation of the shape.
+//
+// Until this branch existed, console #55 fell through to the generic forward: the PC device read the console's base
+// pointer as a resource description and the riid as a protected session, refused every call (41,266 times in a 90 s
+// boot, docs/display_path.md), and the title - which does not test that HRESULT - kept a null pipeline state.
+//
+// A PC device has no "derive a pipeline from another pipeline", so the proxy rebuilds it: the description of every
+// graphics pipeline this device creates is remembered (slot 57's converted record), a derivation copies that
+// description, replaces the parts the call patches and creates the result with the PC device's own
+// CreateGraphicsPipelineState, the title's riid and out pointer, and the real HRESULT back. A base this device did not
+// create has no description to rebuild from, so it is refused with a named log (E_NOTIMPL) rather than guessed from a
+// pointer - the same proof policy slot 57 applies to the root signatures its records name.
+
+// The bytecode, input elements and semantic names a remembered description points at, owned here so a later derivation
+// never reads title memory that may be gone. One storage is shared by the base pipeline and every pipeline derived
+// from it.
+struct TrackedPipelineStorage {
+    std::vector<std::uint8_t> ps, vs, ds, hs, gs;
+    std::vector<D3D12_INPUT_ELEMENT_DESC> elements;
+    std::vector<std::string> semantics;
+};
+
+// A graphics pipeline state this device created, and what it was built from.
+struct TrackedPipeline {
+    bool graphics = false;
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC desc{};
+    std::shared_ptr<TrackedPipelineStorage> storage;
+};
+
+// The count a boot needs is slot 57's distinct records plus one entry per derivation. A table that overflows refuses a
+// later base as untracked (logged once and counted) instead of evicting a description a live derivation may name.
+constexpr std::size_t kTrackedPipelines = 65536;
+std::mutex g_tracked_pipeline_mutex;
+std::map<void*, TrackedPipeline> g_tracked_pipelines;
+std::atomic<bool> g_tracked_pipeline_overflow{false};
+
+// Deep copy of one stage bytecode into storage owned by the table.
+void own_stage_bytes(std::vector<std::uint8_t>& storage, D3D12_SHADER_BYTECODE& bytes, bool* readable) {
+    if (!bytes.pShaderBytecode || !bytes.BytecodeLength) {
+        bytes.pShaderBytecode = nullptr;
+        bytes.BytecodeLength = 0;
+        return;
+    }
+    const auto* source = static_cast<const std::uint8_t*>(bytes.pShaderBytecode);
+    if (!readable_range(source, bytes.BytecodeLength)) {
+        *readable = false;
+        return;
+    }
+    storage.assign(source, source + bytes.BytecodeLength);
+    bytes.pShaderBytecode = storage.data();
+}
+
+// Remembers what a graphics pipeline this device created was built from, so console slot 55 can derive from it. The
+// description is copied field by field's worth of storage: every pointer it carries into title memory (stage bytecode,
+// the input-element array and its semantic names) is replaced by a copy owned here. An unreadable pointer leaves the
+// pipeline untracked - a derivation from it is then refused by name, never built from a stale pointer.
+void track_graphics_pipeline_state(ID3D12PipelineState* pipeline, const D3D12_GRAPHICS_PIPELINE_STATE_DESC& desc) {
+    if (!pipeline) return;
+    auto storage = std::make_shared<TrackedPipelineStorage>();
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC copy = desc;
+    bool readable = true;
+    own_stage_bytes(storage->ps, copy.PS, &readable);
+    own_stage_bytes(storage->vs, copy.VS, &readable);
+    own_stage_bytes(storage->ds, copy.DS, &readable);
+    own_stage_bytes(storage->hs, copy.HS, &readable);
+    own_stage_bytes(storage->gs, copy.GS, &readable);
+    if (copy.InputLayout.NumElements && copy.InputLayout.pInputElementDescs) {
+        const std::size_t bytes =
+            static_cast<std::size_t>(copy.InputLayout.NumElements) * sizeof(D3D12_INPUT_ELEMENT_DESC);
+        if (!readable_range(copy.InputLayout.pInputElementDescs, bytes)) {
+            readable = false;
+        } else {
+            storage->elements.assign(copy.InputLayout.pInputElementDescs,
+                                     copy.InputLayout.pInputElementDescs + copy.InputLayout.NumElements);
+            // Reserve first: a reallocation would move the std::string objects and invalidate the c_str() pointers
+            // just stored in the element array.
+            storage->semantics.reserve(storage->elements.size());
+            for (auto& element : storage->elements) {
+                if (element.SemanticName && readable_range(element.SemanticName, 1)) {
+                    std::size_t length = 0;
+                    while (length < 256 && readable_range(element.SemanticName + length, 1) &&
+                           element.SemanticName[length] != '\0')
+                        ++length;
+                    storage->semantics.emplace_back(element.SemanticName, length);
+                    element.SemanticName = storage->semantics.back().c_str();
+                } else {
+                    element.SemanticName = "";
+                }
+            }
+            copy.InputLayout.pInputElementDescs = storage->elements.data();
+            copy.InputLayout.NumElements = static_cast<UINT>(storage->elements.size());
+        }
+    } else {
+        copy.InputLayout.pInputElementDescs = nullptr;
+        copy.InputLayout.NumElements = 0;
+    }
+    // build() never fills the stream-output declaration (runtime/src/graphics_pso.h), and a description copied with it
+    // would carry pointers into title memory; there is nothing to copy, so it stays empty.
+    copy.StreamOutput = D3D12_STREAM_OUTPUT_DESC{};
+    if (!readable) {
+        static std::atomic<bool> logged{false};
+        if (!logged.exchange(true, std::memory_order_relaxed))
+            std::fprintf(stderr,
+                         "[rt] d3d12_xs: a created graphics pipeline's description pointed at unreadable bytes; it is "
+                         "not tracked, so a console slot 55 derivation from it is refused as an untracked base\n");
+        return;
+    }
+    const std::lock_guard lock(g_tracked_pipeline_mutex);
+    if (g_tracked_pipelines.size() >= kTrackedPipelines) {
+        if (!g_tracked_pipeline_overflow.exchange(true, std::memory_order_relaxed))
+            std::fprintf(stderr,
+                         "[rt] d3d12_xs: %zu graphics pipeline descriptions tracked; a later console slot 55 base is "
+                         "refused as untracked\n",
+                         kTrackedPipelines);
+        return;
+    }
+    TrackedPipeline entry;
+    entry.graphics = true;
+    entry.desc = copy;
+    entry.storage = std::move(storage);
+    // A pipeline pointer that comes back for a released object replaces the stale entry; a derived pipeline keeps its
+    // own reference to the storage it points at, so replacing this entry never invalidates another description.
+    g_tracked_pipelines[static_cast<void*>(pipeline)] = std::move(entry);
+}
+
+// The description a pipeline state this device created was built from. False for anything the device did not hand out.
+bool tracked_pipeline_state(const void* pipeline, TrackedPipeline* out) {
+    if (!pipeline) return false;
+    const std::lock_guard lock(g_tracked_pipeline_mutex);
+    const auto it = g_tracked_pipelines.find(const_cast<void*>(pipeline));
+    if (it == g_tracked_pipelines.end()) return false;
+    *out = it->second;
+    return true;
+}
+
+// The console patch record: the part word, then the part's payload, one 0x14C-byte record per part (the largest
+// payload, D3D12_BLEND_DESC, is 0x148 bytes).
+constexpr std::size_t kXboxPatchStride = 0x14C;
+constexpr std::uint64_t kMaxXboxPatches = 64;
+constexpr std::uint64_t kSlot55SummaryInterval = 5000;
+
+struct Slot55Stats {
+    std::mutex mutex;
+    std::uint64_t calls = 0;
+    std::uint64_t base_tracked = 0;
+    std::uint64_t base_untracked = 0;
+    std::uint64_t base_compute = 0;
+    std::uint64_t base_null = 0;
+    std::uint64_t reached_create = 0;
+    std::uint64_t created = 0;
+    std::map<std::uint32_t, std::uint64_t> parts;    // part word -> calls that carried it
+    std::map<std::uint32_t, std::uint64_t> results;  // PC HRESULT -> calls
+    std::set<const void*> bases;                     // the distinct base pipeline states the boot names
+    std::set<std::string> reasons_logged;
+    std::set<std::uint32_t> results_logged;
+    unsigned summaries = 0;
+};
+
+Slot55Stats& slot55_stats() {
+    static Slot55Stats stats;
+    return stats;
+}
+
+void print_slot55_summary_locked(Slot55Stats& stats) {
+    ++stats.summaries;
+    const std::uint64_t refused_before = stats.calls - stats.reached_create;
+    std::fprintf(stderr,
+                 "[rt] d3d12_xs: slot 55 histogram #%u at %llu call(s), %zu distinct base(s): base this device created "
+                 "%llu, untracked %llu, a compute pipeline %llu, null %llu; reached PC CreateGraphicsPipelineState %llu, "
+                 "created %llu, refused before the call %llu\n",
+                 stats.summaries, static_cast<unsigned long long>(stats.calls), stats.bases.size(),
+                 static_cast<unsigned long long>(stats.base_tracked),
+                 static_cast<unsigned long long>(stats.base_untracked),
+                 static_cast<unsigned long long>(stats.base_compute),
+                 static_cast<unsigned long long>(stats.base_null),
+                 static_cast<unsigned long long>(stats.reached_create),
+                 static_cast<unsigned long long>(stats.created),
+                 static_cast<unsigned long long>(refused_before));
+    std::string parts;
+    for (const auto& entry : stats.parts) {
+        if (!parts.empty()) parts += ", ";
+        parts += std::to_string(entry.first) + " " + std::to_string(entry.second);
+    }
+    std::fprintf(stderr, "[rt] d3d12_xs: slot 55   patch parts (0 depth-stencil, 1 rasterizer, 2 blend, 3 sample mask): "
+                         "%s\n",
+                 parts.empty() ? "none" : parts.c_str());
+    if (stats.results.empty()) {
+        std::fprintf(stderr, "[rt] d3d12_xs: slot 55   PC CreateGraphicsPipelineState results: none reached\n");
+        return;
+    }
+    std::string results;
+    for (const auto& entry : stats.results) {
+        if (!results.empty()) results += ", ";
+        if (entry.first == 0)
+            results += "S_OK " + std::to_string(entry.second);
+        else {
+            char code[16] = {};
+            std::snprintf(code, sizeof(code), "0x%08lx", static_cast<unsigned long>(entry.first));
+            results += std::string(code) + " " + std::to_string(entry.second);
+        }
+    }
+    std::fprintf(stderr, "[rt] d3d12_xs: slot 55   PC CreateGraphicsPipelineState results: %s\n", results.c_str());
+}
+
+// What one slot-55 call measured, filled before the single lock that updates the histogram.
+struct Slot55Call {
+    const void* base = nullptr;
+    bool base_tracked = false;
+    bool base_graphics = false;
+    bool base_null = false;
+    std::uint64_t count = 0;
+    std::string parts;   // the part words the call carried, in order
+    std::vector<std::uint32_t> parts_list;  // the same, for the per-part histogram
+    std::string reason;  // the field that refused the call; empty when it reached the PC device
+    std::string why;     // the full refusal sentence, for the first occurrence of each reason
+    bool reached_create = false;
+    HRESULT result = E_FAIL;
+};
+
+void note_slot55(Slot55Call& call) {
+    Slot55Stats& stats = slot55_stats();
+    const std::lock_guard lock(stats.mutex);
+    ++stats.calls;
+    if (call.base) stats.bases.insert(call.base);
+    if (call.base_null) ++stats.base_null;
+    else if (!call.base_tracked) ++stats.base_untracked;
+    else if (!call.base_graphics) ++stats.base_compute;
+    else ++stats.base_tracked;
+    if (call.reached_create) ++stats.reached_create;
+    if (!call.reason.empty() && stats.reasons_logged.insert(call.reason).second)
+        std::fprintf(stderr,
+                     "[rt] d3d12_xs: slot 55 refused (%s): base %p, %llu patch record(s) [%s]; %s\n",
+                     call.reason.c_str(), call.base, static_cast<unsigned long long>(call.count), call.parts.c_str(),
+                     call.why.c_str());
+    if (call.reached_create) {
+        const auto code = static_cast<std::uint32_t>(call.result);
+        ++stats.results[code];
+        if (SUCCEEDED(call.result)) ++stats.created;
+        if (stats.results_logged.insert(code).second)
+            std::fprintf(stderr,
+                         "[rt] d3d12_xs: slot 55 base %p + %llu patch record(s) [%s] -> PC CreateGraphicsPipelineState "
+                         "0x%08lx\n",
+                         call.base, static_cast<unsigned long long>(call.count), call.parts.c_str(),
+                         static_cast<unsigned long>(call.result));
+    }
+    for (const auto& part : call.parts_list) ++stats.parts[part];
+    if (stats.calls % kSlot55SummaryInterval == 0) print_slot55_summary_locked(stats);
+}
+
+// Console device slot 55: CreateDerivedPipelineStateX(base, count, patches, riid, out). The title's riid and out
+// pointer reach the PC device's own CreateGraphicsPipelineState for the rebuilt description, and its HRESULT comes back
+// unchanged; a base the proxy cannot rebuild is refused by name instead of forwarded to an unrelated PC method.
+HRESULT proxy_create_derived_pipeline_state(DeviceProxy* self, std::uint64_t base_word, std::uint64_t count,
+                                            std::uint64_t patches_word, const IID* riid, void** out) {
+    note_slot(55);
+    // The trace names the console method once per call, so a boot's traced-call count stays comparable with the trees
+    // that forwarded this slot to the PC method it is not (the same reason slot 57 records a line).
+    d3d12_trace::record("XboxID3D12Device::Slot55");
+    if (out) *out = nullptr;
+    if (!out) return E_POINTER;
+    if (!riid) return E_POINTER;
+
+    static std::atomic<bool> explained{false};
+    if (!explained.exchange(true, std::memory_order_relaxed))
+        std::fprintf(stderr,
+                     "[rt] d3d12_xs: device slot 55 is the console's CreateDerivedPipelineStateX(base, count, patches, "
+                     "riid, out), not PC slot 55 CreateReservedResource1: a derivation copies the description this device "
+                     "built for the base pipeline (slot 57), replaces the patched fixed-function parts and creates a new "
+                     "PC pipeline state. An untracked base is refused by name.\n");
+
+    Slot55Call call;
+    call.base = reinterpret_cast<const void*>(base_word);
+    call.count = count;
+    if (!base_word) {
+        call.base_null = true;
+        call.reason = "base";
+        call.why = "the base pipeline state is null";
+        note_slot55(call);
+        return E_INVALIDARG;
+    }
+    TrackedPipeline base;
+    call.base_tracked = tracked_pipeline_state(call.base, &base);
+    call.base_graphics = call.base_tracked && base.graphics;
+    if (!call.base_tracked || !call.base_graphics) {
+        call.reason = call.base_tracked ? "base.compute" : "base";
+        call.why = call.base_tracked
+                       ? "the base pipeline state is a compute pipeline, and the console's patched parts are graphics "
+                         "fixed-function state"
+                       : "the base pipeline state is not one this device created, so there is no description to derive "
+                         "from";
+        note_slot55(call);
+        return E_NOTIMPL;
+    }
+    if (count > kMaxXboxPatches) {
+        call.reason = "patches.count";
+        call.why = "the patch count " + std::to_string(count) + " is outside the console's measured shape";
+        note_slot55(call);
+        return E_INVALIDARG;
+    }
+    const auto* patches = reinterpret_cast<const std::uint8_t*>(patches_word);
+    if (count && !patches) {
+        call.reason = "patches";
+        call.why = "the patch array is null";
+        note_slot55(call);
+        return E_INVALIDARG;
+    }
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC derived = base.desc;
+    for (std::uint64_t i = 0; i < count; ++i) {
+        const std::uint8_t* record = patches + static_cast<std::size_t>(i) * kXboxPatchStride;
+        if (!readable_range(record, sizeof(std::uint32_t))) {
+            call.reason = "patches";
+            call.why = "patch record " + std::to_string(i) + " is not readable";
+            note_slot55(call);
+            return E_INVALIDARG;
+        }
+        std::uint32_t part = 0;
+        std::memcpy(&part, record, sizeof(part));
+        call.parts_list.push_back(part);
+        if (!call.parts.empty()) call.parts += ",";
+        call.parts += std::to_string(part);
+        const std::uint8_t* payload = record + sizeof(std::uint32_t);
+        switch (part) {
+            case 0:  // D3D12_DEPTH_STENCIL_DESC
+                if (!readable_range(payload, sizeof(D3D12_DEPTH_STENCIL_DESC))) {
+                    call.reason = "patches[].payload";
+                    call.why = "the depth-stencil payload of patch record " + std::to_string(i) + " is not readable";
+                    note_slot55(call);
+                    return E_INVALIDARG;
+                }
+                std::memcpy(&derived.DepthStencilState, payload, sizeof(derived.DepthStencilState));
+                break;
+            case 1:  // D3D12_RASTERIZER_DESC
+                if (!readable_range(payload, sizeof(D3D12_RASTERIZER_DESC))) {
+                    call.reason = "patches[].payload";
+                    call.why = "the rasterizer payload of patch record " + std::to_string(i) + " is not readable";
+                    note_slot55(call);
+                    return E_INVALIDARG;
+                }
+                std::memcpy(&derived.RasterizerState, payload, sizeof(derived.RasterizerState));
+                break;
+            case 2:  // D3D12_BLEND_DESC
+                if (!readable_range(payload, sizeof(D3D12_BLEND_DESC))) {
+                    call.reason = "patches[].payload";
+                    call.why = "the blend payload of patch record " + std::to_string(i) + " is not readable";
+                    note_slot55(call);
+                    return E_INVALIDARG;
+                }
+                std::memcpy(&derived.BlendState, payload, sizeof(derived.BlendState));
+                break;
+            case 3: {  // the UINT sample mask
+                std::uint32_t mask = 0;
+                if (!readable_range(payload, sizeof(mask))) {
+                    call.reason = "patches[].payload";
+                    call.why = "the sample-mask payload of patch record " + std::to_string(i) + " is not readable";
+                    note_slot55(call);
+                    return E_INVALIDARG;
+                }
+                std::memcpy(&mask, payload, sizeof(mask));
+                derived.SampleMask = mask;
+                break;
+            }
+            default:
+                call.reason = "patches.part";
+                call.why = "patch part " + std::to_string(part) +
+                           " has no measured PC field in a graphics pipeline description, so the derived pipeline "
+                           "would be missing unproven state";
+                note_slot55(call);
+                return E_NOTIMPL;
+        }
+    }
+    call.reached_create = true;
+    const HRESULT hr = self->real->CreateGraphicsPipelineState(&derived, *riid, out);
+    if (SUCCEEDED(hr) && out && *out)
+        track_graphics_pipeline_state(static_cast<ID3D12PipelineState*>(*out), derived);
+    call.result = hr;
+    note_slot55(call);
+    return hr;
+}
+
 // ---- Slot 57: the record converted through rt::graphics_pso --------------------------------------------------------
 //
 // The slot-57 argument is a deserialized pipeline-library graphics record: a root signature, the fixed-function state
@@ -3177,6 +3571,10 @@ HRESULT convert_slot57_record(DeviceProxy* self, const void* desc, const IID* ri
     //    (docs/graphics_pso.md section 2), so an unresolvable program is its E_INVALIDARG/E_NOTIMPL, not ours.
     call.reached_create = true;
     call.result = self->real->CreateGraphicsPipelineState(&pc, *riid, out);
+    // The description of every graphics pipeline this device creates is remembered, so console slot 55
+    // (CreateDerivedPipelineStateX) can rebuild it with its patched fixed-function parts.
+    if (SUCCEEDED(call.result) && out && *out)
+        track_graphics_pipeline_state(static_cast<ID3D12PipelineState*>(*out), pc);
     note_slot57(call);
     return call.result;
 }
@@ -3804,6 +4202,11 @@ std::uint64_t WINAPI proxy_slot(DeviceProxy* self, std::uint64_t a1, std::uint64
         // title address, so this is not the PC CreateMetaCommand the slot number would forward to. Refuse instead of
         // calling a method with the wrong arity; the probe above already names the arguments.
         return hr_to_u64(E_NOTIMPL);
+    } else if constexpr (Slot == 55) {
+        // Console #55 is CreateDerivedPipelineStateX, not PC #55 CreateReservedResource1: (base, count, patches, riid,
+        // out), with the out pointer in the fifth position (docs/device_slot55.md).
+        return hr_to_u64(proxy_create_derived_pipeline_state(
+            self, a1, a2, a3, reinterpret_cast<const IID*>(a4), reinterpret_cast<void**>(a5)));
     } else if constexpr (Slot == 57) {
         return hr_to_u64(proxy_create_graphics_pipeline_probe(
             self, reinterpret_cast<const void*>(a1), reinterpret_cast<const IID*>(a2),
@@ -4183,7 +4586,7 @@ ID3D12Device* device_proxy_real_device(const void* device) {
 
 bool device_slot_overridden(unsigned slot) {
     if (slot <= 2 || slot == 25 || slot == 26 || slot == 8 || slot == 9 || slot == 14 || slot == 31 || slot == 32 || slot == 34 || slot == 35 ||
-        slot == 36 || slot == 45 || slot == 46 || slot == 50 || slot == 62 || slot == 67 ||
+        slot == 36 || slot == 45 || slot == 46 || slot == 50 || slot == 55 || slot == 62 || slot == 67 ||
         slot == 75 || slot == 76 || slot == 127 || slot == 133)
         return true;
     const XboxDeviceSlotRoutes& routes = xbox_device_slot_routes();
