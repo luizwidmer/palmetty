@@ -597,7 +597,11 @@ struct DeviceState {
     }
     void sync_console_heaps();
     // Page content copied from the title's pages into the arena stand-ins (docs/page_content.md), for the report.
-    std::atomic<std::uint64_t> pages_pulled{0}, pages_pulled_bytes{0};    // What D3D12_OPTIONS1 answers with: the physical device's own subgroup facts, read on first use.
+    std::atomic<std::uint64_t> pages_pulled{0}, pages_pulled_bytes{0};
+    // The copy-source pulls of docs/page_content.md, counted apart from the draw-read pulls: requests (every copy
+    // source the replay asks about) and pulls (those whose arena VA a title range stands in for).
+    std::atomic<std::uint64_t> copy_source_requests{0};
+    std::atomic<std::uint64_t> copy_source_pulls{0}, copy_source_bytes{0};    // What D3D12_OPTIONS1 answers with: the physical device's own subgroup facts, read on first use.
     struct SubgroupFacts {
         UINT lane_min = 0;
         UINT lane_max = 0;
@@ -5648,11 +5652,15 @@ public:
         // be mirrored, and refuses draws if it cannot.
         if (state_.context->loaded())
             state_.context->set_console_heap_sync([this] { state_.sync_console_heaps(); });
-        // The title's page content (docs/page_content.md): the replay pulls the bytes behind a title VA - and the data
-        // a descriptor table's V#s name - into the arena stand-ins before a submission reads them.
+        // The title's page content (docs/page_content.md): the replay pulls the bytes behind a title VA, the data a
+        // descriptor table's V#s name, and a copy's source range, into the arena stand-ins before a submission reads
+        // them.
         state_.context->set_console_page_pull(
             [this](std::uint64_t va, std::uint64_t bytes) { console_pull_pages(va, bytes); },
-            [this](std::uint64_t table_va, std::uint32_t max_descriptors) { console_pull_table(table_va, max_descriptors); });
+            [this](std::uint64_t table_va, std::uint32_t max_descriptors) {
+                console_pull_table(table_va, max_descriptors);
+            },
+            [this](std::uint64_t arena_va, std::uint64_t bytes) { console_pull_arena(arena_va, bytes); });
         if (info.conditional_rendering) {
             const auto properties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(
                 info.get_instance_proc(info.instance, "vkGetPhysicalDeviceProperties"));
@@ -6117,6 +6125,35 @@ public:
             std::fprintf(stderr,
                          "[rt] d3d12: page table: VA 0x%llx, %u slot(s), %u V#, %u title-named (pulled), %u other\n",
                          static_cast<unsigned long long>(table_va), slots, decoded, title_named, other);
+    }
+
+    // A copy's source range, by its arena VA (docs/page_content.md): a buffer -> image upload or a buffer copy reads
+    // the arena stand-in, whose bytes are the title's pages only once they have been pulled. The reverse map finds the
+    // title span; an arena VA no title range stands in for (an ordinary buffer the title filled through the API) is a
+    // no-op.
+    void console_pull_arena(std::uint64_t arena_va, std::uint64_t bytes) {
+        if (!title_pages_enabled() || !arena_va || !bytes) return;
+        const std::uint64_t requests = state_.copy_source_requests.fetch_add(1, std::memory_order_relaxed) + 1;
+        std::uint64_t title = 0, available = 0;
+        const bool resolved = state_.context->console_arena_span(arena_va, title, available);
+        static std::atomic<unsigned> logged{0};
+        if (logged.fetch_add(1, std::memory_order_relaxed) < 8)
+            std::fprintf(stderr,
+                         "[rt] d3d12: page pull (copy source): arena VA 0x%llx + 0x%llx, %s\n",
+                         static_cast<unsigned long long>(arena_va), static_cast<unsigned long long>(bytes),
+                         resolved ? "a title range (pulled)" : "not a title range (no pull needed)");
+        if (!resolved) return;
+        console_pull_pages(title, std::min(bytes, available));
+        const std::uint64_t pulls = state_.copy_source_pulls.fetch_add(1, std::memory_order_relaxed) + 1;
+        const std::uint64_t total =
+            state_.copy_source_bytes.fetch_add(std::min(bytes, available), std::memory_order_relaxed) +
+            std::min(bytes, available);
+        // The copy-source pulls say whether the title's texture data comes through copies of its pages at all, so a
+        // sampling pass that still renders black can be told apart from "nothing was pulled".
+        if (pulls % 2048 == 0)
+            std::fprintf(stderr, "[rt] d3d12: page pull (copy source) totals: %llu pull(s), %.1f MiB\n",
+                         static_cast<unsigned long long>(pulls), double(total) / double(1 << 20));
+        (void)requests;
     }
     const VulkanDeviceInfo& info() const { return state_.info; }
     // Acceleration-structure resources work: KHR builds, or the XDXR records (which need the GPU address arena).

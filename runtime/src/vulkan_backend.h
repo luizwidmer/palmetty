@@ -1075,6 +1075,9 @@ public:
         replay_.pull_title_table = [this](std::uint64_t table_va, std::uint32_t max_descriptors) {
             if (console_table_pull_) console_table_pull_(table_va, max_descriptors);
         };
+        replay_.pull_title_arena = [this](std::uint64_t arena_va, std::uint64_t bytes) {
+            if (console_arena_pull_) console_arena_pull_(arena_va, bytes);
+        };
         replay_.capture_attachment = [this](VkImage image, VkFormat format, VkExtent2D extent) {
             arm_attachment_capture(image, format, extent);
         };
@@ -1384,13 +1387,15 @@ public:
         if (console_heap_sync_) console_heap_sync_();
     }
     // The title's page content (docs/page_content.md): the replay asks the device to copy the bytes behind a title VA
-    // into the arena range that stands in for it, and to pull the buffer data a descriptor table's V#s name, before the
-    // GPU reads them.
+    // into the arena range that stands in for it, to pull the buffer data a descriptor table's V#s name, and to pull a
+    // copy's source range by its arena VA (the byte range a copy is about to read), before the GPU reads them.
     void set_console_page_pull(std::function<void(std::uint64_t, std::uint64_t)> pages,
-                               std::function<void(std::uint64_t, std::uint32_t)> table) {
+                               std::function<void(std::uint64_t, std::uint32_t)> table,
+                               std::function<void(std::uint64_t, std::uint64_t)> arena = {}) {
         std::unique_lock lock(resource_mutex_);
         console_page_pull_ = std::move(pages);
         console_table_pull_ = std::move(table);
+        console_arena_pull_ = std::move(arena);
     }
     // Diagnostic (docs/page_content.md): read the first draw's colour target back after its submission, so the frame's
     // own bytes can be compared with what the present blits. Armed once per boot; the image's layout is restored.
@@ -1836,6 +1841,7 @@ private:
     std::function<void()> console_heap_sync_;  // the device's copy of its console heaps' bytes into their mirrors
     std::function<void(std::uint64_t, std::uint64_t)> console_page_pull_;   // title pages -> arena stand-in
     std::function<void(std::uint64_t, std::uint32_t)> console_table_pull_;  // a table's V# data -> arena stand-in
+    std::function<void(std::uint64_t, std::uint64_t)> console_arena_pull_;  // a copy's source range -> arena stand-in
     // The one-shot render-target readback of docs/page_content.md, armed by the first draw and taken after its
     // submission completes.
     VkImage capture_image_ = VK_NULL_HANDLE;

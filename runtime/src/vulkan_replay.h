@@ -938,6 +938,9 @@ struct ReplayFunctions {
     // its command buffer is recorded. Both are no-ops for a VA no title range holds.
     std::function<void(std::uint64_t va, std::uint64_t bytes)> pull_title_pages;
     std::function<void(std::uint64_t table_va, std::uint32_t max_descriptors)> pull_title_table;
+    // A copy's source range, by the arena VA of the stand-in it reads (docs/page_content.md): a copy that fills a
+    // texture from the title's placed pages must read the title's bytes, not the stand-in's.
+    std::function<void(std::uint64_t arena_va, std::uint64_t bytes)> pull_title_arena;
     // Diagnostic (docs/page_content.md): read the first draw's render target back after its submission, so a frame
     // that stays black can be told apart from a draw that writes nothing. Optional and bounded to one capture.
     std::function<void(VkImage image, VkFormat format, VkExtent2D extent)> capture_attachment;
@@ -2948,6 +2951,10 @@ ReplayResult prepare(const CommandList& list, Resolve&& resolve, const ReplayFun
                     return ReplayResult::invalid_copy;
                 if (p.source.buffer == p.binding.buffer && src < dst + buffer_copy->size && dst < src + buffer_copy->size)
                     return ReplayResult::invalid_copy;
+                // The copy reads the title's pages for these bytes (docs/page_content.md): pull the source range into
+                // the arena stand-in first, bounded so one huge CopyResource cannot dominate a submission.
+                if (vk.pull_title_arena)
+                    vk.pull_title_arena(src, std::min<std::uint64_t>(buffer_copy->size, 1u << 23));
                 if (predicated) {
                     if ((statistics_active && !statistics_helpers) || !vk.prepare_predicated_copy || !vk.emit_predicated_copy ||
                         !vk.prepare_predicated_copy(p.source.buffer, p.binding.buffer, src, dst, buffer_copy->size, p.predicated_copy))
@@ -2955,6 +2962,23 @@ ReplayResult prepare(const CommandList& list, Resolve&& resolve, const ReplayFun
                 } else p.buffer_copies.push_back({src, dst, buffer_copy->size});
             } else if (const auto* texture_copy = std::get_if<CopyTexture>(&command)) {
                 result = detail::prepare_texture_copy(*texture_copy, p);
+                // A buffer -> image upload reads the title's pages for its footprint rows (docs/page_content.md):
+                // pull each region's source bytes into the arena stand-in before anything is recorded. This is where
+                // the title's texture data enters the GPU, so a sampling pass sees real texels.
+                if (result == ReplayResult::success && vk.pull_title_arena && texture_copy->src.footprint) {
+                    for (const VkBufferImageCopy& region : p.buffer_image_copies) {
+                        const BlockFormat f = block_format(p.binding.format, region.imageSubresource.aspectMask);
+                        if (!f.bytes) continue;
+                        const std::uint64_t row = std::uint64_t(region.bufferRowLength ? region.bufferRowLength
+                                                                                      : region.imageExtent.width) *
+                                                  f.bytes;
+                        const std::uint64_t rows = region.bufferImageHeight ? region.bufferImageHeight
+                                                                            : region.imageExtent.height;
+                        const std::uint64_t bytes = row * rows * region.imageExtent.depth;
+                        if (bytes)
+                            vk.pull_title_arena(region.bufferOffset, std::min<std::uint64_t>(bytes, 1u << 23));
+                    }
+                }
                 if (result == ReplayResult::success && !p.staged_reads.empty()) {
                     // A block-compressed copy staged through transfer scratch (prepare_texture_copy): whole blocks of
                     // the read's row length and height, one region a copy.
@@ -3017,6 +3041,9 @@ ReplayResult prepare(const CommandList& list, Resolve&& resolve, const ReplayFun
                 }
             } else {
                 result = detail::prepare_resource_copy(p);
+                // A whole-resource copy from a buffer reads the title's pages too (docs/page_content.md).
+                if (result == ReplayResult::success && vk.pull_title_arena && p.source.buffer && !p.source.image)
+                    vk.pull_title_arena(p.source.buffer_offset, std::min<std::uint64_t>(p.source.size, 1u << 23));
             }
             if (result == ReplayResult::success && !p.image_copies.empty() &&
                 p.image_copies[0].srcSubresource.aspectMask != p.image_copies[0].dstSubresource.aspectMask) {

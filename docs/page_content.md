@@ -162,28 +162,54 @@ pages - and the replay resolves that source VA through the title-VA alias but do
 reads the stand-in's stale bytes and the texture stays empty. The sampling pass would then legitimately produce black
 whatever the state and geometry are. Pulling copy sources (and other upload paths) is the next increment.
 
-## 7. What was added, and what still refuses
+## 7. Copy sources: implemented, and measured to be unused in the observed window
+
+The replay now pulls a copy's source bytes through the same `console_pull_pages` mechanism: when a processed command is
+a `CopyBufferRegion`, a `CopyTextureRegion` whose source is a placed buffer footprint (the buffer -> image upload
+path), or a `CopyResource`/tile copy whose source is a buffer, the source range's arena VA is translated back through
+the title-VA map (`console_pull_arena` -> `ConsoleVaMap::title_span`) and the exact declared byte range is pulled from
+the title's pages, capped at 8 MiB per copy. Uncommitted pages are left as the stand-in has them, as for every pull.
+The first requests are logged as `page pull (copy source): arena VA 0x... + 0x..., a title range (pulled)` or
+`not a title range (no pull needed)`, and the pulls are counted apart from the draw-read pulls.
+
+Boot (`F:\leonida-work\boot-copysrc3`, 150 s, capture on, readback armed): ALIVE 150.2 s, 0 exceptions, 0 device-lost,
+`ExecuteCommandLists` ok 27,936 / failed 0 / refused 0, draws 27,935, presents 13,968, 0 failed `Close`. The measured
+result is **negative but informative**: the window contains **no copy commands at all** - `CopyBufferRegion`,
+`CopyTextureRegion`, `CopyResource`, `CopyTiles`, `ResolveSubresource`, `WriteToSubresource` and `ReadFromSubresource`
+are all 0 in the trace, and so are the copy-source pull requests. The frame's commands are clears and draws only. The
+target readback is unchanged (mean 0 0 0, non-black 0/16,384), the write control still reads 51/102/204, and all 24
+captured frames are black.
+
+So the sampling pass's textures are not filled by a copy of the title's pages during the measured window. Where the
+sampled images get their data is the next question: the title may not have uploaded them yet (its 150 s boot reaches
+about 28,000 draws), it may fill them through the texture-computer path (`XGCreateTextureComputer`/`XGSuggestSwizzleMode`
+refuse with E_NOTIMPL), or through a resource-creation path that is still refused. That is measured next, not guessed.
+
+## 8. What was added, and what still refuses
 
 Added: the page pull (`console_pull_pages`/`console_pull_table` in `runtime/shims/d3d12_vulkan_device.cpp`, the
-`pull_title_pages`/`pull_title_table` replay hooks, `ConsoleVaMap::rebase_span`/`title_span`), the bounded diagnostics
-(page pull content counts, page table scan, draw attachments with scissor and pixel-stage sampling counts, pipeline-stage
+`pull_title_pages`/`pull_title_table` replay hooks, `ConsoleVaMap::rebase_span`/`title_span`), the copy-source pull
+(`console_pull_arena`, the `pull_title_arena` replay hook, with request/pull counters), the bounded diagnostics (page
+pull content counts, page table scan, draw attachments with scissor and pixel-stage sampling counts, pipeline-stage
 SPIR-V instruction counts, one-shot render-target readback with a write control), and the `LEONIDA_PAGE_PULL=0` A/B
 switch. `docs/page_address_space.md`'s refusal policy is unchanged: anything the VA map cannot place still refuses at
 `draw.console_va`, never executes.
 
 Still open, in order:
 
-1. **Copy sources are not pulled.** The next increment: pull the bytes of a copy's source buffer when its VA is a title
-   range (buffer -> image, buffer -> buffer, and the upload paths), so the textures the sampling pass reads contain the
-   title's data instead of stand-in stale bytes. This is the measured gap that fits a sampling pass drawing black.
-2. **The pixel path itself.** The target is real, sized, write-controlled and bound to the presented resource, and reads
-   back black; culling, depth and depth clipping are ruled out by measurement. After (1), if the sampling pass still
-   draws black, the remaining candidates are the sampled constants/inputs and the stand-in fields that are still
-   unmeasured (blend, stand-in attachment format, topology type, sample state) - the state-blob frontier.
-3. **The fixed-function state stand-in.** Every field of the slot-57 state record is refused by name, so draws use
-   `documented_default_state()`. Culling, depth and depth clipping are measured not to be the blocker, but blend and the
-   other stand-in fields remain unmeasured.
-4. **Compute-layout descriptor tables** (32-bit dwords) and any unrebased title VA stay refused, as in
+1. **Where the sampled images get their data.** The frame has no copy commands in the measured window (section 7), so
+   the sampling pass's textures are not filled by a title-page copy there. The next measurements: is the boot still
+   pre-upload at 150 s, do the title's texture creations/refusals (reserved resources, the texture computer's
+   E_NOTIMPL) hold the data, or are the sampled images produced by an earlier pass that renders elsewhere.
+2. **The no-image pass.** One of the two drawn pixel stages samples nothing and reads only root arguments; it is black
+   too. Its output must come from recorded root constants, so either those are what the title passes (black by design
+   at this point) or the stand-in fields that are still unmeasured (blend, output state) hide it.
+3. **The pixel path itself.** The target is real, sized, write-controlled and bound to the presented resource, and reads
+   back black; culling, depth and depth clipping are ruled out by measurement, as are address and page-content faults.
+4. **The fixed-function state stand-in.** Every field of the slot-57 state record is refused by name, so draws use
+   `documented_default_state()`; blend and the other stand-in fields remain unmeasured.
+5. **Compute-layout descriptor tables** (32-bit dwords) and any unrebased title VA stay refused, as in
    `docs/page_address_space.md` section 5.
-5. The readback is one-shot and drains its queue, and its write control clears the captured target at frame end; it is a
-   diagnostic, not a per-frame path, and only runs when armed.
+6. The readback is one-shot and drains its queue, and its write control clears the captured target at frame end; the
+   copy-source pull is implemented but unexercised by the observed window. Both are diagnostics/correctness paths, not
+   behaviour changes to an uncompared run.
