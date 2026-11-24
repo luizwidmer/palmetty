@@ -1,20 +1,20 @@
 # Bink Audio track extraction through `rt::Loader`
 
-`bink_audio_test.cpp` is an optional Windows diagnostic. It maps `Bink2Scarlett.dll` with `rt::Loader`, checks that
+`bink_audio_test.cpp` is an optional Windows diagnostic. It maps `Bink2Console.dll` with `rt::Loader`, checks that
 `xmem.dll!XMemAlloc`/`XMemFree` bind to `runtime/shims/xmem.cpp`, enumerates the movie's audio tracks, and decodes
 one selected track to 16-bit PCM/WAV.
 
 ```sh
-set LEONIDA_GAME_DIR=C:\path\to\package
-set LEONIDA_MOVIE_AUDIO=C:\path\to\stream.bk2
-set LEONIDA_AUDIO_TRACK=0        # optional, default 0
-set LEONIDA_AUDIO_FRAMES=100     # optional, default all frames
-set LEONIDA_RUN_DLLMAIN=1        # optional, not needed
+set PALMETTO_GAME_DIR=C:\path\to\package
+set PALMETTO_MOVIE_AUDIO=C:\path\to\stream.bk2
+set PALMETTO_AUDIO_TRACK=0        # optional, default 0
+set PALMETTO_AUDIO_FRAMES=100     # optional, default all frames
+set PALMETTO_RUN_DLLMAIN=1        # optional, not needed
 runtime\build\bink_audio_test.exe
 ```
 
 With either required variable unset it prints `SKIP (no package/audio movie)` and exits 0. Output goes to
-`%TEMP%\leonida_bink_audio`; no movie, packet or PCM is committed.
+`%TEMP%\palmetto_bink_audio`; no movie, packet or PCM is committed.
 
 ## Measured API shape (1.0.2.1)
 
@@ -34,7 +34,7 @@ With either required variable unset it prints `SKIP (no package/audio movie)` an
   packet size. `BinkSetSoundSystem` and `BinkOpenXAudio2` are never called; `BinkSetSoundTrack` is used only to
   select the one track being extracted.
 - A `BinkCopyToBuffer` call per frame followed by `Sleep(1)` is required by this build. Without the delay,
-  `BinkGetTrackData` intermittently faults inside `Bink2Scarlett.dll` at `+0x1EE1B`; `BinkWait` and `BinkService`
+  `BinkGetTrackData` intermittently faults inside `Bink2Console.dll` at `+0x1EE1B`; `BinkWait` and `BinkService`
   return before the audio path is ready. This is a DLL race, not a loader/xmem failure.
 
 ## Measured tracks

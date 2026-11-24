@@ -9,7 +9,7 @@ resource; the exact next measurement is in section 3.
 
 ## 1. What the present carries, and where the plane comes from
 
-One 140 s baseline boot (retail image, Vulkan backend, `LEONIDA_SKIP_INT3=1`, `LEONIDA_SEED_GLOBAL=75DF268:D8`, no
+One 140 s baseline boot (retail image, Vulkan backend, `PALMETTO_SKIP_INT3=1`, `PALMETTO_SEED_GLOBAL=75DF268:D8`, no
 diagnostics): **ALIVE 140.1 s, no exception**, 1,163,507 traced calls, **72,155 `ExecuteCommandLists` S_OK**, **0 failed
 `Close`**, **36,084 `PresentX`** calls (queue slot 32), 7,267 device slot-57 calls.
 
@@ -33,7 +33,7 @@ stack; `ppResources` is `&entry[0]` = `image+0x75E0DE0`.
 
 ## 2. Who writes `image+0x75E0DE0`, and what it writes
 
-One 120 s boot with `LEONIDA_WATCH_RVA_WRITE=75E0DE0` (the mapped image's page holding the cell made read-only; every
+One 120 s boot with `PALMETTO_WATCH_RVA_WRITE=75E0DE0` (the mapped image's page holding the cell made read-only; every
 store logs the store instruction and registers, single-steps, re-protects): **ALIVE 120.1 s, no exception**, 924,720
 traced calls. The cell was written **23,819 times in 120 s, every write from `game+0xCD74DB` (`mov [r10-0x10], rsi`),
 every value `0x0`**. The page also carries the frame token and other hot counters, so the watch trapped 1,855,056
@@ -52,7 +52,7 @@ and is reached through `game+0xCD72B0` (wrapper) from `game+0x24846D0` (present-
 `game+0xC9E5E0`. So the title is not writing a translated handle and it is not failing to write: **it writes its own
 surface's resource field, and that field is null.**
 
-A `LEONIDA_POKE_LOG` probe on the load before the store (`game+0xCD74D7`) dumped that surface object:
+A `PALMETTO_POKE_LOG` probe on the load before the store (`game+0xCD74D7`) dumped that surface object:
 
 ```
 +0x00 class descriptor image+0x61ECDB0
@@ -79,18 +79,18 @@ which reaches **console device slot 133 (`CreatePlacedResourceX`) at `game+0x193
 `riid = IID_ID3D12Resource` (`game+0x63FA690`) and **out = surface+0x20** (`game+0x193E286`). The proxy's slot-133
 handler takes `riid`/`out` from the fifth/sixth argument words, so the mapping matches the trace's `ok`.
 
-**Poking that call (`LEONIDA_POKE_LOG=193E2DB`, the instruction after it) shows the path working:** every hit has
+**Poking that call (`PALMETTO_POKE_LOG=193E2DB`, the instruction after it) shows the path working:** every hit has
 `EAX = 0` (`S_OK`) and the surface's `+0x20` holding a real new resource pointer (measured on the first hit, surface
 `0x1E62BDFC730`, `+0x20 = 0x1E82AA74AE0`). The run made 30 such creations before it stopped, so **the slot-133 path
 creates and stores surface resources**; the surfaces that reach the present and the render-target views are simply not
 the ones created through it, or not yet.
 
-**Exact next measurement, one 120 s boot:** `LEONIDA_POKE_LOG=325090` on the same image. The constructor entry fires
+**Exact next measurement, one 120 s boot:** `PALMETTO_POKE_LOG=325090` on the same image. The constructor entry fires
 for every surface; its stack dump names the creating return address for each, which separates the resource-carrying
 population (created through `game+0x193DE10`) from the null one that reaches the present and the render targets. Once
 the null surface's creator is named, poke that creator's resource call the same way the slot-133 call was poked above.
 (Do not run this while another boot is running: the boot that produced the slot-133 result below overlapped another
-gta6rt.exe and stopped at `game+0x3A32` reading `0x8`; the slot-133 observation itself is sound because it is read at
+palmetto.exe and stopped at `game+0x3A32` reading `0x8`; the slot-133 observation itself is sound because it is read at
 the instruction, but its boot numbers are not comparable.)
 
 ## 4. What the title calls around display (measured, and what it is not)
@@ -136,10 +136,10 @@ hunk, not this diagnosis, so no gate was run here.
 | run | instrumentation | result |
 |---|---|---|
 | baseline, 140 s | none | ALIVE 140.1 s, no exception, 1,163,507 traced calls, 72,155 submits S_OK, 0 failed `Close`, 36,084 presents |
-| writer of the plane resource, 120 s | `LEONIDA_WATCH_RVA_WRITE=75E0DE0` | ALIVE 120.1 s, no exception, 23,819 cell writes, all from `game+0xCD74DB`, all `0` |
-| surface object, 120 s | `LEONIDA_POKE_LOG=CD74D7,24846D0` | ALIVE 120.1 s, no exception; surface dump in section 2; caller job `game+0xC9E5E0` |
-| render-target surfaces, 120 s | `LEONIDA_POKE_LOG=CC29D8,248472A` | ALIVE 120.1 s, no exception; 16 surfaces all `+0x20 = 0`; `pResource` 0 at `game+0xCC29E4` |
-| slot-133 out write, 120 s | `LEONIDA_POKE_LOG=193E2DB` | stopped at 52.6 s at `game+0x3A32` (read at `0x8`) with another boot running; 30 slot-133 creations, all `S_OK`, surface `+0x20` non-null |
+| writer of the plane resource, 120 s | `PALMETTO_WATCH_RVA_WRITE=75E0DE0` | ALIVE 120.1 s, no exception, 23,819 cell writes, all from `game+0xCD74DB`, all `0` |
+| surface object, 120 s | `PALMETTO_POKE_LOG=CD74D7,24846D0` | ALIVE 120.1 s, no exception; surface dump in section 2; caller job `game+0xC9E5E0` |
+| render-target surfaces, 120 s | `PALMETTO_POKE_LOG=CC29D8,248472A` | ALIVE 120.1 s, no exception; 16 surfaces all `+0x20 = 0`; `pResource` 0 at `game+0xCC29E4` |
+| slot-133 out write, 120 s | `PALMETTO_POKE_LOG=193E2DB` | stopped at 52.6 s at `game+0x3A32` (read at `0x8`) with another boot running; 30 slot-133 creations, all `S_OK`, surface `+0x20` non-null |
 
 The diagnostic runs trap a hot image page or a hot instruction, so their submit/present counts are lower than the
 baseline's and their command-list/submit error counts are not comparable to it; they are used only for the named

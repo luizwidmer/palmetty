@@ -1,4 +1,4 @@
-# Быстрый старт Leonida (`ru`)
+# Быстрый старт Palmetto (`ru`)
 
 > [!NOTE]
 > Главный источник: английская документация ([`README.md`](../../../README.md), [`CONTRIBUTING.md`](../../../CONTRIBUTING.md)
@@ -6,9 +6,9 @@
 > (сверен с коммитом `aa2988cc`). Текущее состояние проекта меняется каждый день, его смотрите в
 > [`README.md`](../../../README.md).
 
-## Что такое Leonida
+## Что такое Palmetto
 
-Leonida это проект статической рекомпиляции Grand Theft Auto VI (Xbox Series): игра запускается нативно на
+Palmetto это проект статической рекомпиляции the target title (target console): игра запускается нативно на
 Windows. Процессор консоли x86-64, как у ПК, поэтому код игры загружается и работает напрямую, а системное ПО
 консоли реализовано заново. Готовые GPU-программы RDNA2 переводятся в SPIR-V для Vulkan. Модели, текстуры и звук
 читаются из вашего пакета. Всё это происходит **на вашем ПК, из вашей копии игры**.
@@ -25,7 +25,7 @@ Windows. Процессор консоли x86-64, как у ПК, поэтом�
 
 Ни на одной платформе пока ничего не играбельно. Что где работает сегодня:
 
-- **Windows**: всё (`make_game.py`, инструменты и runtime `gta6rt` со слоем D3D12 → Vulkan и его тестами).
+- **Windows**: всё (`make_game.py`, инструменты и runtime `palmetto` со слоем D3D12 → Vulkan и его тестами).
 - **Linux**: переводчик, инструменты ресурсов и инструменты GPU-тестов Vulkan собираются и работают нативно
   (проверено на RADV и NVIDIA). Runtime это код для Windows: он кросс-собирается через clang-cl и xwin, а его тесты
   идут под Wine или Proton. Игра должна запускаться так же (#217).
@@ -36,11 +36,11 @@ Windows. Процессор консоли x86-64, как у ПК, поэтом�
 - **AMD RDNA1 (RX 5000)**: поддерживаемая цель, близкая к RDNA2 консоли; её подгруппы шириной 64 выполняют
   шейдеры wave64 нативно.
 
-Результаты GPU со всех платформ собираются в [issue #166](https://github.com/ItsNotRexed/Leonida/issues/166).
+Результаты GPU со всех платформ собираются в [issue #166](https://github.com/the original project/issues/166).
 
 ## Что нужно
 
-- **Своя копия** пакета Xbox Series версии `1.0.2.1`: папка, где `MicrosoftGame.Config` и архивы `.rpf` лежат
+- **Своя копия** пакета target console версии `1.0.2.1`: папка, где `MicrosoftGame.Config` и архивы `.arc` лежат
   обычными файлами.
 - **Windows 10/11 x64** и примерно **350 ГБ** свободного места под рабочие файлы. Их можно перенести на другой
   диск через `--work`.
@@ -77,9 +77,9 @@ Windows. Процессор консоли x86-64, как у ПК, поэтом�
 1. Установите всё из списка выше.
 2. Склонируйте проект **вместе с подмодулем**:
    ```powershell
-   git clone --recursive https://github.com/ItsNotRexed/Leonida
+   git clone --recursive https://github.com/the original project
    ```
-   Кнопка «Download ZIP» на GitHub оставляет за бортом `third_party/rpf9-explorer`. Сборка подтянет его сама,
+   Кнопка «Download ZIP» на GitHub оставляет за бортом `third_party/arc9-explorer`. Сборка подтянет его сама,
    если установлен `git`, иначе скажет, что сделать.
 3. Запустите **`Build.bat`** двойным щелчком.
 
@@ -87,7 +87,7 @@ Windows. Процессор консоли x86-64, как у ПК, поэтом�
 OneDrive), `Games`, домашнюю папку и корень каждого диска, на два уровня вглубь. Версию он определяет по
 размерам нескольких файлов, не читая больших данных. Если копий несколько, спросит, какую брать;
 если ни одной, попросит вставить путь к папке. Перед стартом он проверит, что всё из списка установлено и места
-хватает, и покажет все недостающие пункты разом. Результат пишется в `Documents\Leonida`. Прерванная
+хватает, и покажет все недостающие пункты разом. Результат пишется в `Documents\Palmetto`. Прерванная
 сборка продолжается с того места, где встала.
 
 ### Мало места на диске
@@ -95,7 +95,7 @@ OneDrive), `Games`, домашнюю папку и корень каждого �
 Объём, указанный выше, нужен для полной сборки. Чтобы *запустить* порт, `--stages check,shaders,runtime` хватает
 примерно 30 ГБ; этап `assets`, на который приходится почти всё остальное, нужен только инструментам ресурсов, а
 `--wav` добавляет ещё в несколько раз больше, чем занимает Ogg Opus. `--work` и `--out` можно вынести на другой диск. Runtime читает пакет на месте, поэтому для
-диска только для чтения нужен `gta6rt --overlay <папка с правом записи>` (это флаг `gta6rt`, а не `make_game.py`).
+диска только для чтения нужен `palmetto --overlay <папка с правом записи>` (это флаг `palmetto`, а не `make_game.py`).
 Не удаляйте файлы `.s` в `work/shaders/dxbc/disasm`: без них и без `work/shaders/spirv/index.json` этап `shaders`
 может выглядеть завершённым с нулём шейдеров.
 
@@ -106,7 +106,7 @@ python -I make_game.py --find                          # какие копии �
 python -I make_game.py --pick                          # выбрать папку игры в диалоге
 python -I make_game.py --check                         # проверить копию, ничего не собирать
 python -I make_game.py --check --full-check            # ещё и сравнить SHA-256 каждого файла (долго)
-python -I make_game.py --game "D:\путь\к\пакету" --out "D:\Games\Leonida" --work "E:\leonida-work"
+python -I make_game.py --game "D:\путь\к\пакету" --out "D:\Games\Palmetto" --work "E:\palmetto-work"
 python -I make_game.py --stages shaders,assets         # только часть этапов
 python -I make_game.py --game "D:\путь\к\пакету" --wav # ещё и Opus в PCM WAV (много места)
 python -I make_game.py --wave64-emulate off            # auto (по умолчанию), on или off
@@ -142,7 +142,7 @@ python -I make_game.py --wave64-emulate off            # auto (по умолча
 [`docs/design.md`](../../design.md).
 
 Сборка запоминает, чем сделаны результаты: команду и версию `llvm-mc`, исходники переводчика и декодер ресурсов
-(коммит `third_party/rpf9-explorer` и исходники `tools/rpf9dump`). Если что-то из этого меняется, заново
+(коммит `third_party/arc9-explorer` и исходники `tools/arc9dump`). Если что-то из этого меняется, заново
 выполняется только нужная часть: дизассемблирование, перевод или экспорт моделей и текстур архива. Старые рабочие
 папки без такой записи один раз проходят эти шаги повторно после обновления.
 
@@ -150,7 +150,7 @@ python -I make_game.py --wave64-emulate off            # auto (по умолча
 
 `make_game.py` работает и на Linux. Этап `pipelines` использует `vk_pipeline_check` (CMake 3.24+, компилятор
 C++20 и заголовки Vulkan; собирается в `runtime/build/linux`, а если его нет, скрипт соберёт его сам до остальной
-работы). Загрузчик (`gta6rt.exe`) это программа для Windows, поэтому на Linux она
+работы). Загрузчик (`palmetto.exe`) это программа для Windows, поэтому на Linux она
 идёт под Wine или Proton. Этап `runtime` на Linux кросс-собирается в `runtime/build/windows` через `clang-cl` и
 `lld-link`
 (LLVM 19+, но не 22.1.7 и не 22.1.8, см. [`docs/testing.md`](../../testing.md#known-problems)) против CRT от MSVC и
@@ -164,20 +164,20 @@ Windows SDK, которые раскладывает [xwin](https://github.com/J
 python3 -I make_game.py --runtime-build ~/Downloads/runtime-windows
 ```
 
-В обоих случаях `gta6rt.exe` и `gta6rt_tls_host.dll` копируются в `--out`, а рядом пишется `gta6rt.sh`, который
-запускает `gta6rt.exe` через `wine` или через Wine из переменной `WINE` (для Proton это его `files/bin/wine`). На
+В обоих случаях `palmetto.exe` и `palmetto_tls_host.dll` копируются в `--out`, а рядом пишется `palmetto.sh`, который
+запускает `palmetto.exe` через `wine` или через Wine из переменной `WINE` (для Proton это его `files/bin/wine`). На
 Windows этот же флаг пропускает сборку.
 
 ## Частые проблемы
 
-- **Скачали ZIP с GitHub**: в архиве нет подмодуля `third_party/rpf9-explorer`. Используйте
+- **Скачали ZIP с GitHub**: в архиве нет подмодуля `third_party/arc9-explorer`. Используйте
   `git clone --recursive` или выполните `git submodule update --init --recursive` в папке репозитория.
 - **`llvm-mc` не знает `gfx1013` или цель AMDGPU**: скорее всего установлен официальный LLVM для Windows.
   Соберите свой через `scripts\build_llvm_mc.ps1` или укажите в `LLVM_MC` путь к `llvm-mc` из WSL (`llvm-21`).
 - **CMake пишет «needs the Windows SDK 10.0.26100 or newer»** или MSVC не находит `Desc_1_2` в
   `D3D12_VERSIONED_ROOT_SIGNATURE_DESC`: поставьте Windows SDK `10.0.26100` или новее через Visual Studio
   Installer либо `winget install Microsoft.WindowsSDK.10.0.26100`, удалите `runtime/build` и настройте заново.
-- **Кончилось место на `C:`**: передайте `--work "D:\leonida-work"`, чтобы рабочие файлы легли на другой диск.
+- **Кончилось место на `C:`**: передайте `--work "D:\palmetto-work"`, чтобы рабочие файлы легли на другой диск.
 - **Windows не даёт запустить только что собранные тестовые программы** («An Application Control policy has
   blocked this file»): так работает Smart App Control в Windows 11, подробности в
   [`docs/testing.md`](../../testing.md#known-problems).
@@ -192,7 +192,7 @@ Windows этот же флаг пропускает сборку.
    версию драйвера. Отметьте, помогал ли вам ИИ. Все правила в [`CONTRIBUTING.md`](../../../CONTRIBUTING.md).
 
 [Руководство по тестам на видеокарте](../../testing.md) объясняет, как обойтись без файлов игры. Результаты
-складывают в [issue #166](https://github.com/ItsNotRexed/Leonida/issues/166), по одному комментарию на карту и
+складывают в [issue #166](https://github.com/the original project/issues/166), по одному комментарию на карту и
 драйвер.
 
-[coord]: https://github.com/ItsNotRexed/Leonida/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Coordinating%20who%20works%20on%20what%22
+[coord]: https://github.com/the original project/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Coordinating%20who%20works%20on%20what%22

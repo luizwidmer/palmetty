@@ -37,11 +37,11 @@ HWND create_test_window(int w, int h) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = wnd_proc;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"LeonidaDxgiHostAnswersWnd";
+    wc.lpszClassName = L"PalmettoDxgiHostAnswersWnd";
     RegisterClassW(&wc);
     RECT rc{0, 0, w, h};
     AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
-    return CreateWindowExW(0, wc.lpszClassName, L"Leonida DXGI host answers", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
+    return CreateWindowExW(0, wc.lpszClassName, L"Palmetto DXGI host answers", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
                            CW_USEDEFAULT, rc.right - rc.left, rc.bottom - rc.top, nullptr, nullptr, wc.hInstance,
                            nullptr);
 }

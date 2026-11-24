@@ -1,5 +1,5 @@
 // acphal.dll: Audio Control Processor HAL. Scalable Hardware Audio Processing Engine
-// (SHAPE) and APU (Audio Processing Unit) physical memory management for Xbox Series.
+// (SHAPE) and APU (Audio Processing Unit) physical memory management for target console.
 //
 // On a PC there is no SHAPE/ACP hardware and APU physical memory does not exist.
 // This shim creates the APU heap from process memory and manages allocations within it.

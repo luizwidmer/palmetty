@@ -1,20 +1,20 @@
 # Deferred G-buffer targets and declared output signatures (`PROC-146`)
 
-Reported by @Silliana in [#1891](https://github.com/ItsNotRexed/Leonida/issues/1891) for `PS_DeferredTextured` and
+Reported by @Silliana in [#1891](https://github.com/the original project/issues/1891) for `PS_DeferredTextured` and
 checked here across all **2,989 `*Deferred*` pixel shaders** (and all **1,703 six-target pixel shaders**) in the
-1.0.2.1 `shaders.rpf` corpus. Counts, target masks, numeric constants and format requirements only; no shader text or
+1.0.2.1 `shaders.arc` corpus. Counts, target masks, numeric constants and format requirements only; no shader text or
 disassembly.
-checked here across the `*Deferred*` pixel shaders and six-output pixel shaders in the 1.0.2.1 `shaders.rpf` corpus.
+checked here across the `*Deferred*` pixel shaders and six-output pixel shaders in the 1.0.2.1 `shaders.arc` corpus.
 Counts, target masks, numeric constants and format requirements only; no shader text or disassembly.
 
 ## 1. Corpus census of deferred pixel-shader output signatures (`OSG1` / `PSV0`)
 
-Every DXBC container in `shaders.rpf` carries an `OSG1` (and `PSV0`) output signature table with `{register,
+Every DXBC container in `shaders.arc` carries an `OSG1` (and `PSV0`) output signature table with `{register,
 semantic_index, component_type, mask, min_precision}` per declared output element. (The FSSM header dword at `+0x0FC`
 holds `5` and `6` on the two sampled `PS_DeferredTextured` blobs below, but holds `16` and `18` on two stock vehicle
 deferred passes, so target counts must be read from `OSG1` rather than FSSM `+0x0FC`.)
 
-Depending on whether container names are matched case-insensitively on raw RPF entry names (`2,989` pixel shaders) or
+Depending on whether container names are matched case-insensitively on raw ARC entry names (`2,989` pixel shaders) or
 case-sensitively on `Deferred` in the carved `.dxbc` file stems (`3,004` pixel shaders, including `807`
 `PS_DeferredTextured` variants: 380 five-target, 371 six-target and 56 three-target):
 
@@ -53,7 +53,7 @@ semantic_index, component_type, mask, min_precision}` per declared output elemen
 holds `5` and `6` on the two sampled `PS_DeferredTextured` blobs below, but holds `16` and `18` on two stock vehicle
 deferred passes, so target counts must be read from `OSG1` rather than FSSM `+0x0FC`.)
 
-Depending on whether container names are matched case-insensitively on raw RPF entry names (`2,989` pixel shaders) or
+Depending on whether container names are matched case-insensitively on raw ARC entry names (`2,989` pixel shaders) or
 case-sensitively on `Deferred` in the carved `.dxbc` file stems (`3,004` pixel shaders, including `807`
 `PS_DeferredTextured` variants: 380 five-target, 371 six-target and 56 three-target):
 

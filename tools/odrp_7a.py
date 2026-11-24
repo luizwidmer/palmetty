@@ -1,6 +1,6 @@
 """Distinguish and parse standalone `0DRP`/`0x7a` resources vs `PSIN` `LRSC` records.
 
-`0DRP` + version `122` (`0x7a`) occurs in two distinct placements across RPF9 archives:
+`0DRP` + version `122` (`0x7a`) occurs in two distinct placements across ARC9 archives:
 
 1. `standalone` (`0x7a` metadata or map-placement resource):
    Starts an inflated RAGE system stream with an 8-byte zero prefix, a `0x50000000`-based
@@ -22,7 +22,7 @@
    `(structs, enums, blocks, 0)`.
 
 This module parses and validates both placements without misreading one as the other, and scans
-RPF9 data areas, carved `.bin` directories, or single carved files. Output contains structural
+ARC9 data areas, carved `.bin` directories, or single carved files. Output contains structural
 counts and offsets only; no game payloads, names, or asset hashes are written.
 
 Usage:
@@ -826,8 +826,8 @@ def _gap_bytes(gap):
     return (len(gap), 0) if gap.count(0) == len(gap) else (0, len(gap))
 
 
-def scan_rpf(path, start=None, limit=None, max_inflate=MAX_INFLATE):
-    """Walk an RPF9 archive data area inside `[start, start + limit)`. No TOC is touched."""
+def scan_arc(path, start=None, limit=None, max_inflate=MAX_INFLATE):
+    """Walk an ARC9 archive data area inside `[start, start + limit)`. No TOC is touched."""
     t0 = time.time()
     file_size = os.path.getsize(path)
     if file_size == 0:
@@ -956,7 +956,7 @@ def scan_rpf(path, start=None, limit=None, max_inflate=MAX_INFLATE):
     rows = consumer.finish()
     summary = summarise(
         rows,
-        mode="rpf9",
+        mode="arc9",
         source=path,
         streams=stream_count,
         compressed_bytes=stream_bytes,
@@ -1188,18 +1188,18 @@ def _same_path(first, second):
         return False
 
 
-def _is_rpf_file(path):
+def _is_arc_file(path):
     if not os.path.isfile(path) or os.path.getsize(path) < 4:
-        return path.lower().endswith(".rpf")
+        return path.lower().endswith(".arc")
     with open(path, "rb") as fh:
         return fh.read(4) == b"9FPR"
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("source", help=".rpf archive, carved directory, or single binary stream")
+    ap.add_argument("source", help=".arc archive, carved directory, or single binary stream")
     ap.add_argument("out", help="output path ending in .json or .csv")
-    ap.add_argument("--start", type=_offset_arg, help="first archive offset to scan (default: RPF data start)")
+    ap.add_argument("--start", type=_offset_arg, help="first archive offset to scan (default: ARC data start)")
     ap.add_argument("--limit", type=_positive_bytes_arg, help="number of archive bytes to scan")
     ap.add_argument(
         "--max-inflate",
@@ -1223,7 +1223,7 @@ def main(argv=None):
 
     if os.path.isdir(args.source):
         if args.start is not None or args.limit is not None:
-            ap.error("--start and --limit apply to an .rpf archive, not a directory")
+            ap.error("--start and --limit apply to an .arc archive, not a directory")
         manifest = os.path.join(args.source, "index.json")
         if os.path.isfile(manifest) and _same_path(manifest, args.out):
             ap.error(f"output would overwrite the carve manifest: {args.out}")
@@ -1233,17 +1233,17 @@ def main(argv=None):
                 if _is_carved_file(cand) and _same_path(cand, args.out):
                     ap.error(f"output would overwrite an input file: {args.out}")
     elif os.path.isfile(args.source):
-        is_rpf = _is_rpf_file(args.source)
-        if not is_rpf and (args.start is not None or args.limit is not None):
-            ap.error("--start and --limit apply to an .rpf archive, not a single stream file")
+        is_arc = _is_arc_file(args.source)
+        if not is_arc and (args.start is not None or args.limit is not None):
+            ap.error("--start and --limit apply to an .arc archive, not a single stream file")
     else:
         sys.exit(f"{args.source}: no such file or folder")
 
     try:
         if os.path.isdir(args.source):
             rows, summary = scan_dir(args.source, args.max_inflate)
-        elif _is_rpf_file(args.source):
-            rows, summary = scan_rpf(args.source, args.start, args.limit, args.max_inflate)
+        elif _is_arc_file(args.source):
+            rows, summary = scan_arc(args.source, args.start, args.limit, args.max_inflate)
         else:
             rows, summary = scan_file(args.source, args.max_inflate)
         write_output(args.out, rows, summary)

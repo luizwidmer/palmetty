@@ -5,7 +5,7 @@
 // computer (two measured callers use it without checking the HRESULT), and the computer's slots called at the measured
 // sites (1, 2, 8, 10) return without writing what their arguments point to.
 //
-// With LEONIDA_XG_LAYOUT=linear (the honest answer for a row-major backend) the same test expects the linear contract
+// With PALMETTO_XG_LAYOUT=linear (the honest answer for a row-major backend) the same test expects the linear contract
 // instead: S_OK from both exports, 0x100 in the mode field, and slot 8 copying the linear subresource to the offset the
 // row-major source names, while slots 2 and 10 (the layout and tile structures) still refuse by name and write nothing.
 #include <windows.h>
@@ -44,7 +44,7 @@ bool all_bytes(const uint8_t* p, size_t n, uint8_t value) {
 
 bool linear_layout() {
     char value[16] = {};
-    const DWORD n = GetEnvironmentVariableA("LEONIDA_XG_LAYOUT", value, sizeof(value));
+    const DWORD n = GetEnvironmentVariableA("PALMETTO_XG_LAYOUT", value, sizeof(value));
     return n > 0 && _stricmp(value, "linear") == 0;
 }
 
@@ -52,7 +52,7 @@ bool linear_layout() {
 
 int main() {
     const bool linear = linear_layout();
-    std::printf("layout: %s\n", linear ? "linear (LEONIDA_XG_LAYOUT=linear)" : "refuse (default)");
+    std::printf("layout: %s\n", linear ? "linear (PALMETTO_XG_LAYOUT=linear)" : "refuse (default)");
     auto create = reinterpret_cast<CreateFn>(rt::shims::find("xg_xs.dll", "XGCreateTextureComputer"));
     auto suggest = reinterpret_cast<SuggestFn>(rt::shims::find("xg_xs.dll", "XGSuggestSwizzleMode"));
     check(create != nullptr, "XGCreateTextureComputer is registered");

@@ -46,7 +46,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace leonida {
+namespace palmetto {
 
 // A CPU-written Vulkan-address instance pointer array, kept until the submission that builds with it completes.
 // Completed stages are pooled per queue and reused, so a per-frame TLAS build does not allocate memory each frame.
@@ -78,7 +78,7 @@ struct DebugLabelFunctions {
 };
 
 struct VulkanDeviceFunctions {
-#define LEONIDA_VK_DEVICE_FUNCTIONS(X)                                                                         \
+#define PALMETTO_VK_DEVICE_FUNCTIONS(X)                                                                         \
     X(vkCreateCommandPool) X(vkDestroyCommandPool) X(vkAllocateCommandBuffers) X(vkResetCommandBuffer)         \
     X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkQueueSubmit) X(vkQueueWaitIdle) X(vkCreateSemaphore)     \
     X(vkDestroySemaphore) X(vkGetSemaphoreCounterValue) X(vkWaitSemaphores) X(vkSignalSemaphore)               \
@@ -110,18 +110,18 @@ struct VulkanDeviceFunctions {
     X(vkCreateEvent) X(vkDestroyEvent) X(vkResetEvent) X(vkCmdSetEvent) X(vkCmdWaitEvents) X(vkCmdDrawMeshTasksEXT) \
     X(vkCreateRenderPass2) X(vkDestroyRenderPass) X(vkCreateFramebuffer) X(vkDestroyFramebuffer)               \
     X(vkCmdBeginRenderPass) X(vkCmdEndRenderPass)
-#define LEONIDA_VK_MEMBER(name) PFN_##name name = nullptr;
-    LEONIDA_VK_DEVICE_FUNCTIONS(LEONIDA_VK_MEMBER)
-#undef LEONIDA_VK_MEMBER
+#define PALMETTO_VK_MEMBER(name) PFN_##name name = nullptr;
+    PALMETTO_VK_DEVICE_FUNCTIONS(PALMETTO_VK_MEMBER)
+#undef PALMETTO_VK_MEMBER
 
     // The Vulkan 1.3 entry points may be null on older devices, the extension ones (conditional rendering, mesh
     // shaders) when the extension is not enabled, and the query functions are optional (a list that uses queries
     // without them is unsupported). The compute and descriptor functions are needed for normalized or summed
     // occlusion results.
     bool load(PFN_vkGetDeviceProcAddr get, VkDevice device) {
-#define LEONIDA_VK_LOAD(name) name = reinterpret_cast<PFN_##name>(leonida::device_proc_or_khr(get, device, #name));
-        LEONIDA_VK_DEVICE_FUNCTIONS(LEONIDA_VK_LOAD)
-#undef LEONIDA_VK_LOAD
+#define PALMETTO_VK_LOAD(name) name = reinterpret_cast<PFN_##name>(palmetto::device_proc_or_khr(get, device, #name));
+        PALMETTO_VK_DEVICE_FUNCTIONS(PALMETTO_VK_LOAD)
+#undef PALMETTO_VK_LOAD
         return vkCreateCommandPool && vkDestroyCommandPool && vkAllocateCommandBuffers && vkResetCommandBuffer &&
                vkBeginCommandBuffer && vkEndCommandBuffer && vkQueueSubmit && vkQueueWaitIdle && vkCreateSemaphore &&
                vkDestroySemaphore && vkGetSemaphoreCounterValue && vkWaitSemaphores && vkSignalSemaphore &&
@@ -1005,7 +1005,7 @@ public:
             // for the arena range that stands in for it (docs/page_address_space.md), so the view resolves to the
             // stand-in's bytes through the same lookup as every other buffer.
             std::uint64_t rebased = 0;
-            if (console_vas_.rebase(va, rebased, leonida::ConsoleVaKind::buffer)) va = rebased;
+            if (console_vas_.rebase(va, rebased, palmetto::ConsoleVaKind::buffer)) va = rebased;
             BufferVaIndex<ResourceId>::Hit hit{};
             if (!buffer_vas_.find(va, hit, size)) {
                 static std::atomic<unsigned> misses{0};
@@ -1032,7 +1032,7 @@ public:
         // binding's host pointer is null on DEFAULT and READBACK heaps, whose mapped bytes the GPU can write.
         replay_.host_at = [this](std::uint64_t va, std::uint64_t bytes, const std::uint8_t*& host) {
             std::uint64_t rebased = 0;
-            if (console_vas_.rebase(va, rebased, leonida::ConsoleVaKind::buffer)) va = rebased;
+            if (console_vas_.rebase(va, rebased, palmetto::ConsoleVaKind::buffer)) va = rebased;
             BufferVaIndex<ResourceId>::Hit hit{};
             if (!buffer_vas_.find(va, hit)) return HostReadStatus::absent;
             const ResourceBinding* b = resolve(hit.id);
@@ -1404,6 +1404,15 @@ public:
         capture_format_ = format;
         capture_extent_ = extent;
         capture_armed_.store(true, std::memory_order_relaxed);
+    }
+    // A title-placed texture's page import (docs/texture_import.md): the device registers this, and every queue calls
+    // it before recording a submission, so the image holds the title's bytes before anything can sample it.
+    void set_placed_texture_import(std::function<void()> import) {
+        std::unique_lock lock(resource_mutex_);
+        placed_texture_import_ = std::move(import);
+    }
+    void import_placed_textures() {
+        if (placed_texture_import_) placed_texture_import_();
     }
     // The arena span that stands in for a title span, and the reverse (arena span -> title span); used by the device's
     // page pull to find source and destination.
@@ -1841,6 +1850,7 @@ private:
     std::function<void()> console_heap_sync_;  // the device's copy of its console heaps' bytes into their mirrors
     std::function<void(std::uint64_t, std::uint64_t)> console_page_pull_;   // title pages -> arena stand-in
     std::function<void(std::uint64_t, std::uint32_t)> console_table_pull_;  // a table's V# data -> arena stand-in
+    std::function<void()> placed_texture_import_;                           // title-placed texture pages -> image
     std::function<void(std::uint64_t, std::uint64_t)> console_arena_pull_;  // a copy's source range -> arena stand-in
     // The one-shot render-target readback of docs/page_content.md, armed by the first draw and taken after its
     // submission completes.
@@ -2430,6 +2440,9 @@ private:
         // the title's own bytes is what a console GPU would read, so a title that rewrites descriptors still in flight
         // keeps the same race it would have on the console.
         context_.sync_console_heaps();
+        // A title-placed texture's pages (docs/texture_import.md) are imported before the submission that could sample
+        // them: the copy runs on the staging path and waits, so the bytes are in the image when the replay records it.
+        context_.import_placed_textures();
         // Bounded progress diagnostic (counts only): how fast submissions come, so a clean boot's draw count can be
         // told apart from a stalled or slowed title.
         {
@@ -3632,4 +3645,4 @@ private:
     std::atomic<int> held_failure_{0};                 // a ReplayResult: the first held batch that failed
 };
 
-} // namespace leonida
+} // namespace palmetto

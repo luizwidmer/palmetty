@@ -102,7 +102,7 @@ class AwcMainExitTest(unittest.TestCase):
 
 
 class AudioStageResumeTest(unittest.TestCase):
-    """Which audio steps assets() runs for a given work folder. rpf9dump, awc_opus.py and ffmpeg are mocked."""
+    """Which audio steps assets() runs for a given work folder. arc9dump, awc_opus.py and ffmpeg are mocked."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -132,7 +132,7 @@ class AudioStageResumeTest(unittest.TestCase):
 
     def fake_run(self, cmd, *a, **k):
         if cmd[1] == "xma":
-            self.ran.append("rpf9dump xma")
+            self.ran.append("arc9dump xma")
             self.touch(self.audio, "xma", "bank", "s1.xma.wav")
             self.touch(self.audio, "xma", "bank", "s2.xma.wav")
 
@@ -151,7 +151,7 @@ class AudioStageResumeTest(unittest.TestCase):
 
     def run_stage(self, ffmpeg="ffmpeg"):
         self.ran = []
-        with mock.patch.object(make_game, "rpf9dump", lambda w: "rpf9dump"), \
+        with mock.patch.object(make_game, "arc9dump", lambda w: "arc9dump"), \
                 mock.patch.object(make_game, "run", self.fake_run), \
                 mock.patch.object(make_game, "py", self.fake_py), \
                 mock.patch.object(make_game.shutil, "which", lambda n: ffmpeg), \
@@ -165,7 +165,7 @@ class AudioStageResumeTest(unittest.TestCase):
         return sorted(os.listdir(d))
 
     def test_fresh_then_nothing(self):
-        self.assertEqual(self.run_stage(), ["awc_opus.py", "rpf9dump xma", "ffmpeg", "ffmpeg"])
+        self.assertEqual(self.run_stage(), ["awc_opus.py", "arc9dump xma", "ffmpeg", "ffmpeg"])
         self.assertEqual(self.wavs(), ["s1.wav", "s1.xma.wav", "s2.wav", "s2.xma.wav"])
         self.assertEqual(self.run_stage(), [])
 
@@ -175,7 +175,7 @@ class AudioStageResumeTest(unittest.TestCase):
 
     def test_xma_folder_from_a_stopped_run_does_not_count_as_done(self):
         os.makedirs(os.path.join(self.audio, "xma"))
-        self.assertIn("rpf9dump xma", self.run_stage())
+        self.assertIn("arc9dump xma", self.run_stage())
 
     def test_failed_decode_leaves_no_wav_and_is_retried(self):
         self.ffmpeg_ok = False
@@ -192,7 +192,7 @@ class AudioStageResumeTest(unittest.TestCase):
     def test_failed_ogg_step_leaves_no_marker(self):
         def failing_py(tool, *args):
             raise SystemExit(1)
-        with mock.patch.object(make_game, "rpf9dump", lambda w: "rpf9dump"), \
+        with mock.patch.object(make_game, "arc9dump", lambda w: "arc9dump"), \
                 mock.patch.object(make_game, "py", failing_py), \
                 mock.patch.object(make_game, "log", lambda *a: None):
             with self.assertRaises(SystemExit):

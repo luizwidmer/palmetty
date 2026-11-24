@@ -1,7 +1,7 @@
 """First light: draw an exported game model with a selected pair of translated game shaders.
 
 This assembles the smallest end-to-end path from the user's package to a Vulkan image: carve the game's
-`shaders.rpf`, translate one real VS/PS pair with the repository's translator, convert one exported model to the
+`shaders.arc`, translate one real VS/PS pair with the repository's translator, convert one exported model to the
 mesh the GPU harness reads, and run it on the device. Nothing is written outside `--work`, and no game data is
 committed: the tool is the recipe, the user's copy is the input.
 
@@ -24,12 +24,12 @@ the matrices, the two V#s and the descriptor table into the harness heap (VKH_HE
 image with the same matrices, interpolating UV perspective-correctly as the rasterizer does. Its output goes to
 <work>/first_light/camera, so the orthographic folder that d3d12_first_light_test reads is left alone.
 
-The model is an OBJ from `rpf9dump models` (tools/rpf9dump). Building that tool and exporting an archive is the
+The model is an OBJ from `arc9dump models` (tools/arc9dump). Building that tool and exporting an archive is the
 only step outside this script:
 
     git submodule update --init
-    dotnet build tools/rpf9dump/rpf9dump.csproj -c Release
-    DOTNET_ROLL_FORWARD=Major tools/rpf9dump/bin/Release/net8.0/rpf9dump models "<package>/data.rpf" <work>/assets
+    dotnet build tools/arc9dump/arc9dump.csproj -c Release
+    DOTNET_ROLL_FORWARD=Major tools/arc9dump/bin/Release/net8.0/arc9dump models "<package>/data.arc" <work>/assets
 
 Standard library only; the project's tools run with `python -I`.
 """
@@ -137,7 +137,7 @@ def ensure_carve(game: str, work: str) -> str:
         run(
             [
                 os.path.join(TOOLS, "shader_carve.py"),
-                os.path.join(game, "shaders.rpf"),
+                os.path.join(game, "shaders.arc"),
                 os.path.join(work, "shaders", "dxbc"),
             ]
         )
@@ -590,7 +590,7 @@ def find_harness(explicit: str | None) -> str:
     build_dirs = (os.path.join(build, "linux"), os.path.join(build, "windows"), build)
     for candidate in (
         explicit,
-        os.environ.get("LEONIDA_VK_HARNESS"),
+        os.environ.get("PALMETTO_VK_HARNESS"),
         *(os.path.join(folder, executable) for folder in build_dirs),
     ):
         if candidate and os.path.isfile(candidate):
@@ -601,7 +601,7 @@ def find_harness(explicit: str | None) -> str:
             return os.path.join(configured, executable)
     raise SystemExit(
         "vk_harness not found: build runtime/build/linux or runtime/build/windows (target vk_harness), "
-        "or set --harness/LEONIDA_VK_HARNESS"
+        "or set --harness/PALMETTO_VK_HARNESS"
     )
 
 
@@ -899,11 +899,11 @@ def main(argv=None) -> int:
         description="Draw an exported model with translated game shaders. Display its UVs or supply a texture with --dds."
     )
     ap.add_argument("--game", help="the package folder")
-    ap.add_argument("--obj", help="an OBJ exported by rpf9dump models, with finite vertex positions and UVs")
+    ap.add_argument("--obj", help="an OBJ exported by arc9dump models, with finite vertex positions and UVs")
     ap.add_argument(
         "--work",
-        default=os.path.expanduser("~/leonida-work"),
-        help="the work folder make_game.py uses (default ~/leonida-work)",
+        default=os.path.expanduser("~/palmetto-work"),
+        help="the work folder make_game.py uses (default ~/palmetto-work)",
     )
     ap.add_argument("--out", help="output folder (default <work>/first_light/out)")
     ap.add_argument(
@@ -943,7 +943,7 @@ def main(argv=None) -> int:
     ap.add_argument("--fov", type=float, default=50.0, help="--camera: vertical field of view, degrees (default 50)")
     ap.add_argument(
         "--harness",
-        help="vk_harness binary (default LEONIDA_VK_HARNESS or runtime/build/linux)",
+        help="vk_harness binary (default PALMETTO_VK_HARNESS or runtime/build/linux)",
     )
     ap.add_argument(
         "--run", action="store_true", help="run the draw and write image.raw/image.ppm"

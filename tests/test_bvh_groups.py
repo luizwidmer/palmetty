@@ -97,7 +97,7 @@ def table_desc(values, items_first=True):
     return bytes(b)
 
 
-def make_rpf(payloads):
+def make_arc(payloads):
     body = b""
     for p in payloads:
         body += zlib.compress(p, 9) + b"\0" * 16
@@ -196,9 +196,9 @@ class ScanTest(unittest.TestCase):
         one, s1 = buffer_for([8])
         two, s2 = buffer_for([3, 5])
         bad, s3 = buffer_for([4])
-        self.rpf = os.path.join(self.tmp.name, "t.rpf")
-        with open(self.rpf, "wb") as f:
-            f.write(make_rpf([
+        self.arc = os.path.join(self.tmp.name, "t.arc")
+        with open(self.arc, "wb") as f:
+            f.write(make_arc([
                 table_desc([1, 2]), table_desc([3]),
                 instance_desc(s2), two + bytes(1000),
                 instance_desc(s1), one,
@@ -207,7 +207,7 @@ class ScanTest(unittest.TestCase):
             ]))
 
     def test_summary(self):
-        rows, summary = bvh_groups.scan(self.rpf)
+        rows, summary = bvh_groups.scan(self.arc)
         c = summary["counts"]
         self.assertEqual(c["table/descriptor"], 3)
         self.assertEqual(c["table/descriptor items"], 4)
@@ -228,19 +228,19 @@ class ScanTest(unittest.TestCase):
     def test_main_writes_json_and_refuses_the_archive(self):
         out = os.path.join(self.tmp.name, "r.json")
         with contextlib.redirect_stdout(io.StringIO()) as so:
-            self.assertEqual(bvh_groups.main([self.rpf, "--json", out]), 0)
+            self.assertEqual(bvh_groups.main([self.arc, "--json", out]), 0)
         self.assertIn("table/descriptor", so.getvalue())
         with open(out, encoding="utf-8") as f:
             doc = json.load(f)
         self.assertEqual(doc["summary"]["streams"], 10)
         self.assertNotIn("1111222233334444", json.dumps(doc))
         with contextlib.redirect_stderr(io.StringIO()) as se:
-            self.assertEqual(bvh_groups.main([self.rpf, "--json", self.rpf]), 2)
-            self.assertEqual(bvh_groups.main([self.rpf, "--start", str(10 ** 9)]), 2)
+            self.assertEqual(bvh_groups.main([self.arc, "--json", self.arc]), 2)
+            self.assertEqual(bvh_groups.main([self.arc, "--start", str(10 ** 9)]), 2)
         self.assertIn("bvh_groups:", se.getvalue())
 
     def test_empty_archive(self):
-        empty = os.path.join(self.tmp.name, "e.rpf")
+        empty = os.path.join(self.tmp.name, "e.arc")
         open(empty, "wb").close()
         rows, summary = bvh_groups.scan(empty)
         self.assertEqual((rows, summary["streams"]), ([], 0))

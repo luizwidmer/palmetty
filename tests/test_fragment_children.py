@@ -2,7 +2,7 @@
 
     python -I tests/test_fragment_children.py
 
-Every byte here is built by the test: synthetic fragment system pages inside a synthetic RPF9-style archive
+Every byte here is built by the test: synthetic fragment system pages inside a synthetic ARC9-style archive
 made of page-aligned zlib streams. No game file, value or name is used.
 """
 import json
@@ -82,7 +82,7 @@ def archive(*resources, page_gap=0x1000):
 class TestFragmentChildren(unittest.TestCase):
     def scan(self, blob, **kwargs):
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "synthetic.rpf")
+            path = os.path.join(tmp, "synthetic.arc")
             with open(path, "wb") as fh:
                 fh.write(blob)
             return fc.scan_archive(path, **kwargs)
@@ -209,7 +209,7 @@ class TestCommandLine(unittest.TestCase):
 
     def test_json_and_records_are_written(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "synthetic.rpf")
+            path = os.path.join(tmp, "synthetic.arc")
             with open(path, "wb") as fh:
                 fh.write(archive(fragment(drawables=3), fragment()))
             totals, records = os.path.join(tmp, "t.json"), os.path.join(tmp, "r.jsonl")
@@ -224,8 +224,8 @@ class TestCommandLine(unittest.TestCase):
 
     def test_missing_input_and_output_over_input_fail(self):
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(self.run_tool(os.path.join(tmp, "nope.rpf")).returncode, 2)
-            path = os.path.join(tmp, "a.rpf")
+            self.assertEqual(self.run_tool(os.path.join(tmp, "nope.arc")).returncode, 2)
+            path = os.path.join(tmp, "a.arc")
             with open(path, "wb") as fh:
                 fh.write(archive(fragment()))
             self.assertEqual(self.run_tool(path, "--json", path).returncode, 2)
@@ -235,7 +235,7 @@ class TestCommandLine(unittest.TestCase):
     def test_output_in_a_missing_folder_is_refused_before_the_scan(self):
         # a typo in the folder used to raise at write time, after a scan that can run for hours
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "a.rpf")
+            path = os.path.join(tmp, "a.arc")
             with open(path, "wb") as fh:
                 fh.write(archive(fragment(drawables=3)))
             for flag in ("--json", "--records"):
@@ -244,7 +244,7 @@ class TestCommandLine(unittest.TestCase):
                     result = self.run_tool(path, flag, out)
                     self.assertEqual(result.returncode, 2, result.stderr)
                     self.assertIn("no-such-folder", result.stderr)
-                    self.assertNotIn("a.rpf:", result.stdout)   # the scan did not start
+                    self.assertNotIn("a.arc:", result.stdout)   # the scan did not start
                     self.assertFalse(os.path.exists(os.path.dirname(out)))
 
     def test_json_write_failure_preserves_previous_report(self):

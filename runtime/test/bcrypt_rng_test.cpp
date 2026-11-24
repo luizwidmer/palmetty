@@ -58,7 +58,7 @@ void test_provider_handles_and_validation() {
           "BCryptOpenAlgorithmProvider rejects null out handle");
     check(open_alg(&h, nullptr, nullptr, 0) == kStatusInvalidParameter,
           "BCryptOpenAlgorithmProvider rejects null algorithm id");
-    check(open_alg(&h, L"LEONIDA_NO_SUCH_ALG", nullptr, 0) == kStatusNotFound,
+    check(open_alg(&h, L"PALMETTO_NO_SUCH_ALG", nullptr, 0) == kStatusNotFound,
           "BCryptOpenAlgorithmProvider reports STATUS_NOT_FOUND for unknown algorithm");
 
     check(open_alg(&h, BCRYPT_RNG_ALGORITHM, nullptr, 0) == kStatusSuccess && h != nullptr,
@@ -144,7 +144,7 @@ void test_seeded_determinism(bool seeded) {
           "seeded BCryptOpenAlgorithmProvider opens RNG");
     uint8_t buf[16]{};
     check(gen_random(h, buf, sizeof(buf), 0) == kStatusSuccess, "seeded BCryptGenRandom succeeds");
-    // Ensure reproducible non-trivial stream across runs when LEONIDA_RNG_SEED=0x123456789abcdef0 is set.
+    // Ensure reproducible non-trivial stream across runs when PALMETTO_RNG_SEED=0x123456789abcdef0 is set.
     uint8_t second[16]{};
     check(gen_random(nullptr, second, sizeof(second), BCRYPT_USE_SYSTEM_PREFERRED_RNG) == kStatusSuccess &&
               std::memcmp(buf, second, sizeof(buf)) != 0,

@@ -1,6 +1,6 @@
-"""Catalog the XML documents recovered from a carved RPF9 archive.
+"""Catalog the XML documents recovered from a carved ARC9 archive.
 
-RPF9 stores a logical XML document as one or more zlib streams. A carve from ``rpf9_carve.py`` has an
+ARC9 stores a logical XML document as one or more zlib streams. A carve from ``arc9_carve.py`` has an
 ``index.json`` plus one inflated ``<offset>.bin`` per stream, so ``gamedata_index.py`` can group the streams
 back into payloads. This tool parses those payloads and writes an aggregate catalog:
 
@@ -453,7 +453,7 @@ def summarize(rows: list, agg: dict, mode: str) -> dict:
 
 
 def carve_documents(directory: str):
-    """Yield the XML payloads of an rpf9_carve.py directory, rebuilt by gamedata_index."""
+    """Yield the XML payloads of an arc9_carve.py directory, rebuilt by gamedata_index."""
     source = gi.DirectorySource(directory)
     rows = gi.build_rows(source.rows, source)
     by_offset = {row["off"]: index for index, row in enumerate(source.rows)}

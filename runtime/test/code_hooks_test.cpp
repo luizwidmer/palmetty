@@ -21,7 +21,7 @@ void check(bool ok, const char* what) {
 }
 
 uint32_t remap_lucia(uint32_t hash) {
-    return hash == leonida::mods::joaat("player_story000_00") ? leonida::mods::joaat("cs_mandy") : hash;
+    return hash == palmetto::mods::joaat("player_story000_00") ? palmetto::mods::joaat("cs_mandy") : hash;
 }
 
 void put(uint8_t* at, std::initializer_list<uint8_t> bytes) {
@@ -113,7 +113,7 @@ std::size_t after_first_call(const uint8_t* thunk) {
 }  // namespace
 
 int main() {
-    using namespace leonida::hooks;
+    using namespace palmetto::hooks;
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     uint8_t* mem = alloc_near(reinterpret_cast<const void*>(&remap_lucia), 4096);
     check(mem != nullptr, "executable memory near the module");

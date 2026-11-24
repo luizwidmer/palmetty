@@ -12,7 +12,7 @@ def _load_native(ctypes):
     if name is None:
         return None
     path = Path(__file__).resolve().parent / "shader_carve_native" / "target" / "release" / name
-    scan = ctypes.CDLL(str(path)).leonida_shader_carve_find_v1
+    scan = ctypes.CDLL(str(path)).palmetto_shader_carve_find_v1
     scan.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t]
     scan.restype = ctypes.c_size_t
     return scan
@@ -46,7 +46,7 @@ def entry_search(mapping, pattern):
     def reference(pos):
         return pattern.search(mapping, pos)
 
-    if (os.environ.get("LEONIDA_SHADER_CARVE_NATIVE") == "0"
+    if (os.environ.get("PALMETTO_SHADER_CARVE_NATIVE") == "0"
             or sys.implementation.name != "cpython" or sys.version_info < (3, 11)):
         yield reference
         return

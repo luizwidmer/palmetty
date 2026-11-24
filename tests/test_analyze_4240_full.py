@@ -2,7 +2,7 @@
 
     python -I tests/test_analyze_4240_full.py
 
-Everything is synthetic: an RPF9-like header, zlib streams and hand-built block headers. No game data is used.
+Everything is synthetic: an ARC9-like header, zlib streams and hand-built block headers. No game data is used.
 """
 import contextlib
 import io
@@ -33,7 +33,7 @@ def block_4240(words):
 
 
 def make_archive(path, *bodies):
-    """RPF9-like header (stream start word at 4) followed by one zlib stream per body."""
+    """ARC9-like header (stream start word at 4) followed by one zlib stream per body."""
     header = bytearray(0x780)
     header[0:4] = b"9FPR"
     struct.pack_into("<I", header, 4, 0x780)
@@ -54,7 +54,7 @@ class Analyze4240Test(unittest.TestCase):
                               capture_output=True, text=True, errors="replace", timeout=timeout)
 
     def truncated_archive(self):
-        path = os.path.join(self.root, "truncated.rpf")
+        path = os.path.join(self.root, "truncated.arc")
         # A 63 30 block the walker steps over, then the 42 40 magic with only 8 bytes behind it.
         make_archive(path, BLOCK_6330 + struct.pack("<I", 0x4042) + bytes(8))
         return path
@@ -71,7 +71,7 @@ class Analyze4240Test(unittest.TestCase):
         self.assertIn("first_error", stats)
 
     def test_a_valid_block_is_measured(self):
-        path = os.path.join(self.root, "valid.rpf")
+        path = os.path.join(self.root, "valid.arc")
         slots = [0x4042, (0x30 << 8) | 0x01, (0x40 << 8) | 0x01] + [0] * 21
         make_archive(path, BLOCK_6330 + block_4240(slots))
         stats = A.process_archive(path)
@@ -83,7 +83,7 @@ class Analyze4240Test(unittest.TestCase):
         self.assertEqual(stats["strides"], {(1, 1, 0, 0x42, 0x20): 1})
 
     def test_stream_starting_with_4240_block_is_measured(self) -> None:
-        path = os.path.join(self.root, "direct-4240.rpf")
+        path = os.path.join(self.root, "direct-4240.arc")
         # Four 8-byte positions from 0x80, then four 4-byte colors from 0xA0.
         slots = [0x4042, (0x50 << 8) | 0x26] + [0] * 22
         page = block_4240(slots) + bytes(0xA0 - 0x60) + bytes((10, 20, 30, 255)) * 4
@@ -97,11 +97,11 @@ class Analyze4240Test(unittest.TestCase):
         self.assertEqual(stats["errors"], 0)
 
     def test_missing_input_is_one_error_line(self):
-        missing = os.path.join(self.root, "missing.rpf")
+        missing = os.path.join(self.root, "missing.arc")
         p = self.run_tool(missing)
         self.assertEqual(p.returncode, 2, p.stderr)
         self.assertIn("does not exist", p.stderr)
-        self.assertIn("missing.rpf", p.stderr)
+        self.assertIn("missing.arc", p.stderr)
         self.assertNotIn("Traceback", p.stderr)
         self.assertNotIn("Processing", p.stdout)
 
@@ -118,7 +118,7 @@ class Analyze4240Test(unittest.TestCase):
         self.assertIn("Processing " + good, p.stdout, "the next archive is still read")
 
     def test_unreadable_archive_is_reported_and_later_archives_are_measured(self):
-        blocked = os.path.join(self.root, "locked.rpf")
+        blocked = os.path.join(self.root, "locked.arc")
         make_archive(blocked, BLOCK_6330)
         good = self.truncated_archive()
         out = os.path.join(self.root, "stats.json")
@@ -176,11 +176,11 @@ class Analyze4240Test(unittest.TestCase):
                     self.assertEqual(f.read(), before)
 
     def test_json_naming_a_later_input_is_refused(self):
-        first, second = self.truncated_archive(), os.path.join(self.root, "second.rpf")
+        first, second = self.truncated_archive(), os.path.join(self.root, "second.arc")
         make_archive(second, BLOCK_6330)
         p = self.run_tool(first, second, "--json", second)
         self.assertEqual(p.returncode, 2, p.stderr)
-        self.assertIn("second.rpf", p.stderr)
+        self.assertIn("second.arc", p.stderr)
         self.assertTrue(open(second, "rb").read().startswith(b"9FPR"))
 
     def test_json_through_a_link_to_an_input_is_refused(self):
@@ -215,7 +215,7 @@ class Analyze4240Test(unittest.TestCase):
         self.assertNotIn("Traceback", p.stderr)
 
     def bad_offset_archive(self):
-        path = os.path.join(self.root, "bad-offset.rpf")
+        path = os.path.join(self.root, "bad-offset.arc")
         header = bytearray(0x780)
         header[0:4] = b"9FPR"
         struct.pack_into("<I", header, 4, 0x100000)   # data start past EOF
@@ -234,7 +234,7 @@ class Analyze4240Test(unittest.TestCase):
         p = self.run_tool(bad, good, "--json", report)
         self.assertEqual(p.returncode, 1, p.stderr)
         self.assertIn("ERROR: ", p.stderr)
-        self.assertIn("bad-offset.rpf", p.stderr)
+        self.assertIn("bad-offset.arc", p.stderr)
         self.assertIn("past the end", p.stderr)
         self.assertNotIn("Traceback", p.stderr)
         self.assertNotIn("Streams: 0", p.stdout)
@@ -243,7 +243,7 @@ class Analyze4240Test(unittest.TestCase):
             self.assertEqual(len(json.load(f)), 1)
 
     def test_limit_reports_exactly_that_many_streams(self):
-        path = os.path.join(self.root, "five.rpf")
+        path = os.path.join(self.root, "five.arc")
         make_archive(path, *([BLOCK_6330] * 5))
         for n in (1, 3, 5):
             with self.subTest(limit=n):

@@ -1,13 +1,13 @@
-"""Index a carved RPF9 archive by payload type and XML root.
+"""Index a carved ARC9 archive by payload type and XML root.
 
-RPF9 stores files as one or more zlib streams, usually 64 KiB of inflated data per stream. The table of
+ARC9 stores files as one or more zlib streams, usually 64 KiB of inflated data per stream. The table of
 contents is encrypted, so a carve has offsets and sizes but no names. This tool turns that stream list into
 a compact payload index:
 
     python -I gamedata_index.py <carve_dir> [--csv FILE] [--json FILE]
-    python -I gamedata_index.py <archive.rpf> [--csv FILE] [--json FILE] [--carve-dir DIR]
+    python -I gamedata_index.py <archive.arc> [--csv FILE] [--json FILE] [--carve-dir DIR]
 
-<carve_dir> is an rpf9_carve.py output directory (index.json plus <offset>.bin files). For an .rpf, the
+<carve_dir> is an arc9_carve.py output directory (index.json plus <offset>.bin files). For an .arc, the
 carver is run with --index-only in a temporary directory and the streams are inflated on demand, so no
 carved files are written. Pass --carve-dir to reuse an existing index.json.
 
@@ -38,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from report_paths import same_report_path  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-CARVER = os.path.join(ROOT, "rpf9_carve.py")
+CARVER = os.path.join(ROOT, "arc9_carve.py")
 BOM = b"\xef\xbb\xbf"
 XML_DECL = re.compile(rb"<\?xml[^>]*\?>")
 # Require a name delimiter so an unsupported character cannot turn a longer root into an ASCII prefix.
@@ -49,7 +49,7 @@ XML_NON_TAG = re.compile(rb"<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>", re.S)
 MAGIC = {b"MHIU": "MHIU", b"PAMH": "PAMH", b"SPS1": "SPS1", b"RBF0": "RBF0", b"PSIN": "PSIN"}
 # A resource whose page directory starts the stream carries "0DRP" at +16 (docs/animation.md, "0DRP page marker").
 # Its first 4 KiB can be over 95% printable, so without this check such a stream reads as text, and as XML when it
-# holds a "<": data.rpf has 337 of them and no XML at all (docs/gamedata.md, "Relationship to data.rpf").
+# holds a "<": data.arc has 337 of them and no XML at all (docs/gamedata.md, "Relationship to data.arc").
 PAGE_MARKER, PAGE_MARKER_AT = b"0DRP", 16
 
 
@@ -183,7 +183,7 @@ CARVED_STREAM = re.compile(r"[0-9a-f]{12}\.(?:bin|bk2)")
 def carved_stream(address: str, directory: str):
     """The carved stream a report at `address` would overwrite in `directory`, or None.
 
-    rpf9_carve.py writes one `<offset:012x>.bin` (or `.bk2`) per stream beside its index.json, so it is an input,
+    arc9_carve.py writes one `<offset:012x>.bin` (or `.bk2`) per stream beside its index.json, so it is an input,
     not a place for a report; guarding only index.json left `--json`/`--csv` free to replace a carved stream.
     """
     if not CARVED_STREAM.fullmatch(os.path.basename(address)):
@@ -193,7 +193,7 @@ def carved_stream(address: str, directory: str):
 
 
 class DirectorySource:
-    """Reads .bin/.bk2 files next to an rpf9_carve.py index.json."""
+    """Reads .bin/.bk2 files next to an arc9_carve.py index.json."""
 
     def __init__(self, directory: str):
         self.directory = directory
@@ -227,7 +227,7 @@ class ArchiveSource:
             r = subprocess.run([sys.executable, "-I", CARVER, archive, index_dir, "--index-only"],
                                capture_output=True, text=True, encoding="utf-8", errors="replace")
             if r.returncode != 0:
-                raise RuntimeError((r.stdout + r.stderr).strip() or "rpf9_carve.py failed")
+                raise RuntimeError((r.stdout + r.stderr).strip() or "arc9_carve.py failed")
         with open(os.path.join(index_dir, "index.json"), encoding="utf-8-sig") as f:
             self.index = json.load(f)
         self.rows = sorted(self.index["files"], key=lambda r: r["off"])
@@ -422,8 +422,8 @@ def write_csv(path: str, rows: list) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("target", help="carve directory or .rpf archive")
-    ap.add_argument("--carve-dir", help="existing rpf9_carve.py index.json directory for an .rpf")
+    ap.add_argument("target", help="carve directory or .arc archive")
+    ap.add_argument("--carve-dir", help="existing arc9_carve.py index.json directory for an .arc")
     ap.add_argument("--csv", help="write one row per payload to this CSV")
     ap.add_argument("--json", help="write the summary and rows to this JSON")
     a = ap.parse_args()
@@ -455,11 +455,11 @@ def main() -> int:
             source = ArchiveSource(a.target, a.carve_dir)
         rows = build_rows(source.rows, source)
         summary = summarize(rows, source.summary, a.target)
-    except RuntimeError as e:          # rpf9_carve.py refused the archive; its own message says why
+    except RuntimeError as e:          # arc9_carve.py refused the archive; its own message says why
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
     except FileNotFoundError as e:
-        print(f"ERROR: {e.filename} is missing. Give a carve folder from rpf9_carve.py or an .rpf archive.",
+        print(f"ERROR: {e.filename} is missing. Give a carve folder from arc9_carve.py or an .arc archive.",
               file=sys.stderr)
         return 2
     except (OSError, ValueError, KeyError, TypeError) as e:

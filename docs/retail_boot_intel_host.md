@@ -7,7 +7,7 @@ the executable uses, and 16 GB of RAM. Nothing here quotes the executable: no ad
 numbers, call shapes, counts and the runtime's own log classes.
 
 Setup: Intel Core i7-8700 (no SSE4a, CLZERO, MONITORX or CLWB), 16 GB, NVIDIA RTX 4070 SUPER (driver 616.92),
-Windows 11 26200, MSVC 14.44 `RelWithDebInfo`, Vulkan SDK 1.4.363, `LEONIDA_D3D12=vulkan`, own 1.0.2.1 copy, outbound
+Windows 11 26200, MSVC 14.44 `RelWithDebInfo`, Vulkan SDK 1.4.363, `PALMETTO_D3D12=vulkan`, own 1.0.2.1 copy, outbound
 network blocked, `--overlay` outside the package. Tree: `tibzejoker:rt5-integration` at `5fef1f1b` (31 open pull
 requests on `main` `867d922f`; it contains #7111, #7417, #7240 and 18 of the 26 PRs #8554 used) plus #7078, #7009, #7755,
 #7290 and a queue slot 35 routing that unwraps the list proxies (the #7286 with #7076 pairing #8554 names), merged
@@ -19,9 +19,9 @@ locally; #7755 and #7290 resolved by hand against the branch, their test files n
 |---|---|---|
 | `main` `867d922f` | none | 20 unimplemented imports (chad 5, xapu 5, AcpHal 9, `DStorageGetFactory`); `--init` clean; `--run` ends in CRT startup after 16 s with an access violation and 0 D3D12 calls: the stop-4 shape (TLS from module index 0) |
 | rt5-integration | none | stop 18 (C++ throw in `XboxBvhBuilder.dll` at its first compute pipeline) after 20 s and 1,640 D3D12 calls. `[rt] cpu:` names the four emulated instructions; the run never faults on one. Stops 1-17 hold on Intel; #7240 covers stop 17, so #7235 was not needed |
-| rt5-integration | `LEONIDA_STUB_PIPELINES=1` | stop 26 (the int3 after the title's window) after 18 s and 13,091 calls (2,746 ok; 10,241 refused on the device slot the PC maps to `CreateLifetimeTracker`; 1 failed `Close` on a stubbed list, #7007 not in the tree) |
-| rt5-integration | + `LEONIDA_SKIP_INT3=1` | stop 27 (fence slot 12's `E_NOTIMPL` read as a pointer) after 47 s and 62,594 calls, in the runs that get past the early assert of section 2 |
-| the stack above | + `LEONIDA_SKIP_INT3=1` | stops 27 and 28 cleared (fence slot 12 serves the completed value's address; the AcpHal, chad and xapu shims are reached). After 89,964 calls in 46 s the GPU address arena fills (section 3) |
+| rt5-integration | `PALMETTO_STUB_PIPELINES=1` | stop 26 (the int3 after the title's window) after 18 s and 13,091 calls (2,746 ok; 10,241 refused on the device slot the PC maps to `CreateLifetimeTracker`; 1 failed `Close` on a stubbed list, #7007 not in the tree) |
+| rt5-integration | + `PALMETTO_SKIP_INT3=1` | stop 27 (fence slot 12's `E_NOTIMPL` read as a pointer) after 47 s and 62,594 calls, in the runs that get past the early assert of section 2 |
+| the stack above | + `PALMETTO_SKIP_INT3=1` | stops 27 and 28 cleared (fence slot 12 serves the completed value's address; the AcpHal, chad and xapu shims are reached). After 89,964 calls in 46 s the GPU address arena fills (section 3) |
 
 ## 2. The commit limit: the stop that is specific to a 16 GB host
 
@@ -36,7 +36,7 @@ tree (the unmodified branch fails the same way once commit is short). The event 
 2004 from the hour the translation peaked.
 
 #7556 (physical pages committed on first touch) clears it: 3 of 3 runs go on to stop 26 with the same free commit. With
-#7556, `LEONIDA_STUB_PIPELINES=1`, `LEONIDA_SKIP_INT3=1` and `LEONIDA_ARENA_MB=4095`, one run went past every documented
+#7556, `PALMETTO_STUB_PIPELINES=1`, `PALMETTO_SKIP_INT3=1` and `PALMETTO_ARENA_MB=4095`, one run went past every documented
 stop and ran the title's frame loop until the 900 s timeout: 100,457 D3D12 calls (59,430 ok; 1,028 failed `Close` on
 stubbed lists, #7007 not in the tree; 10,241 refusals on slot 57), one int3 stepped over (stop 26), the AcpHal, chad and
 xapu shims reached. Machine-side mitigation: a fixed 16 GB page file (commit ceiling 32 GB instead of 21 GB).
@@ -51,7 +51,7 @@ where the PC has `AS` 24 and `MS` 25 (data posted on #8815, which maps it to the
 slot 57 (the PC `CreateLifetimeTracker`), 6 `ExecuteCommandLists`, 4 `DrawInstanced`, 3 `Dispatch`, and once each: a
 depth-bounds stream subobject, a full bindless image array, a `GetResourceAllocationInfo` format, a UAV dimension, a storage
 view on a depth-stencil format, a depth-stencil format and a multisample typed colour view. That run ended on "GPU address
-arena full" (`LEONIDA_ARENA_MB`, 256 MiB default) on a 24,495 KiB buffer, after which `CreateCommittedResource` and slot 133
+arena full" (`PALMETTO_ARENA_MB`, 256 MiB default) on a 24,495 KiB buffer, after which `CreateCommittedResource` and slot 133
 failed and the title asserted; at the 4095 MiB cap the arena was not exhausted in 900 s.
 
 ## 4. What this does not show

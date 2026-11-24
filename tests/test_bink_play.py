@@ -85,7 +85,7 @@ class CacheTest(unittest.TestCase):
     def test_the_table_is_named_once_and_rebuilt_when_the_archive_changes(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            archive, mount = d / "movies.rpf", d / "common.rpf"
+            archive, mount = d / "movies.arc", d / "common.arc"
             archive.write_bytes(b"x" * 16)
             mount.write_bytes(b"y")
             calls = []
@@ -94,7 +94,7 @@ class CacheTest(unittest.TestCase):
                 calls.append(argv)
                 out = Path(argv[argv.index("--out") + 1])
                 out.write_text("source,offset,size,path,confidence,width,height,frames\n"
-                               "movies.rpf,4096,10,Stinger/INTRO_A.bk2,anchored,3840,2160,450\n", encoding="utf-8")
+                               "movies.arc,4096,10,Stinger/INTRO_A.bk2,anchored,3840,2160,450\n", encoding="utf-8")
                 return 0
 
             with mock.patch.object(bink_play, "cache_path", return_value=d / "cache" / "bink_names.csv"), \
@@ -113,7 +113,7 @@ class CacheTest(unittest.TestCase):
     def test_a_different_mount_source_names_the_streams_again(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            archive, old, new = d / "movies.rpf", d / "old.xml", d / "new.xml"
+            archive, old, new = d / "movies.arc", d / "old.xml", d / "new.xml"
             archive.write_bytes(b"x" * 16)
             old.write_bytes(b"<old/>")
             new.write_bytes(b"<new/>")
@@ -123,7 +123,7 @@ class CacheTest(unittest.TestCase):
                 name = "OLD.bk2" if Path(argv[argv.index("--mount") + 1]).name == "old.xml" else "NEW.bk2"
                 Path(argv[argv.index("--out") + 1]).write_text(
                     "source,offset,size,path,confidence,width,height,frames\n"
-                    f"movies.rpf,4096,10,Stinger/{name},anchored,3840,2160,450\n", encoding="utf-8", newline="\n")
+                    f"movies.arc,4096,10,Stinger/{name},anchored,3840,2160,450\n", encoding="utf-8", newline="\n")
                 return 0
 
             with mock.patch.object(bink_play, "cache_path", return_value=cache), \
@@ -139,7 +139,7 @@ class CacheTest(unittest.TestCase):
     def test_two_lookups_at_once_each_get_their_own_names(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            archive, first, second = d / "movies.rpf", d / "first.xml", d / "second.xml"
+            archive, first, second = d / "movies.arc", d / "first.xml", d / "second.xml"
             archive.write_bytes(b"x" * 16)
             first.write_bytes(b"<a/>")
             second.write_bytes(b"<b/>")
@@ -150,7 +150,7 @@ class CacheTest(unittest.TestCase):
                 mount = Path(argv[argv.index("--mount") + 1])
                 Path(argv[argv.index("--out") + 1]).write_text(
                     "source,offset,size,path,confidence,width,height,frames\n"
-                    f"movies.rpf,4096,10,Stinger/{mount.stem}.bk2,anchored,3840,2160,450\n",
+                    f"movies.arc,4096,10,Stinger/{mount.stem}.bk2,anchored,3840,2160,450\n",
                     encoding="utf-8", newline="\n")
                 if mount == first:  # hold the first lookup between writing its report and reading it
                     ready.set()

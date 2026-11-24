@@ -111,8 +111,8 @@ def make_resource(map_file=True):
     return bytes(b)
 
 
-def make_rpf_streams(parts, start=0x40):
-    """A minimal RPF9-looking file: header word + compressed parts, 16-byte aligned."""
+def make_arc_streams(parts, start=0x40):
+    """A minimal ARC9-looking file: header word + compressed parts, 16-byte aligned."""
     out = bytearray(start)
     out[:4] = b"9FPR"
     struct.pack_into("<I", out, 4, start)
@@ -233,21 +233,21 @@ class WorldIndexTest(unittest.TestCase):
         # Non-map resource has a single block at 0x400..0x490: a split mid-block at 0x448 still needs continuation.
         self.assertTrue(WI._needs_continuation(make_resource(map_file=False)[:0x448]))
 
-    def test_rpf_scan_joins_a_split_stream(self):
+    def test_arc_scan_joins_a_split_stream(self):
         blob = make_resource()
-        path = os.path.join(self.dir, "sample.rpf")
+        path = os.path.join(self.dir, "sample.arc")
         with open(path, "wb") as f:
-            f.write(make_rpf_streams([blob[:0x150], blob[0x150:]]))
-        rows, stats = WI.scan_rpf(path)
+            f.write(make_arc_streams([blob[:0x150], blob[0x150:]]))
+        rows, stats = WI.scan_arc(path)
         self.assertEqual(len(rows), 1)
         self.assertEqual(stats["streams"], 2)
         self.assertEqual(rows[0]["kind"], "map")
         self.assertEqual(rows[0]["entities"], 1)
 
-    def test_rpf_and_carve_join_block_split_across_streams(self):
+    def test_arc_and_carve_join_block_split_across_streams(self):
         # Splitting mid-CMapData (last block at 0x500..0x620) or mid-CEntityDef (moved after
         # CMapData to 0x620..0x6B0 so no block starts past the cut) must join the continuation
-        # stream in both scan_rpf and carve-folder scan_path instead of reading zeroed fields.
+        # stream in both scan_arc and carve-folder scan_path instead of reading zeroed fields.
         blob_map = make_resource()
         blob_ent = bytearray(make_resource())
         blob_ent[0x620:0x6B0] = blob_ent[0x400:0x490]
@@ -258,11 +258,11 @@ class WorldIndexTest(unittest.TestCase):
         )
         for label, blob, cut in cases:
             with self.subTest(case=label, cut=hex(cut)):
-                path = os.path.join(self.dir, f"{label}.rpf")
+                path = os.path.join(self.dir, f"{label}.arc")
                 with open(path, "wb") as f:
-                    f.write(make_rpf_streams([blob[:cut], blob[cut:]]))
+                    f.write(make_arc_streams([blob[:cut], blob[cut:]]))
                 entities = []
-                rows, stats = WI.scan_rpf(path, collect=entities)
+                rows, stats = WI.scan_arc(path, collect=entities)
                 self.assertEqual(stats["streams"], 2)
                 self.assertEqual(len(rows), 1)
                 self.assertEqual(rows[0]["size"], len(blob))
@@ -295,15 +295,15 @@ class WorldIndexTest(unittest.TestCase):
 
     def test_truncated_resource_does_not_swallow_following_0drp_resource(self):
         # A truncated 0x7a map followed immediately by another 0DRPz resource must not consume
-        # the second resource as a continuation stream (both RPF and carve folder).
+        # the second resource as a continuation stream (both ARC and carve folder).
         blob = make_resource()
         for cut, expect_count in ((0x150, 1), (0x540, 2)):
             with self.subTest(cut=hex(cut)):
                 truncated = blob[:cut]
-                path = os.path.join(self.dir, f"trunc_{cut:x}_then_valid.rpf")
+                path = os.path.join(self.dir, f"trunc_{cut:x}_then_valid.arc")
                 with open(path, "wb") as f:
-                    f.write(make_rpf_streams([truncated, blob]))
-                rows, stats = WI.scan_rpf(path)
+                    f.write(make_arc_streams([truncated, blob]))
+                rows, stats = WI.scan_arc(path)
                 self.assertEqual(stats["streams"], 2)
                 self.assertEqual(len(rows), expect_count)
                 self.assertEqual(rows[-1]["size"], len(blob))
@@ -327,9 +327,9 @@ class WorldIndexTest(unittest.TestCase):
 
     def test_scan_window_options(self):
         blob = make_resource()
-        path = os.path.join(self.dir, "sample.rpf")
+        path = os.path.join(self.dir, "sample.arc")
         with open(path, "wb") as f:
-            f.write(make_rpf_streams([blob]))
+            f.write(make_arc_streams([blob]))
         size = os.path.getsize(path)
         out = os.path.join(self.dir, "out.json")
         # A one-byte window at the data start: the scan ends one byte later.
@@ -345,7 +345,7 @@ class WorldIndexTest(unittest.TestCase):
                     contextlib.redirect_stderr(io.StringIO()):
                 WI.main([path, "--out", out, *args])
             self.assertEqual(ctx.exception.code, 2)
-        # A start inside the RPF9 header or past the end is refused, and no report is written.
+        # A start inside the ARC9 header or past the end is refused, and no report is written.
         for start in ("16", str(size)):
             with self.subTest(start=start):
                 err = io.StringIO()
@@ -357,9 +357,9 @@ class WorldIndexTest(unittest.TestCase):
     def test_scan_limit_excludes_crossing_stream_and_accepts_hex(self):
         blob = make_resource()
         stored = len(zlib.compress(blob))
-        path = os.path.join(self.dir, "sample.rpf")
+        path = os.path.join(self.dir, "sample.arc")
         with open(path, "wb") as f:
-            f.write(make_rpf_streams([blob]))
+            f.write(make_arc_streams([blob]))
         out = os.path.join(self.dir, "out.json")
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(WI.main([path, "--out", out, "--start", "0x40", "--limit", hex(stored)]), 0)
@@ -368,7 +368,7 @@ class WorldIndexTest(unittest.TestCase):
         self.assertEqual(doc["summary"]["resources"], 1)
         self.assertEqual(doc["summary"]["scanned_bytes"], stored)
 
-        rows, stats = WI.scan_rpf(path, start=0x40, limit=stored - 1)
+        rows, stats = WI.scan_arc(path, start=0x40, limit=stored - 1)
         self.assertEqual(rows, [])
         self.assertEqual(stats["streams"], 0)
         self.assertEqual(stats["scanned_bytes"], 0)
@@ -378,22 +378,22 @@ class WorldIndexTest(unittest.TestCase):
         out = os.path.join(self.dir, "missing.json")
         err = io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(WI.main([os.path.join(self.dir, "nope.rpf"), "--out", out]), 2)
+            self.assertEqual(WI.main([os.path.join(self.dir, "nope.arc"), "--out", out]), 2)
         self.assertIn("ERROR:", err.getvalue())
         self.assertFalse(os.path.exists(out))
 
-    def test_rpf_scan_survives_a_damaged_candidate_continuation(self):
+    def test_arc_scan_survives_a_damaged_candidate_continuation(self):
         blob = make_resource()
         partial = blob[:0x150]
         unrelated = bytes(72)
-        archive = bytearray(make_rpf_streams([partial, unrelated, blob]))
+        archive = bytearray(make_arc_streams([partial, unrelated, blob]))
         continuation = (0x40 + len(zlib.compress(partial)) + 15) & ~15
         end = continuation + len(zlib.compress(unrelated))
         archive[end - 1] ^= 1  # Corrupt only the second stream's checksum.
-        path = os.path.join(self.dir, "damaged_continuation.rpf")
+        path = os.path.join(self.dir, "damaged_continuation.arc")
         with open(path, "wb") as f:
             f.write(archive)
-        rows, stats = WI.scan_rpf(path)
+        rows, stats = WI.scan_arc(path)
         self.assertEqual(stats["streams"], 2)
         self.assertEqual(rows[-1]["offset"], (end + 15) & ~15)
         self.assertEqual(rows[-1]["size"], len(blob))
@@ -407,7 +407,7 @@ class WorldIndexTest(unittest.TestCase):
 
     def test_reports_cannot_overwrite_a_single_input(self):
         resource = make_resource()
-        for name, content in (("resource.bin", resource), ("archive.rpf", make_rpf_streams([resource]))):
+        for name, content in (("resource.bin", resource), ("archive.arc", make_arc_streams([resource]))):
             path = os.path.join(self.dir, name)
             for flag in ("--out", "--csv", "--archetypes-out", "--entities-out"):
                 with self.subTest(name=name, flag=flag):
@@ -641,16 +641,16 @@ class WorldIndexTest(unittest.TestCase):
             self.assertEqual(f.read(), b"previous report")
 
     def test_failed_scan_keeps_existing_placement_report(self):
-        archive = os.path.join(self.dir, "archive.rpf")
+        archive = os.path.join(self.dir, "archive.arc")
         resource = make_resource()
         with open(archive, "wb") as f:
-            f.write(make_rpf_streams([resource]))
+            f.write(make_arc_streams([resource]))
         carve = os.path.join(self.dir, "carve")
         os.makedirs(carve)
         with open(os.path.join(carve, "01-resource.bin"), "wb") as f:
             f.write(resource)
-        with open(os.path.join(carve, "02-archive.rpf"), "wb") as f:
-            f.write(make_rpf_streams([resource]))
+        with open(os.path.join(carve, "02-archive.arc"), "wb") as f:
+            f.write(make_arc_streams([resource]))
 
         outputs = os.path.join(self.dir, "outputs")
         os.makedirs(outputs)
@@ -658,7 +658,7 @@ class WorldIndexTest(unittest.TestCase):
         entities = os.path.join(outputs, "entities.jsonl")
         previous = b'{"previous":true}\n'
         for source, arguments, diagnostic in (
-            (os.path.join(self.dir, "missing.rpf"), [], "missing.rpf"),
+            (os.path.join(self.dir, "missing.arc"), [], "missing.arc"),
             (archive, ["--start", "0"], "outside the data area"),
             # The carved resource emits one row before the archive rejects this window.
             (carve, ["--start", "0"], "outside the data area"),
@@ -806,7 +806,7 @@ class WorldIndexTest(unittest.TestCase):
         self.assertEqual(rows[0]["version"], "122")
 
     def carve(self, parts, gap=0):
-        """A carve folder as rpf9_carve.py writes it: <offset>.bin per stream plus index.json (off, stored)."""
+        """A carve folder as arc9_carve.py writes it: <offset>.bin per stream plus index.json (off, stored)."""
         folder = os.path.join(self.dir, "carve")
         os.makedirs(folder)
         files, off = [], 0x1000
@@ -821,7 +821,7 @@ class WorldIndexTest(unittest.TestCase):
         return folder
 
     def test_carve_folder_joins_a_resource_split_over_two_files(self):
-        """scan_rpf appends the next contiguous stream while a 0DRPz resource needs a continuation; a carve
+        """scan_arc appends the next contiguous stream while a 0DRPz resource needs a continuation; a carve
         folder holds the same streams as files, and index.json says which ones were contiguous."""
         blob = make_resource()
         rows, stats = WI.scan_path(self.carve([blob[:0x150], blob[0x150:], make_resource(map_file=False)]))
@@ -853,8 +853,8 @@ class WorldIndexTest(unittest.TestCase):
     def test_directory_inflate_cap_does_not_exclude_large_archives(self):
         resource = make_resource()
         cap = len(resource)
-        with open(os.path.join(self.dir, "large.rpf"), "wb") as f:
-            f.write(make_rpf_streams([resource]) + bytes(cap))
+        with open(os.path.join(self.dir, "large.arc"), "wb") as f:
+            f.write(make_arc_streams([resource]) + bytes(cap))
         with open(os.path.join(self.dir, "oversized.bin"), "wb") as f:
             f.write(resource + b"\0")
         rows, stats = WI.scan_path(self.dir, max_inflate=cap)
@@ -864,10 +864,10 @@ class WorldIndexTest(unittest.TestCase):
 
     def test_archetypes_out_counts_each_entity_once(self):
         blob = make_resource()
-        path = os.path.join(self.dir, "sample.rpf")
+        path = os.path.join(self.dir, "sample.arc")
         with open(path, "wb") as f:
             # One resource split over two streams (joined, parsed again) and one whole copy.
-            f.write(make_rpf_streams([blob[:0x150], blob[0x150:], blob, make_resource(map_file=False)]))
+            f.write(make_arc_streams([blob[:0x150], blob[0x150:], blob, make_resource(map_file=False)]))
         out = os.path.join(self.dir, "out.json")
         arch = os.path.join(self.dir, "archetypes.json")
         with contextlib.redirect_stdout(io.StringIO()):
@@ -922,9 +922,9 @@ class WorldIndexTest(unittest.TestCase):
         self.assertEqual((stats["entities"], stats["unique_hashes"], stats["unresolved_hashes"]), (1, 1, 1))
 
     def test_csv_report_writes_content_flags_and_covers_json_keys(self):
-        path = os.path.join(self.dir, "sample.rpf")
+        path = os.path.join(self.dir, "sample.arc")
         with open(path, "wb") as f:
-            f.write(make_rpf_streams([make_resource()]))
+            f.write(make_arc_streams([make_resource()]))
         out = os.path.join(self.dir, "out.json")
         csv_out = os.path.join(self.dir, "out.csv")
         self.assertEqual(WI.main([path, "--out", out, "--csv", csv_out]), 0)

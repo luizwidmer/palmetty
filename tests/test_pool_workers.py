@@ -34,7 +34,7 @@ import awc_shorts  # noqa: E402
 import pool_workers  # noqa: E402
 import world_build  # noqa: E402
 import world_lights_paths  # noqa: E402
-from test_anim_clips import two_sequence_dictionary, write_rpf  # noqa: E402
+from test_anim_clips import two_sequence_dictionary, write_arc  # noqa: E402
 from test_anim_glb import joaat32, part_resource, skeleton_resource, write_archive  # noqa: E402
 
 WINDOWS_LIMIT = 61
@@ -126,12 +126,12 @@ class ToolPoolSizeTest(unittest.TestCase):
                 self.assertEqual(SIZES.pop(), size)
 
     def test_world_lights_paths(self):
-        with open(self.path("zeros.rpf"), "wb") as f:
+        with open(self.path("zeros.arc"), "wb") as f:
             f.write(bytes(4096))
-        one = world_lights_paths.scan(self.path("zeros.rpf"), jobs=1)
+        one = world_lights_paths.scan(self.path("zeros.arc"), jobs=1)
         with mock.patch.object(world_lights_paths, "ProcessPoolExecutor", RecordingExecutor):
             for jobs, size in ((2, 2), (62, 61), (200, 61)):
-                self.assertEqual(world_lights_paths.scan(self.path("zeros.rpf"), jobs=jobs), one)
+                self.assertEqual(world_lights_paths.scan(self.path("zeros.arc"), jobs=jobs), one)
                 self.assertEqual(SIZES.pop(), size)
 
     def test_world_build(self):
@@ -142,24 +142,24 @@ class ToolPoolSizeTest(unittest.TestCase):
                 self.assertEqual(SIZES.pop(), size)
 
     def test_anim_clips(self):
-        rpf = self.path("synthetic.rpf")
-        write_rpf(rpf, [two_sequence_dictionary("first@dict"), two_sequence_dictionary("second@dict")])
-        rows, one = anim_clips.scan(rpf, jobs=1)
+        arc = self.path("synthetic.arc")
+        write_arc(arc, [two_sequence_dictionary("first@dict"), two_sequence_dictionary("second@dict")])
+        rows, one = anim_clips.scan(arc, jobs=1)
         self.assertEqual(len(rows), 2)                  # two work items, so jobs > 1 does open a pool
         self.assertEqual(SIZES, [])
         with mock.patch.object(multiprocessing, "Pool", RecordingPool):
             for jobs, size in ((2, 2), (62, 61), (200, 61)):
-                _, many = anim_clips.scan(rpf, jobs=jobs)
+                _, many = anim_clips.scan(arc, jobs=jobs)
                 self.assertEqual(many["counts"], one["counts"])
                 self.assertEqual(SIZES.pop(), size)
 
 
     def test_anim_glb_coverage(self):
-        packs, anim = self.path("packs.rpf"), self.path("anim.rpf")
+        packs, anim = self.path("packs.arc"), self.path("anim.arc")
         skin = [[(0, 200), (1, 55)], [(1, 255)], [(0, 128), (1, 127)], [(1, 255)]]
         palette = [joaat32("skel_c"), joaat32("skel_a")]
         skeleton = write_archive(packs, [[skeleton_resource()], list(part_resource(palette, "u8x4", skin))])[0]
-        write_rpf(anim, [two_sequence_dictionary("first@dict"), two_sequence_dictionary("second@dict")])
+        write_arc(anim, [two_sequence_dictionary("first@dict"), two_sequence_dictionary("second@dict")])
 
         def coverage(jobs):
             args = argparse.Namespace(archive=packs, skeleton=(skeleton, None), anim=anim, jobs=jobs)
@@ -202,7 +202,7 @@ class RealPoolOnWindowsTest(unittest.TestCase):
 
     def test_world_lights_paths_scan(self):
         with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "zeros.rpf")
+            path = os.path.join(d, "zeros.arc")
             with open(path, "wb") as f:
                 f.write(bytes(4096))
             self.assertEqual(world_lights_paths.scan(path, jobs=62), world_lights_paths.scan(path, jobs=1))

@@ -11,7 +11,7 @@ in the window, compares the union of the archetype boxes transformed by each ent
 once without the entity scale. See docs/world.md, "Archetype definitions".
 
 Usage:
-    python -I world_archetypes.py <archive.rpf|carved file|folder> [--start N] [--limit BYTES]
+    python -I world_archetypes.py <archive.arc|carved file|folder> [--start N] [--limit BYTES]
                                   [--out FILE] [--check-extents]
 
 Only hashes, bounds and scalar fields are written; no model, texture or payload.
@@ -116,13 +116,13 @@ def member_table(b, struct_hash):
 
 
 def iter_resources(path, start=None, limit=None):
-    """Yield (row, data) for every validated 0x7a resource: an RPF9 window, a carved file or a folder."""
+    """Yield (row, data) for every validated 0x7a resource: an ARC9 window, a carved file or a folder."""
     magic = b""
     if os.path.isfile(path):
         with open(path, "rb") as f:
             magic = f.read(4)
     if magic == b"9FPR":
-        rows, _ = WI.scan_rpf(path, start, limit)
+        rows, _ = WI.scan_arc(path, start, limit)
         with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
             for r in rows:
                 res = WC.assemble(m, r["offset"], len(m))
@@ -280,8 +280,8 @@ def run(path, start=None, limit=None, extents=False):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("path", help="RPF9 archive, one carved 0x7a file, or a folder of carved files")
-    ap.add_argument("--start", type=int, help="first byte of an RPF9 data-area window")
+    ap.add_argument("path", help="ARC9 archive, one carved 0x7a file, or a folder of carved files")
+    ap.add_argument("--start", type=int, help="first byte of an ARC9 data-area window")
     ap.add_argument("--limit", type=int, help="window size in bytes (default: to the end of the archive)")
     ap.add_argument("--out", default=os.path.join("reports", "world_archetypes.json"))
     ap.add_argument("--check-extents", action="store_true",

@@ -1,119 +1,119 @@
 # Model recovery
 
-Measured state of `tools/rpf9dump models` on the Xbox Series 1.0.2.1 package, and the
-upstream `rpf9-explorer` fixes that close it. The fixes are merged upstream and the submodule is
+Measured state of `tools/arc9dump models` on the target console 1.0.2.1 package, and the
+upstream `arc9-explorer` fixes that close it. The fixes are merged upstream and the submodule is
 pinned at `e293917`, where a full ten-archive re-count recovers **382,781 models** (**0 decode
 failures**), up from 350,251 at `917e9b9` and 190,792 at `c3708fb`.
 
 Before the fix, the exporter did not reject any vertex or index layout in the tested archives. It
-dropped valid models in three validation paths, all in `third_party/rpf9-explorer` at commit
+dropped valid models in three validation paths, all in `third_party/arc9-explorer` at commit
 `48557ea`.
 
 ## Upstream status
 
-[Leonida issue #29](https://github.com/ItsNotRexed/Leonida/issues/29) tracks this work. The decoder
-fix in [rpf9-explorer PR #1](https://github.com/breadbbbb/rpf9-explorer/pull/1) is merged, and
-`third_party/rpf9-explorer` is now pinned at upstream `e293917` (was `917e9b9`, originally
-`48557ea`). Commits up to `917e9b9` added the `packs.rpf` drawable-dictionary roots (one drawable
+[Palmetto issue #29](https://github.com/the original project/issues/29) tracks this work. The decoder
+fix in [arc9-explorer PR #1](https://github.com/breadbbbb/arc9-explorer/pull/1) is merged, and
+`third_party/arc9-explorer` is now pinned at upstream `e293917` (was `917e9b9`, originally
+`48557ea`). Commits up to `917e9b9` added the `packs.arc` drawable-dictionary roots (one drawable
 per entry), the TTPF compact/array/cubemap/volume layouts, and the external drawable-skeleton
 reader. Commits `917e9b9..e293917` add upstream `v1.2` model-discovery changes (PRs #8–#12:
 optional fragment pointers, skipping texture dictionaries in drawable-dictionary scans, 16-bit
 bone-palette indices, probe-count parity, and zero-radius drawables) plus BCPack BC1/BC3/BC4/BC5
 decoding (PR #7). A full ten-archive re-count at `e293917` recovers **382,781 models** (**+32,530**
 over `917e9b9`'s 350,251) with **0 decode failures**, **55,417 fragments** and **2,636,248,990
-triangles** (the `levels.rpf` cells from a full export, see the table note), and the earlier
+triangles** (the `levels.arc` cells from a full export, see the table note), and the earlier
 `917e9b9`, `c3708fb`, and `48557ea` measurements are kept below as controls. This page records the
 measured state; it is not a competing patch.
 
 PR #1 reports 190,792 of 190,792 recognized candidates across the ten archives configured in
-Leonida, including 169 previously rejected candidates (also verified after archive readback). A
+Palmetto, including 169 previously rejected candidates (also verified after archive readback). A
 later full-archive run at the same head independently reproduced the ten-archive total: 190,792
 candidates, 190,792 recovered, read back and decoded, 0 decode or readback failures, no duplicate
 model names, and 2.22 billion triangles (the pre-fix export was 155,598 models / 1.95 billion
 triangles). Issue #29's run uses its own recognized-candidate set and covers primary-LOD geometry;
-the pre-fix counts below use `rpf9dump`'s page-scan candidates and export every recovered
+the pre-fix counts below use `arc9dump`'s page-scan candidates and export every recovered
 drawable/LOD variant. The two sets are different scopes, not contradictory.
 
-### `packs.rpf` after the pin bump
+### `packs.arc` after the pin bump
 
-`packs.rpf`'s `.#dr` pages are drawable-dictionary roots, not drawables, so the old candidate
+`packs.arc`'s `.#dr` pages are drawable-dictionary roots, not drawables, so the old candidate
 scan never saw them. The dictionary walk recovers **23,720 dictionary children** from that
 archive at both `917e9b9` and `e293917`; the fragment count grew from **314** to **2,865** when
 upstream `v1.2` began recovering zero-radius fragments. The archive total is therefore
 **24,034 models at `917e9b9`** (23,720 children + 314 fragments) and **26,585 at `e293917`**
-(23,720 + 2,865), against 314 at `c3708fb`. A full `rpf9dump models` export at `917e9b9`
+(23,720 + 2,865), against 314 at `c3708fb`. A full `arc9dump models` export at `917e9b9`
 reported **`ok=24,034 fail=0 skip=0` in 263 s** (0 embedded textures); the OBJs and manifest are
 local. The 314 `48557ea`/`c3708fb` entries in the table below are the pre-pin control, not the
-current `packs.rpf` result.
+current `packs.arc` result.
 
 ### Full-archive re-count at `e293917`
 
 A fresh scan, recovery, and full `RageModelDecoder.Decode` readback across all ten archives in
-`MODEL_ARCHIVES` (no index cache; `RpfPreview.Core` at `e293917`, .NET 8/10 Release) measures the
+`MODEL_ARCHIVES` (no index cache; `ArcPreview.Core` at `e293917`, .NET 8/10 Release) measures the
 effect of upstream `v1.2` PRs #8–#12:
 
 | Archive | Candidates | Models at `e293917` | Dict children | Standalone | Fragments | Bone-bound | Triangles | Rejects | Delta vs `917e9b9` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `data.rpf` | 2,921 | **3,175** | 268 | 2,907 | 1,758 | 2,891 | 3,387,016 | 0 | +594 |
+| `data.arc` | 2,921 | **3,175** | 268 | 2,907 | 1,758 | 2,891 | 3,387,016 | 0 | +594 |
 | `pack/shared_minigame000/...` | 1,058 | **1,294** | 317 | 977 | 10 | 18 | 16,843,903 | 0 | +6 |
 | `pack/core_restofworld/...` | 924 | **936** | 808 | 128 | 53 | 849 | 1,239,596 | 0 | +51 |
 | `pack/story000_restofworld/...` | 1 | **3** | 3 | 0 | 0 | 0 | 2,620 | 0 | 0 |
-| `pack/story000/story000.rpf` | 4,195 | **7,461** | 4,156 | 3,305 | 0 | 0 | 39,861,747 | 0 | +1 |
-| `packs.rpf` | 26,389 | **26,585** | 23,720 | 2,865 | 2,865 | 26,585 | 64,966,572 | 0 | +2,551 |
-| `levels.rpf` | 235,330 | **343,327** | 130,239 | 213,088 | 50,731 | 59,544 | 2,509,947,536 | 71 | +29,327 |
-| `textures.rpf` | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
-| `common.rpf`, `core_restofworld001` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `pack/story000/story000.arc` | 4,195 | **7,461** | 4,156 | 3,305 | 0 | 0 | 39,861,747 | 0 | +1 |
+| `packs.arc` | 26,389 | **26,585** | 23,720 | 2,865 | 2,865 | 26,585 | 64,966,572 | 0 | +2,551 |
+| `levels.arc` | 235,330 | **343,327** | 130,239 | 213,088 | 50,731 | 59,544 | 2,509,947,536 | 71 | +29,327 |
+| `textures.arc` | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
+| `common.arc`, `core_restofworld001` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | **Total** | **270,819** | **382,781** | **159,511** | **223,270** | **55,417** | **89,887** | **2,636,248,990** | **72** | **+32,530** |
 
-`levels.rpf` was first counted with `count.exe recover --verify`, which reports candidates, models,
+`levels.arc` was first counted with `count.exe recover --verify`, which reports candidates, models,
 dictionary children, standalone models, rejects and decode failures only, so its fragment,
-bone-binding and triangle cells were open. A full `rpf9dump models <levels.rpf> <out>` export at
+bone-binding and triangle cells were open. A full `arc9dump models <levels.arc> <out>` export at
 `e293917` (25 min, about 340 GB of OBJ, deleted afterwards) fills them from its manifest: 235,330
 candidates, 235,259 recovered, 71 not recovered, 343,327 entries, `fail=0`, the recovery count to
 the row. Its `Drawable` field is set on 130,239 entries and null on 213,088, the dictionary-children
 and standalone cells above (3,694 dictionaries have a single child, so counting shared offsets
 instead gives 126,545 / 216,782). `IsFragment` is true on 50,731 entries and `HasBoneBindings` on
-59,544; `Tris` sums to 2,509,947,536. The same counting on a fresh `data.rpf` export gives that
+59,544; `Tris` sums to 2,509,947,536. The same counting on a fresh `data.arc` export gives that
 row's 268 / 2,907, 1,758, 2,891 and 3,387,016. The other archives measure 4,686 fragments, 30,343
 bone-bound and 126,301,454 triangles.
 
 Every recovered entry was read back from its archive segments and decoded through
 `RageModelDecoder.Decode`: **382,781 / 382,781 decoded, 0 decode failures**. The other archives
 measure **236,311 meshes**, **104,183,438 vertices**, **126,301,454 triangles** and **512 embedded
-textures**; `levels.rpf` adds 3,854,587 meshes, 2,364,218,711 vertices, 2,509,947,536 triangles and
+textures**; `levels.arc` adds 3,854,587 meshes, 2,364,218,711 vertices, 2,509,947,536 triangles and
 1,293 embedded textures (the export's own summary line), for **4,090,898 meshes**, **2,468,402,149
 vertices**, **2,636,248,990 triangles** and **1,805 embedded textures** over all ten archives.
 
 What moved between `917e9b9` and `e293917`:
 
 - **Standalone fragments (+32,505 standalone models total).** Upstream
-  [rpf9-explorer#8](https://github.com/breadbbbb/rpf9-explorer/pull/8) (optional fragment pointers)
-  accounts for the bulk of the gain across `levels.rpf` (+29,313 standalone), `packs.rpf` (+2,551
-  fragments, all bone-bound), `data.rpf` (+594), `core_restofworld` (+40 standalone), and
+  [arc9-explorer#8](https://github.com/breadbbbb/arc9-explorer/pull/8) (optional fragment pointers)
+  accounts for the bulk of the gain across `levels.arc` (+29,313 standalone), `packs.arc` (+2,551
+  fragments, all bone-bound), `data.arc` (+594), `core_restofworld` (+40 standalone), and
   `shared_minigame000` (+6).
 - **Texture-dictionary false positives eliminated (1,242 → 1).** Upstream
-  [rpf9-explorer#9](https://github.com/breadbbbb/rpf9-explorer/pull/9) removes all 1,242 texture
-  dictionaries that were previously proposed as model candidates in `levels.rpf` (1,009 → 0),
-  `data.rpf` (75 → 0), `core_restofworld` (140 → 0), and `shared_minigame000` (18 → 0). Only one
-  texture-dictionary candidate remains across all ten archives (in `textures.rpf`; rejected cleanly,
-  and recovered by `Rpf9TextureRecovery`).
+  [arc9-explorer#9](https://github.com/breadbbbb/arc9-explorer/pull/9) removes all 1,242 texture
+  dictionaries that were previously proposed as model candidates in `levels.arc` (1,009 → 0),
+  `data.arc` (75 → 0), `core_restofworld` (140 → 0), and `shared_minigame000` (18 → 0). Only one
+  texture-dictionary candidate remains across all ten archives (in `textures.arc`; rejected cleanly,
+  and recovered by `Arc9TextureRecovery`).
 - **Probe caps and zero-radius drawables (+25 dictionary children plus capped standalones).**
-  Upstream [rpf9-explorer#11](https://github.com/breadbbbb/rpf9-explorer/pull/11) recovers the 29
-  previously capped candidates (+1 in `story000.rpf`, and +14 dictionary children plus capped
-  standalones in `levels.rpf`). Upstream
-  [rpf9-explorer#12](https://github.com/breadbbbb/rpf9-explorer/pull/12) recovers all 11 zero-radius
-  dictionary children in `core_restofworld` (797 → 808); `story000_restofworld.rpf` already
+  Upstream [arc9-explorer#11](https://github.com/breadbbbb/arc9-explorer/pull/11) recovers the 29
+  previously capped candidates (+1 in `story000.arc`, and +14 dictionary children plus capped
+  standalones in `levels.arc`). Upstream
+  [arc9-explorer#12](https://github.com/breadbbbb/arc9-explorer/pull/12) recovers all 11 zero-radius
+  dictionary children in `core_restofworld` (797 → 808); `story000_restofworld.arc` already
   recovered its 3 models at `917e9b9`, so its delta is 0.
 - **Remaining 72 rejects (down from 1,282 at `917e9b9`).** Aside from the single texture-dictionary
-  candidate in `textures.rpf`, all 71 remaining rejects are in `levels.rpf` (0 texture dictionaries,
+  candidate in `textures.arc`, all 71 remaining rejects are in `levels.arc` (0 texture dictionaries,
   0 zlib checksum errors). Sampled headers are fragment candidates (`LooksLikeFragment == true`)
   whose `ProbeRequiredExtents` reports `MetadataComplete == false` on the first zlib block with
   `RequiredSystemBytes` extending into subsequent 16-byte-aligned zlib continuation blocks.
 
 Method checks: sharded 4 MiB `FindCandidateOffsets` was verified exact-equal against the
-single-threaded scan on `packs.rpf` (`26,389 == 26,389`), and `tools/rpf9dump models` end-to-end
-OBJ + manifest export was spot-checked on `story000_restofworld.rpf` (`ok=3 fail=0 skip=0`) and
-`data.rpf` (`ok=3175 fail=0 skip=0`).
+single-threaded scan on `packs.arc` (`26,389 == 26,389`), and `tools/arc9dump models` end-to-end
+OBJ + manifest export was spot-checked on `story000_restofworld.arc` (`ok=3 fail=0 skip=0`) and
+`data.arc` (`ok=3175 fail=0 skip=0`).
 
 ### Other archives at `917e9b9`
 
@@ -123,40 +123,40 @@ entries are dictionary children.
 
 | Archive | Candidates | Models at `917e9b9` | Dictionary children | `c3708fb` |
 |---|---:|---:|---:|---:|
-| `data.rpf` | 2,402 | **2,581** | 268 | 2,313 |
+| `data.arc` | 2,402 | **2,581** | 268 | 2,313 |
 | `pack/shared_minigame000/...` | 1,070 | **1,288** | 317 | 971 |
 | `pack/core_restofworld/...` | 1,024 | **885** | 797 | 88 |
-| `pack/story000/story000.rpf` | 4,195 | **7,460** | 4,156 | 3,305 |
-| `packs.rpf` | 23,838 | **24,034** | 23,720 | 314 |
-| `levels.rpf` | 206,981 | **314,000** | 130,225 | 183,801 |
+| `pack/story000/story000.arc` | 4,195 | **7,460** | 4,156 | 3,305 |
+| `packs.arc` | 23,838 | **24,034** | 23,720 | 314 |
+| `levels.arc` | 206,981 | **314,000** | 130,225 | 183,801 |
 | `story000_restofworld` | 1 | **3** | 3 | 0 |
 | `common`, `textures`, `story000_script`, `core_restofworld001` | 0 | 0 | 0 | 0 |
 | **Total** | **239,511** | **350,251** | **159,486** | **190,792** |
 
 ### Re-count at `e293917`
 
-A full `rpf9dump models` re-run over the same archives at the current pin (the manifests are
-local; `levels.rpf` was exported separately, see the table note above):
+A full `arc9dump models` re-run over the same archives at the current pin (the manifests are
+local; `levels.arc` was exported separately, see the table note above):
 
 | Archive | Rows | Non-fragment | Fragments | Delta vs `917e9b9` |
 |---|---:|---:|---:|---:|
-| `packs.rpf` | **26,585** | 23,720 | 2,865 | +2,551 |
-| `data.rpf` | **3,175** | 1,417 | 1,758 | +594 |
+| `packs.arc` | **26,585** | 23,720 | 2,865 | +2,551 |
+| `data.arc` | **3,175** | 1,417 | 1,758 | +594 |
 | `pack/shared_minigame000/...` | **1,294** | 1,284 | 10 | +6 |
 | `pack/core_restofworld/...` | **936** | 883 | 53 | +51 |
-| `pack/story000/story000.rpf` | **7,461** | 7,461 | 0 | +1 |
+| `pack/story000/story000.arc` | **7,461** | 7,461 | 0 | +1 |
 | `story000_restofworld` | **3** | 3 | 0 | 0 |
 | `common`, `textures`, `story000_script`, `core_restofworld001` | 0 | 0 | 0 | 0 |
-| **Total, excluding `levels.rpf`** | **39,454** | **34,768** | **4,686** | **+3,203** |
-| `levels.rpf` | **343,327** | 292,596 | 50,731 | +29,327 |
+| **Total, excluding `levels.arc`** | **39,454** | **34,768** | **4,686** | **+3,203** |
+| `levels.arc` | **343,327** | 292,596 | 50,731 | +29,327 |
 | **Total** | **382,781** | **327,364** | **55,417** | **+32,530** |
 
-The gain outside `levels.rpf` is fragments: upstream `v1.2` PRs #8-#12 recover zero-radius
-fragments that the earlier export skipped (2,551 in `packs.rpf`, 594 in `data.rpf`), plus one
+The gain outside `levels.arc` is fragments: upstream `v1.2` PRs #8-#12 recover zero-radius
+fragments that the earlier export skipped (2,551 in `packs.arc`, 594 in `data.arc`), plus one
 drawable in `story000`. `story000_restofworld` has the same 3 models at both pins, so its delta
 is 0.
 
-`levels.rpf` was re-counted at `e293917` (10 shards over 235,330 candidates): **343,327 models**
+`levels.arc` was re-counted at `e293917` (10 shards over 235,330 candidates): **343,327 models**
 (130,239 dictionary children + 213,088 standalone), against 314,000 at `917e9b9` (206,981
 candidates; 130,225 children + 183,801). The +29,327 is a recovery count, not a row-for-row delta.
 The full OBJ export at `e293917` (table note above) gives the same 343,327 rows.
@@ -164,41 +164,41 @@ The full OBJ export at `e293917` (table note above) gives the same 343,327 rows.
 The last column is the `c3708fb` recovery for comparison. `story000`'s standalone count is
 3,304 vs 3,305; the full new-pin standalone total is 190,765, 27 below the `c3708fb` 190,792.
 Those 27 are not merged duplicates: they are the 27 models with more than 256 geometries that the
-probe rejects at `917e9b9` (26 in `levels.rpf`, 1 in `story000`; see
+probe rejects at `917e9b9` (26 in `levels.arc`, 1 in `story000`; see
 [rejected candidates](#rejected-candidates-at-917e9b9)). The new entries are **159,486
 drawable-dictionary children**: one model per embedded drawable in a dictionary root, not new
 pages. `core_restofworld` recovers 873 of its 1,024 candidates (885 models); the 151 rejects are
 140 texture dictionaries and 11 drawable dictionaries whose drawable has radius 0.
 
-`levels.rpf` is the sum of ten parallel recovery shards over 206,981 candidates: **314,000
+`levels.arc` is the sum of ten parallel recovery shards over 206,981 candidates: **314,000
 models**, 130,225 dictionary children, 183,775 standalone. 1,037 candidates are rejected: the
 1,009 in the last shard are texture dictionaries, not models, and 28 more in shards 1 to 7 are
 models the probe caps reject (see [rejected candidates](#rejected-candidates-at-917e9b9)). The
-`levels.rpf` full export was not re-run, so its triangle total is not re-run here.
+`levels.arc` full export was not re-run, so its triangle total is not re-run here.
 
 ### Rejected candidates at `917e9b9`
 
 Every candidate of each model-bearing archive was run through `RecoverAtOffsets` on its own and,
 for each reject, through a copy of `TryResource` that records which check drops it (it agrees
-with the real code on all 206,981 `levels.rpf` candidates). Measured on the 1.0.2.1 package:
+with the real code on all 206,981 `levels.arc` candidates). Measured on the 1.0.2.1 package:
 
 | Archive | Rejects | Texture dictionaries | Geometry cap (`:351`) | List 4 cap (`:387`) | Radius 0 |
 |---|---:|---:|---:|---:|---:|
-| `levels.rpf` | 1,037 | 1,009 | 26 | 2 | 0 |
-| `data.rpf` | 75 | 75 | 0 | 0 | 0 |
+| `levels.arc` | 1,037 | 1,009 | 26 | 2 | 0 |
+| `data.arc` | 75 | 75 | 0 | 0 | 0 |
 | `pack/core_restofworld/...` | 151 | 140 | 0 | 0 | 11 |
 | `pack/shared_minigame000/...` | 18 | 18 | 0 | 0 | 0 |
-| `pack/story000/story000.rpf` | 1 | 0 | 1 | 0 | 0 |
-| `packs.rpf` | 0 | 0 | 0 | 0 | 0 |
+| `pack/story000/story000.arc` | 1 | 0 | 1 | 0 | 0 |
+| `packs.arc` | 0 | 0 | 0 | 0 | 0 |
 
-Line numbers are in `third_party/rpf9-explorer/Core/RageModelDecoder.cs`.
+Line numbers are in `third_party/arc9-explorer/Core/RageModelDecoder.cs`.
 
 - **Texture dictionaries (1,242).** `LooksLikeDrawableDictionary` (`:78`) checks only the
   dictionary header, which texture dictionaries share, so they become model candidates and fail
-  at `:314` because their values are not drawables. `Rpf9TextureRecovery` recovers all 1,242.
-  In `levels.rpf` they are the archive's last 0.12 GiB, each a 256- to 880-byte system block
+  at `:314` because their values are not drawables. `Arc9TextureRecovery` recovers all 1,242.
+  In `levels.arc` they are the archive's last 0.12 GiB, each a 256- to 880-byte system block
   and a graphics block. None of them overlaps a recovered model. Upstream
-  [rpf9-explorer#9](https://github.com/breadbbbb/rpf9-explorer/pull/9) stops the scan from
+  [arc9-explorer#9](https://github.com/breadbbbb/arc9-explorer/pull/9) stops the scan from
   proposing them.
 - **Geometry cap (27).** The probe allows at most 256 geometries per model (`:351`), while
   `Decode` allows `MaxMeshes`, 1,024 (`:535`). These models have 263 to 377 geometries.
@@ -208,11 +208,11 @@ Line numbers are in `third_party/rpf9-explorer/Core/RageModelDecoder.cs`.
   rejected by `LooksLikeDrawableHeader` (`:124`) through `:314`. Whether they decode otherwise
   has not been checked.
 
-[rpf9-explorer#11](https://github.com/breadbbbb/rpf9-explorer/pull/11) raises both probe caps.
+[arc9-explorer#11](https://github.com/breadbbbb/arc9-explorer/pull/11) raises both probe caps.
 With it, the 29 capped candidates recover (41 models, 3.25 million triangles), and every
 candidate already recovered decodes exactly as before in all six archives above.
 
-One `levels.rpf` copy measured for this showed a 1,038th reject: a zlib block whose Adler-32
+One `levels.arc` copy measured for this showed a 1,038th reject: a zlib block whose Adler-32
 fails because of a single flipped bit in that copy (flipping it back restores the stored
 checksum). It is local corruption, not part of the package, and is left out of the table.
 
@@ -222,42 +222,42 @@ Scoped validation at PR #1 head `c3708fb` with .NET 8.0.428 on the real package:
 
 | Scope | Candidates | Recovered | Rejects | Readback |
 |---|---:|---:|---:|---:|
-| `data.rpf` full | 2,313 | 2,313 | 0 | 2,313 / 2,313 |
-| `common.rpf` | 0 | 0 | 0 | 0 / 0 |
-| `levels.rpf` 0-8 GiB | 28,748 | 28,748 | 0 | 28,748 / 28,748 |
-| `levels.rpf` 4-4.5 GiB | 4,010 | 4,010 | 0 | 4,010 / 4,010 |
-| `levels.rpf` 12-16 GiB | 10,429 | 10,429 | 0 | 10,429 / 10,429 |
+| `data.arc` full | 2,313 | 2,313 | 0 | 2,313 / 2,313 |
+| `common.arc` | 0 | 0 | 0 | 0 / 0 |
+| `levels.arc` 0-8 GiB | 28,748 | 28,748 | 0 | 28,748 / 28,748 |
+| `levels.arc` 4-4.5 GiB | 4,010 | 4,010 | 0 | 4,010 / 4,010 |
+| `levels.arc` 12-16 GiB | 10,429 | 10,429 | 0 | 10,429 / 10,429 |
 
-The `data.rpf` export reported `ok=2,313 fail=0 skip=0`, 2,313 unique OBJ names, and 0 duplicate
+The `data.arc` export reported `ok=2,313 fail=0 skip=0`, 2,313 unique OBJ names, and 0 duplicate
 stems. All 963 pre-PR misses were recovered, and all 1,350 pre-PR OBJs were byte-identical to their
 pre-PR versions. The PR smoke test passes; v1/v2 cache round-trip and two raw-segment entries were
 verified.
 
-Caveat: this scoped run did not scan the full `levels.rpf`; the full pass below covers it. The
-`data.rpf` OBJ text is the only byte-identical file comparison; the full pass counted decoded
+Caveat: this scoped run did not scan the full `levels.arc`; the full pass below covers it. The
+`data.arc` OBJ text is the only byte-identical file comparison; the full pass counted decoded
 models, not OBJ bytes. No counterexample appeared in the tested scopes.
 
 ### Full-archive run
 
-A full pass at the same head over `levels.rpf` (70.9 GiB) and the other model-bearing archives
+A full pass at the same head over `levels.arc` (70.9 GiB) and the other model-bearing archives
 reproduced the ten-archive total. The `48557ea` column is the pre-fix control:
 
 | Archive | Candidates | `48557ea` | `c3708fb` |
 |---|---:|---:|---:|
-| `levels.rpf` (full, 70.9 GiB) | 183,801 | 149,811 | **183,801** |
-| `pack/story000/story000.rpf` | 3,305 | 3,303 | **3,305** |
-| `data.rpf` | 2,313 | 1,350 | **2,313** |
-| `pack/shared_minigame000/shared_minigame000.rpf` | 971 | 783 | **971** |
-| `packs.rpf` | 314 | 314 | 314 |
-| `pack/core_restofworld/core_restofworld.rpf` | 88 | 37 | **88** |
+| `levels.arc` (full, 70.9 GiB) | 183,801 | 149,811 | **183,801** |
+| `pack/story000/story000.arc` | 3,305 | 3,303 | **3,305** |
+| `data.arc` | 2,313 | 1,350 | **2,313** |
+| `pack/shared_minigame000/shared_minigame000.arc` | 971 | 783 | **971** |
+| `packs.arc` | 314 | 314 | 314 |
+| `pack/core_restofworld/core_restofworld.arc` | 88 | 37 | **88** |
 | `common`, `textures`, `story000_restofworld`, `core_restofworld001` | 0 | 0 | 0 |
 | **Total** | **190,792** | **155,598** | **190,792** |
 
-The `packs.rpf` row is the pre-dictionary-root control: at `917e9b9` that archive recovers
+The `packs.arc` row is the pre-dictionary-root control: at `917e9b9` that archive recovers
 24,034 models (26,585 at `e293917`), and the other archives' new-pin counts are in the table above.
 The rows here are the `c3708fb` measurements (190,792 models); the `917e9b9` re-count is 350,251,
-and the `e293917` re-count outside `levels.rpf` is 39,454. The `e293917` triangle totals of all ten
-archives, `levels.rpf` included, are in the table above.
+and the `e293917` re-count outside `levels.arc` is 39,454. The `e293917` triangle totals of all ten
+archives, `levels.arc` included, are in the table above.
 
 At `c3708fb`, every candidate is recovered, read back and decoded: 0 decode failures, 0 readback
 failures, no duplicate model names, and 2.22 billion triangles (1.95 billion before). The
@@ -266,7 +266,7 @@ failures, no duplicate model names, and 2.22 billion triangles (1.95 billion bef
 ## How the exporter works
 
 ```
-rpf9dump models <archive.rpf> <outdir> [--start BYTES] [--length BYTES]
+arc9dump models <archive.arc> <outdir> [--start BYTES] [--length BYTES]
 ```
 
 `FindCandidateOffsets` scans 4 MiB blocks for a page-aligned 16-byte zero prefix followed by a zlib
@@ -278,17 +278,17 @@ segment, probes the extents, and calls `RageModelDecoder.Decode`.
 `--start`/`--length` scan one window of the file instead of the whole archive. Neither `models`
 nor `textures` needs the archive directory: the entry list comes from this run's scan or from the
 index cache, and every resource is read from its own compression blocks
-(`tools/rpf9dump/Segments.cs`). A window is therefore a raw slice - a copy of `levels.rpf` from an
+(`tools/arc9dump/Segments.cs`). A window is therefore a raw slice - a copy of `levels.arc` from an
 offset, which has no `9FPR` header - and the scan covers exactly the slice. A sub-range is never
 written to the index cache, which describes a whole file; the manifest records `Scan.Start` and
-`Scan.Length` for it. One measured 1 GiB slice of `levels.rpf`: 1,228 models scanned, recovered,
+`Scan.Length` for it. One measured 1 GiB slice of `levels.arc`: 1,228 models scanned, recovered,
 decoded and exported in about 2 s (497 MB of OBJ and manifest).
 
-To locate a named drawable before decoding, `tools/rpf9_names.py` indexes the measured
+To locate a named drawable before decoding, `tools/arc9_names.py` indexes the measured
 `name.#dr`/`#ft`/`#dd` spellings in bounded zlib prefixes without the encrypted TOC; see
 [resource_names.md](resource_names.md).
 
-For each returned entry, `tools/rpf9dump/Program.cs` reads the segments, splits at
+For each returned entry, `tools/arc9dump/Program.cs` reads the segments, splits at
 `ResourceSystemBytes`, decodes the model, writes one OBJ, and writes the manifest. The manifest is
 `<outdir>/<archive>/models/manifest.json` with `src`, `Count`, and `Items[]`. Each item records the
 offset, OBJ name, model name, mesh/vertex/triangle counts, fragment and bone-binding flags, bounds,
@@ -311,37 +311,37 @@ Counts below are from submodule `48557ea` before the upstream fix:
 
 | Archive | Candidates | Recovered | Not recovered |
 |---|---:|---:|---:|
-| `common.rpf` | 0 | 0 | 0 |
-| `textures.rpf` | 0 | 0 | 0 |
-| `data.rpf` | 2,313 | 1,350 | 963 |
-| `levels.rpf`, 0-8 GiB sample | 28,748 | 26,184 | 2,564 |
-| `levels.rpf`, 4-4.5 GiB sample | 4,010 | 3,821 | 189 |
+| `common.arc` | 0 | 0 | 0 |
+| `textures.arc` | 0 | 0 | 0 |
+| `data.arc` | 2,313 | 1,350 | 963 |
+| `levels.arc`, 0-8 GiB sample | 28,748 | 26,184 | 2,564 |
+| `levels.arc`, 4-4.5 GiB sample | 4,010 | 3,821 | 189 |
 
-`levels.rpf` was sampled, not scanned end to end. Its first 3.9 GiB held no model candidates.
+`levels.arc` was sampled, not scanned end to end. Its first 3.9 GiB held no model candidates.
 All counts come from the same package and the same `48557ea` submodule.
 
-The 2,313 candidates in `data.rpf` decode to 2,313 unique model names once the checks below are
+The 2,313 candidates in `data.arc` decode to 2,313 unique model names once the checks below are
 relaxed, so the 963 missing entries are valid models, not duplicate or false candidates.
 
 ## Pre-fix rejection classes
 
-Observed in `data.rpf` with the unmodified carver:
+Observed in `data.arc` with the unmodified carver:
 
 | Class | Count | Location |
 |---|---:|---|
 | Drawable bounds do not contain a geometry's bounds | 231 | `Core/RageModelDecoder.cs:377` |
-| Graphics block has non-zero bytes after `RequiredGraphicsBytes` | 259 | `Core/Rpf9ModelRecovery.cs:140` |
-| Fragment system block with trailing bytes; next block not requested | 388 | `Core/Rpf9ModelRecovery.cs:132-133` |
-| A following block was found, but no split decoded | 67 | `Core/Rpf9ModelRecovery.cs:141-143` |
-| No following block was found | 18 | `Core/Rpf9ModelRecovery.cs:112-113` |
+| Graphics block has non-zero bytes after `RequiredGraphicsBytes` | 259 | `Core/Arc9ModelRecovery.cs:140` |
+| Fragment system block with trailing bytes; next block not requested | 388 | `Core/Arc9ModelRecovery.cs:132-133` |
+| A following block was found, but no split decoded | 67 | `Core/Arc9ModelRecovery.cs:141-143` |
+| No following block was found | 18 | `Core/Arc9ModelRecovery.cs:112-113` |
 
-In the `levels.rpf` 0-8 GiB sample the same diagnostic classes were 978 bounds failures, 190
+In the `levels.arc` 0-8 GiB sample the same diagnostic classes were 978 bounds failures, 190
 graphics-trailing cases, 1,200 cases where a system block was not followed to the next block, and
 196 cases where a block was found but no split decoded.
 
 The last two classes are symptoms of the splitter. The first three are the actionable causes.
 
-Cause isolation on `data.rpf`:
+Cause isolation on `data.arc`:
 
 | Change | Recovered |
 |---|---:|
@@ -362,11 +362,11 @@ trailing byte to be zero rejects valid resources.
 This is our measured diagnosis, not a competing patch. The two hunks below record the minimum our
 runs isolated; PR #1 implements this area more broadly, including cluster marker and palette
 handling, packed-position bounds, and mixed raw/zlib block handling, and its exact code may differ.
-The hunks are against `breadbbbb/rpf9-explorer` at `48557ea` and are not applied to this checkout.
+The hunks are against `breadbbbb/arc9-explorer` at `48557ea` and are not applied to this checkout.
 
 ```diff
---- a/Core/Rpf9ModelRecovery.cs
-+++ b/Core/Rpf9ModelRecovery.cs
+--- a/Core/Arc9ModelRecovery.cs
++++ b/Core/Arc9ModelRecovery.cs
 @@ -132,3 +132,2 @@
 -            if (extent.RequiredSystemBytes > prefixLength ||
 -                system.AsSpan(extent.RequiredSystemBytes).IndexOfAnyExcept((byte)0) >= 0) continue;
@@ -402,9 +402,9 @@ envelope for a drawable with multiple LOD models.
 
 The narrow two-hunk experiment in a temp copy recovered:
 
-- `data.rpf`: 2,313 / 2,313 entries.
-- `levels.rpf` 4-4.5 GiB: 4,010 / 4,010 entries.
-- `levels.rpf` 0-8 GiB: 28,746 / 28,748 entries.
+- `data.arc`: 2,313 / 2,313 entries.
+- `levels.arc` 4-4.5 GiB: 4,010 / 4,010 entries.
+- `levels.arc` 0-8 GiB: 28,746 / 28,748 entries.
 
 The two remaining 8 GiB cases are not tag rejections: one graphics extent is 48 bytes larger than
 the assembled block and the next zlib stream starts 3,419 bytes past it; one model with 32
@@ -413,7 +413,7 @@ sample has 0 rejects.
 
 ## Vertex and index tags
 
-The pre-fix tag survey (`data.rpf` plus the 0-8 GiB `levels.rpf` sample) contains 198,286 geometry
+The pre-fix tag survey (`data.arc` plus the 0-8 GiB `levels.arc` sample) contains 198,286 geometry
 records. No unhandled layout tag appears:
 
 | Item | Observed |
@@ -424,12 +424,12 @@ records. No unhandled layout tag appears:
 `(12, 6)` and `(8, 16)` are the only position encodings accepted by
 `Core/RageModelDecoder.cs:244` and `:548-571`. The index stride must be 4
 (`Core/RageModelDecoder.cs:249` and `:576`). Other values would be rejected, but none occur in
-`data.rpf` or the `levels.rpf` samples. `data.rpf` uses `(8, 16)` exclusively; the 674
+`data.arc` or the `levels.arc` samples. `data.arc` uses `(8, 16)` exclusively; the 674
 `(12, 6)` geometries are spread over 256 models in the levels sample.
 
 ## Vehicle ratings and performance estimates
 
-`common.rpf` has one `CVehicleBaseRatingsAndEstimatesMap` XML document (see [gamedata.md](gamedata.md)): a
+`common.arc` has one `CVehicleBaseRatingsAndEstimatesMap` XML document (see [gamedata.md](gamedata.md)): a
 `Map` of 252 `Item key="<model>"` entries, each with four blocks. Counts and ranges only; no model names.
 
 | Block | Fields |
@@ -466,7 +466,7 @@ records. No unhandled layout tag appears:
 
 Not measured here (hypothesis): whether the estimates are precomputed from handling data or measured by
 simulation, and what fixes the top of the rating scale.
-- **The estimates are a separate stored table, not the performance maps.** `common.rpf`'s data area at `0x9580`
+- **The estimates are a separate stored table, not the performance maps.** `common.arc`'s data area at `0x9580`
   also holds `CVehiclePerformanceMaps` (285 rows, 10 result fields) and `CTyreDataSet` (40 tyre types). 251 of the
   252 estimate keys join the performance rows, but no field reproduces an estimate exactly: the best OLS over
   all ten gives R^2 0.872, and `fAccelerationTime` against `accelZeroSixty` is R^2 0.811 with a median |residual|
@@ -479,8 +479,8 @@ simulation, and what fixes the top of the rating scale.
   and `fOverallRating` uses more than one field. The rating scale and the overall weighting are still not fitted.
 - **The handling inputs are not in the readable archives.** No `CHandlingData`/`handling.meta`, `fMass`,
   `fInitialDriveForce`, `fInitialDragCoeff`, `nInitialDriveGears`, `fTractionCurve*`, `fBrakeForce` or
-  `fSuspensionForce` occurs in `common.rpf`, `data.rpf`, `packs.rpf` or `script.rpf`; the executable is absent.
-  `levels.rpf` is map data and was not fully scanned. The table is therefore consistent with an offline
+  `fSuspensionForce` occurs in `common.arc`, `data.arc`, `packs.arc` or `script.arc`; the executable is absent.
+  `levels.arc` is map data and was not fully scanned. The table is therefore consistent with an offline
   estimator fed by handling-derived scalars, but whether it was fitted to handling or copied from a simulation
   cannot be verified from this package.
 
@@ -500,7 +500,7 @@ drawable set, slot-name counts and texture coverage) is in
 
 ### Character census
 
-`tools/character_census.py` totals a decoded model tree or an `rpf9dump models` manifest:
+`tools/character_census.py` totals a decoded model tree or an `arc9dump models` manifest:
 
 ```powershell
 python -I tools/character_census.py <models-dir-or-manifest> [--json FILE] [--csv FILE]
@@ -514,22 +514,22 @@ local exporter does not write an index count, so the index column and total norm
 an input that supplies `index_count` is counted, but the field is optional and not part of the
 decoded layout. It prints one row per model with kind, vertex/triangle counts, bones, 8-influence
 skin, shader hashes and texture keys, then totals by kind and by shader hash. A missing or wrongly typed field
-is reported on that row instead of ending the run. An `rpf9dump models` manifest records only
+is reported on that row instead of ending the run. An `arc9dump models` manifest records only
 `HasBoneBindings`, not a bone count or influence width, so those cells stay `?`. Report paths that
 alias an input are refused. The tests are synthetic: `python -I tests/test_character_census.py`.
 
 ## Shader render buckets
 
-`rpf9dump` writes two raw shader fields per material, `RenderBucket` (byte at shader +0x39) and
+`arc9dump` writes two raw shader fields per material, `RenderBucket` (byte at shader +0x39) and
 `RenderBucketMask` (u32 at +0x3C; `RageModelDecoder.cs:651`). Measured on a random sample of 3,000 `.ydr`/`.yft`
 models (27,435 shaders):
 
 - `RenderBucketMask == 0xFF00 | (1 << (RenderBucket & 0x7F))` in all 27,435. Bit 7 of `RenderBucket` is a
   separate flag (set in 438) that does not change the mask.
-- `RenderBucket & 0x7F` takes the values 0-6, the GTA V drawable bucket list. Model-name tokens (counted per
+- `RenderBucket & 0x7F` takes the values 0-6, the TARGET V drawable bucket list. Model-name tokens (counted per
   shader, from the model's name) line up with it:
 
-| Bucket | GTA V meaning | Shaders | Name evidence (share of shaders whose model name matches) |
+| Bucket | TARGET V meaning | Shaders | Name evidence (share of shaders whose model name matches) |
 |---:|---|---:|---|
 | 0 | opaque | 17,826 | baseline: water 0.6%, vegetation 0.5%, glass/window 0.2%, decal 0.1% |
 | 1 | alpha | 725 | glass/window 7.6% (38x baseline) |
@@ -543,17 +543,17 @@ Names are per model and a building holds glass, decal and opaque shaders alike, 
 in absolute terms; the enrichment against bucket 0 is the signal. For export: bucket 1 needs blending, 2 is
 a projected decal, 3 needs alpha testing, 6 is a water surface.
 
-`common.rpf` carries the matching preset-to-effect table (`SPS1`, decoded by `tools/gamedata_sps1.py`,
+`common.arc` carries the matching preset-to-effect table (`SPS1`, decoded by `tools/gamedata_sps1.py`,
 [`gamedata.md`](gamedata.md#sps1-shader-preset-table)): `858` `.sps` presets map onto `539` `SGD5` Database 0 effects
 with a default `u8` render bucket (`0..7`), `63` effects accept multiple buckets, and the single bucket-`4`
 and bucket-`5` presets both resolve to effect `fc34f08b`.
 
 ## Material shader hashes and the carved programs
 
-`rpf9dump` also writes each material's shader hash (`manifest.json` → `Materials[].Shader`, u32 as 8 hex digits).
+`arc9dump` also writes each material's shader hash (`manifest.json` → `Materials[].Shader`, u32 as 8 hex digits).
 It is the joaat (lower-cased) of the material's **effect** name. The carve index (`<work>/shaders/dxbc/index.json`)
 names compute programs `<effect>:<entry>_<8 hex>_Wrapped` after a one-byte length prefix (the `:` becomes `_` in
-file names), so the effect is recoverable from them. Measured on a 1.0.2.1 copy, `data.rpf` models and the full
+file names), so the effect is recoverable from them. Measured on a 1.0.2.1 copy, `data.arc` models and the full
 26,503-program carve:
 
 | | Count |
@@ -571,13 +571,13 @@ programs are not reachable through the carved programs' names, order or suffixes
 
 - None of the 23,619 graphics programs (2,236 VS, 12,101 PS, 9,282 MS; the 195 GS are left out here) carries an
   effect name; they are named `<stage>_<technique or entry>_<8 hex>`.
-- `shaders.rpf` stores programs grouped by kind, not by effect (the 1,004 `RaytracingResolve` programs sit next
+- `shaders.arc` stores programs grouped by kind, not by effect (the 1,004 `RaytracingResolve` programs sit next
   to each other), so position doesn't group an effect's programs either.
 - Every one of the 23,619 has an 8-hex suffix. The suffixes group them: there are 1,228 distinct ones, the largest
   shared by 1,806 programs and 53 used once. The suffix is not the joaat of the program name, and only 1 of the
   896 suffixes on the effect-named CS programs appears on any graphics program.
 
-They are reachable through the **effect records** in `shaders.rpf` (found by @jeremygold02, #2519). All fields
+They are reachable through the **effect records** in `shaders.arc` (found by @jeremygold02, #2519). All fields
 are little-endian:
 
 1. **The effect record.** It starts with a one-byte name length and the name, including its terminator, then a
@@ -597,7 +597,7 @@ are little-endian:
    serialized length (0 of 932), so the next record is found by the sequential walk, not by this word. What the
    runtime uses it for is unknown. Groups 3 and 4 are empty here, so their share of it is unmeasured.
 
-   `shaders.rpf` holds **two shader databases** (SGD5), and an ordinal counts within one of them (found by
+   `shaders.arc` holds **two shader databases** (SGD5), and an ordinal counts within one of them (found by
    @jeremygold02). Each database stores six program groups, each a u32 count followed by its programs. A program
    is a u8-length label including its NUL, one tag byte, a u32-length payload, 152 fixed bytes and a u32-length
    trailer. The u32 after group 5 is the database's effect count. An ordinal is the zero-based position in the
@@ -625,13 +625,13 @@ are little-endian:
 3. **The pass records.** The first six bytes of each pass select an entry of each stage list: 0 is unused,
    otherwise `stage_list[selector - 1]`.
 
-The group walk and its counts above were reproduced on a 1.0.2.1 copy (the same `shaders.rpf`, SHA-256
+The group walk and its counts above were reproduced on a 1.0.2.1 copy (the same `shaders.arc`, SHA-256
 `0bc16345…`). So was @jeremygold02's census of both databases' effects with `tools/sgd5_effects.py
 --list-effects` (#3036, `0029eba7`): 932 effect records with 932 distinct name hashes, 913 of them with a
 technique table, 25,037 techniques and 28,798 passes. Since `c0439966` the tool also **walks** the records
 forward from each database's effect count, using only stored lengths: every record's string pool, the next
 record, and at the end the terminal word and zero padding. Its tests, run against this package
-(`LEONIDA_GAME_DIR` set, `tests/test_sgd5_effects.py`), pass: the walk and the earlier search agree on every
+(`PALMETTO_GAME_DIR` set, `tests/test_sgd5_effects.py`), pass: the walk and the earlier search agree on every
 record, technique and pass. The record and pass format below was also checked by hand on three records:
 
 | Record | Stage list sizes | Techniques | Passes (total = sum of counts) | First pass list 0 / list 1 ordinal |
@@ -656,13 +656,13 @@ programs are not reachable through the carved programs' names, order or suffixes
 
 - None of the 23,619 graphics programs (2,236 VS, 12,101 PS, 9,282 MS; the 195 GS are left out here) carries an
   effect name; they are named `<stage>_<technique or entry>_<8 hex>`.
-- `shaders.rpf` stores programs grouped by kind, not by effect (the 1,004 `RaytracingResolve` programs sit next
+- `shaders.arc` stores programs grouped by kind, not by effect (the 1,004 `RaytracingResolve` programs sit next
   to each other), so position doesn't group an effect's programs either.
 - Every one of the 23,619 has an 8-hex suffix. The suffixes group them: there are 1,228 distinct ones, the largest
   shared by 1,806 programs and 53 used once. The suffix is not the joaat of the program name, and only 1 of the
   896 suffixes on the effect-named CS programs appears on any graphics program.
 
-They are reachable through the **effect records** in `shaders.rpf` (found by @jeremygold02, #2519). All fields
+They are reachable through the **effect records** in `shaders.arc` (found by @jeremygold02, #2519). All fields
 are little-endian:
 
 1. **The effect record.** It starts with a one-byte name length and the name, including its terminator, then a
@@ -682,7 +682,7 @@ are little-endian:
    serialized length (0 of 932), so the next record is found by the sequential walk, not by this word. What the
    runtime uses it for is unknown. Groups 3 and 4 are empty here, so their share of it is unmeasured.
 
-   `shaders.rpf` holds **two shader databases** (SGD5), and an ordinal counts within one of them (found by
+   `shaders.arc` holds **two shader databases** (SGD5), and an ordinal counts within one of them (found by
    @jeremygold02). Each database stores six program groups, each a u32 count followed by its programs. A program
    is a u8-length label including its NUL, one tag byte, a u32-length payload, 152 fixed bytes and a u32-length
    trailer. The u32 after group 5 is the database's effect count. An ordinal is the zero-based position in the
@@ -710,13 +710,13 @@ are little-endian:
 3. **The pass records.** The first six bytes of each pass select an entry of each stage list: 0 is unused,
    otherwise `stage_list[selector - 1]`.
 
-The group walk and its counts above were reproduced on a 1.0.2.1 copy (the same `shaders.rpf`, SHA-256
+The group walk and its counts above were reproduced on a 1.0.2.1 copy (the same `shaders.arc`, SHA-256
 `0bc16345…`). So was @jeremygold02's census of both databases' effects with `tools/sgd5_effects.py
 --list-effects` (#3036, `0029eba7`): 932 effect records with 932 distinct name hashes, 913 of them with a
 technique table, 25,037 techniques and 28,798 passes. Since `c0439966` the tool also **walks** the records
 forward from each database's effect count, using only stored lengths: every record's string pool, the next
 record, and at the end the terminal word and zero padding. Its tests, run against this package
-(`LEONIDA_GAME_DIR` set, `tests/test_sgd5_effects.py`), pass: the walk and the earlier search agree on every
+(`PALMETTO_GAME_DIR` set, `tests/test_sgd5_effects.py`), pass: the walk and the earlier search agree on every
 record, technique and pass. The record and pass format below was also checked by hand on three records:
 
 | Record | Stage list sizes | Techniques | Passes (total = sum of counts) | First pass list 0 / list 1 ordinal |
@@ -737,7 +737,7 @@ records already give that choice a pair that can be checked independently.
 
 ## Vehicle distant-light recipes
 
-`common.rpf` has one `CVehicleDistantLightData` XML document (see [gamedata.md](gamedata.md)) that ties
+`common.arc` has one `CVehicleDistantLightData` XML document (see [gamedata.md](gamedata.md)) that ties
 vehicle models to far-away light recipes. Counts only; no model names.
 
 | Path | Count | Content |
@@ -817,16 +817,16 @@ geometry from the BIN chunk. Standard library only; no game files.
 
 ## What to do next
 
-1. **Done:** [rpf9-explorer PR #1](https://github.com/breadbbbb/rpf9-explorer/pull/1) is merged upstream.
+1. **Done:** [arc9-explorer PR #1](https://github.com/breadbbbb/arc9-explorer/pull/1) is merged upstream.
 2. **Done:** the pin is `e293917` (was `917e9b9`, originally `48557ea`).
 3. **Done:** all ten `MODEL_ARCHIVES` were re-counted and read-back decoded at `e293917` (**382,781
-   models**, **0 decode failures**; table above, `levels.rpf` geometry from a full export).
-4. Investigate the 71 remaining unrecovered fragment candidates in `levels.rpf` (and the 1
-   texture-dictionary candidate in `textures.rpf`) if further upstream recovery is wanted.
+   models**, **0 decode failures**; table above, `levels.arc` geometry from a full export).
+4. Investigate the 71 remaining unrecovered fragment candidates in `levels.arc` (and the 1
+   texture-dictionary candidate in `textures.arc`) if further upstream recovery is wanted.
 5. Keep issue #29 in sync with the `e293917` counts.
-3. **Done:** `tools/rpf9dump models` was re-run over the model-bearing archives at `e293917`;
-   the six non-`levels.rpf` archives total 39,454 rows (+3,203, almost all recovered fragments).
-   `levels.rpf` has the same 343,327 rows in a full export (50,731 fragments, 2,509,947,536
+3. **Done:** `tools/arc9dump models` was re-run over the model-bearing archives at `e293917`;
+   the six non-`levels.arc` archives total 39,454 rows (+3,203, almost all recovered fragments).
+   `levels.arc` has the same 343,327 rows in a full export (50,731 fragments, 2,509,947,536
    triangles).
 4. Keep the README and issue #29 in sync with the new counts.
 
@@ -834,7 +834,7 @@ geometry from the BIN chunk. Standard library only; no game files.
 
 Run `python -I tools/world_drawable_lookup.py entities.jsonl archetypes.json names.json`
 with the placement rows from `world_index.py --entities-out`, the definitions from
-`world_archetypes.py`, and a bounded `rpf9_names.py --types dr,ft` report. The command
+`world_archetypes.py`, and a bounded `arc9_names.py --types dr,ft` report. The command
 prints local scratch JSON. Supply `--manifest path/to/models/manifest.json` for each
 existing export whose listed identities should be excluded.
 
@@ -843,7 +843,7 @@ assetName, the resource stem's joaat and its 64-bit placement key. It considers 
 fragments and type 2 drawables at page offset +16. Multiple offsets for an identity in
 the indexed window are marked ambiguous. Even a single hit is a prediction: a stream
 can mention another model. Export a window around the predicted offset with
-`rpf9dump models <archive> <outdir> --start BYTES --length BYTES`, compare the manifest offset and
+`arc9dump models <archive> <outdir> --start BYTES --length BYTES`, compare the manifest offset and
 model identity and run `world_build.py --placements` with the exported geometry.
 
 Save the lookup JSON and run
@@ -861,7 +861,7 @@ checked separately by running the normal world builder on confirmed placement ro
 
 Add `--window-bytes BYTES` to recommend one scan in the name index's archive.
 The optional `export_window` field gives the decimal `start` and `length` for
-`rpf9dump models`. It maximizes the sum of unmatched placement rows with a
+`arc9dump models`. It maximizes the sum of unmatched placement rows with a
 single predicted offset in that index. Each identity contributes its placement
 count once. Ambiguous identities contribute zero. For a tie it takes the earliest
 last offset, then trims the interval to its first and last included bytes.

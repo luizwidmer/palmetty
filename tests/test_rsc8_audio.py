@@ -524,7 +524,7 @@ class AwcAndArchiveScanTest(unittest.TestCase):
 
     def test_progress_does_not_interrupt_the_json_summary(self):
         with tempfile.TemporaryDirectory() as tmp:
-            archive = os.path.join(tmp, "empty.rpf")
+            archive = os.path.join(tmp, "empty.arc")
             with open(archive, "wb") as f:
                 f.write(bytes(64))
             for quiet in (False, True):
@@ -537,7 +537,7 @@ class AwcAndArchiveScanTest(unittest.TestCase):
                     else:
                         self.assertIn("100.0%", err.getvalue())
 
-    def test_scan_rpf_with_and_without_stray_rsc8(self):
+    def test_scan_arc_with_and_without_stray_rsc8(self):
         c0 = build_synthetic_rsc8(stream_hash=0x20112233, frames=142)
         c1 = build_synthetic_rsc8(stream_hash=0x80778899, frames=74, inline_dict_name=True)
         bank = build_synthetic_awc([
@@ -547,16 +547,16 @@ class AwcAndArchiveScanTest(unittest.TestCase):
         stray = build_synthetic_rsc8(stream_hash=0x11112222, frames=61)
 
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "synth.rpf")
+            arc = os.path.join(tmp, "synth.arc")
             hdr = b"9FPR" + struct.pack("<III", 0x100, 0, 0) + bytes(0xF0)
-            with open(rpf, "wb") as f:
+            with open(arc, "wb") as f:
                 f.write(hdr)
                 f.write(bytes(0x40))
                 f.write(bank)
                 f.write(bytes(0x80))
                 f.write(stray)
 
-            records, summary = rsc8_audio.scan_rpf(rpf)
+            records, summary = rsc8_audio.scan_arc(arc)
             self.assertEqual(summary["adat_banks"], 1)
             self.assertEqual(summary["adat_streams"], 2)
             self.assertEqual(summary["rsc8_in_adat"], 2)
@@ -599,7 +599,7 @@ class AwcAndArchiveScanTest(unittest.TestCase):
             self.assertEqual(rep_bad["summary"]["invalid_files"], 1)
             self.assertEqual(rep_bad["summary"]["rsc8_valid"], 3)
 
-            cp2 = subprocess.run([sys.executable, "-I", TOOL, rpf, csv_out, "--quiet"], capture_output=True, text=True)
+            cp2 = subprocess.run([sys.executable, "-I", TOOL, arc, csv_out, "--quiet"], capture_output=True, text=True)
             self.assertEqual(cp2.returncode, 0, cp2.stderr)
             with open(csv_out, encoding="utf-8", newline="") as f:
                 rows = list(csv.DictReader(f))
@@ -635,26 +635,26 @@ class AwcAndArchiveScanTest(unittest.TestCase):
         ])
         stray = build_synthetic_rsc8(stream_hash=0x11112222, frames=61)
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "synth.rpf")
-            with open(rpf, "wb") as f:
+            arc = os.path.join(tmp, "synth.arc")
+            with open(arc, "wb") as f:
                 f.write(b"9FPR" + struct.pack("<III", 0x100, 0, 0) + bytes(0xF0))
                 boff = f.tell()
                 f.write(bank)
                 f.write(bytes(0x80))
                 soff = f.tell()
                 f.write(stray)
-            _, full = rsc8_audio.scan_rpf(rpf)
+            _, full = rsc8_audio.scan_arc(arc)
             bank_size = full["adat_bytes"]
             self.assertGreater(bank_size, 4 * 256)
 
             # The window ends halfway through the bank: decoded whole, counted up to the window's end.
-            _, w = rsc8_audio.scan_rpf(rpf, start=boff, limit=bank_size // 2)
+            _, w = rsc8_audio.scan_arc(arc, start=boff, limit=bank_size // 2)
             self.assertEqual((w["adat_banks"], w["rsc8_in_adat"]), (1, 2))
             self.assertEqual(w["adat_bytes"], w["span"])
             self.assertEqual((w["adat_banks_past_window"], w["adat_bytes_past_window"]),
                              (1, bank_size - bank_size // 2))
             # The rest of the bank, in the next window, completes the archive's ADAT bytes.
-            _, rest = rsc8_audio.scan_rpf(rpf, start=boff + bank_size // 2)
+            _, rest = rsc8_audio.scan_arc(arc, start=boff + bank_size // 2)
             self.assertEqual(w["adat_bytes"] + rest["adat_bytes"], bank_size)
             self.assertEqual(rest["adat_banks"], 0)
 
@@ -664,12 +664,12 @@ class AwcAndArchiveScanTest(unittest.TestCase):
             try:
                 rsc8_audio.SCAN_CHUNK_BYTES = 256
                 for st in (boff + 16, boff + bank_size - 64):
-                    _, w = rsc8_audio.scan_rpf(rpf, start=st)
+                    _, w = rsc8_audio.scan_arc(arc, start=st)
                     self.assertEqual((w["adat_banks"], w["rsc8_outside_adat"]), (0, 1), st)
                     self.assertEqual(w["window_starts_in_bank"], boff)
                     self.assertEqual(w["adat_bytes"], boff + bank_size - st)
                 # Past the bank's end, no bank covers the start.
-                _, w = rsc8_audio.scan_rpf(rpf, start=soff - 0x40)
+                _, w = rsc8_audio.scan_arc(arc, start=soff - 0x40)
             finally:
                 rsc8_audio.SCAN_CHUNK_BYTES = old_chunk
             self.assertEqual((w["rsc8_outside_adat"], w["window_starts_in_bank"]), (1, None))
@@ -677,7 +677,7 @@ class AwcAndArchiveScanTest(unittest.TestCase):
 
     def test_cli_validation_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
-            missing = os.path.join(tmp, "missing.rpf")
+            missing = os.path.join(tmp, "missing.arc")
             r = subprocess.run([sys.executable, "-I", TOOL, missing], capture_output=True, text=True)
             self.assertEqual(r.returncode, 2)
             self.assertIn("path not found", r.stderr)
@@ -691,7 +691,7 @@ class AwcAndArchiveScanTest(unittest.TestCase):
             r4 = subprocess.run([sys.executable, "-I", TOOL, tmp, "--limit", "0"], capture_output=True, text=True)
             self.assertEqual(r4.returncode, 2)
 
-            tiny = os.path.join(tmp, "tiny.rpf")
+            tiny = os.path.join(tmp, "tiny.arc")
             with open(tiny, "wb") as f:
                 f.write(b"9FPR" + bytes(28))
             r5 = subprocess.run([sys.executable, "-I", TOOL, tiny, "--start", "1024"], capture_output=True, text=True)
@@ -707,8 +707,8 @@ class AwcAndArchiveScanTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             # Place ADAT header straddling a 256-byte chunk boundary (at offset 254)
-            rpf = os.path.join(tmp, "straddle.rpf")
-            with open(rpf, "wb") as f:
+            arc = os.path.join(tmp, "straddle.arc")
+            with open(arc, "wb") as f:
                 f.write(b"9FPR" + bytes(250))
                 f.write(bank)
                 pad = (256 - (f.tell() % 256) - 2) % 256
@@ -718,7 +718,7 @@ class AwcAndArchiveScanTest(unittest.TestCase):
             old_chunk = rsc8_audio.SCAN_CHUNK_BYTES
             try:
                 rsc8_audio.SCAN_CHUNK_BYTES = 256
-                records, summary = rsc8_audio.scan_rpf(rpf)
+                records, summary = rsc8_audio.scan_arc(arc)
             finally:
                 rsc8_audio.SCAN_CHUNK_BYTES = old_chunk
 
@@ -934,14 +934,14 @@ class FacialCurvesTest(unittest.TestCase):
             {"id": 0x00112233, "rsc8": bytes(clip), "samples": 56000},
         ])
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "synth.rpf")
-            with open(rpf, "wb") as f:
+            arc = os.path.join(tmp, "synth.arc")
+            with open(arc, "wb") as f:
                 f.write(b"9FPR" + struct.pack("<III", 0x100, 0, 0) + bytes(0xF0))
                 f.write(bank)
                 f.write(bytes(0x40))
-            _records, plain = rsc8_audio.scan_rpf(rpf)
+            _records, plain = rsc8_audio.scan_arc(arc)
             self.assertEqual(plain["curve_clips"], 0)
-            records, summary = rsc8_audio.scan_rpf(rpf, curves=True)
+            records, summary = rsc8_audio.scan_arc(arc, curves=True)
             self.assertEqual(summary["curve_clips"], 2)
             self.assertEqual(summary["curve_clips_decoded"], 1)
             self.assertEqual(sum(summary["curve_errors"].values()), 1)
@@ -958,7 +958,7 @@ class FacialCurvesTest(unittest.TestCase):
             awc = os.path.join(tmp, "bank.awc")
             with open(awc, "wb") as f:
                 f.write(bank)
-            for source in (rpf, awc, tmp):
+            for source in (arc, awc, tmp):
                 out_json = os.path.join(tmp, "report.json")
                 if os.path.exists(out_json):
                     os.remove(out_json)
@@ -1044,15 +1044,15 @@ class ZeroStreamBankTest(unittest.TestCase):
         clip = build_synthetic_rsc8(stream_hash=0x20112233, frames=90)
         speech = build_synthetic_awc([{"id": 0x00112233, "rsc8": clip, "samples": 48000}])
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "synth.rpf")
-            with open(rpf, "wb") as f:
+            arc = os.path.join(tmp, "synth.arc")
+            with open(arc, "wb") as f:
                 f.write(b"9FPR" + struct.pack("<III", 0x100, 0, 0) + bytes(0xF0))
                 f.write(speech)
                 f.write(bytes(0x40))
                 f.write(empty)
                 f.write(bytes(0x40))
 
-            records, summary = rsc8_audio.scan_rpf(rpf)
+            records, summary = rsc8_audio.scan_arc(arc)
             self.assertEqual(summary["adat_banks"], 2)
             self.assertEqual(summary["adat_streams"], 1)
             self.assertEqual(summary["rsc8_in_adat"], 1)
@@ -1241,12 +1241,12 @@ class UndocumentedTagsTest(unittest.TestCase):
         self.assertEqual(rsc8_audio.decode_awc_bank(past)["grid20_position_past_samples"], 1)
 
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "synth.rpf")
-            with open(rpf, "wb") as f:
+            arc = os.path.join(tmp, "synth.arc")
+            with open(arc, "wb") as f:
                 f.write(b"9FPR" + struct.pack("<III", 0x100, 0, 0) + bytes(0xF0))
                 f.write(bank)
                 f.write(bytes(0x40))
-            _records, summary = rsc8_audio.scan_rpf(rpf)
+            _records, summary = rsc8_audio.scan_arc(arc)
             self.assertEqual(summary["grid20_streams"], 1)
             self.assertEqual(summary["grid20_entries"], 25)
             self.assertEqual(summary["grid20_invalid"], 0)
@@ -1347,13 +1347,13 @@ class MarkerRecordsTest(unittest.TestCase):
         self.assertEqual(res_bad["marker_records"], 0)
 
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "synth.rpf")
-            with open(rpf, "wb") as f:
+            arc = os.path.join(tmp, "synth.arc")
+            with open(arc, "wb") as f:
                 f.write(b"9FPR" + struct.pack("<III", 0x100, 0, 0) + bytes(0xF0))
                 for bank in (music, speech, music, broken):
                     f.write(bank)
                     f.write(bytes(0x40))
-            _records, summary = rsc8_audio.scan_rpf(rpf)
+            _records, summary = rsc8_audio.scan_arc(arc)
             self.assertEqual(summary["marker_streams"], 4)
             self.assertEqual(summary["marker_records"], 9)
             self.assertEqual(summary["marker_invalid"], 1)
@@ -1366,7 +1366,7 @@ class MarkerRecordsTest(unittest.TestCase):
             for i, bank in enumerate((music, speech, music)):
                 with open(os.path.join(tmp, f"bank{i}.awc"), "wb") as f:
                     f.write(bank)
-            os.remove(rpf)
+            os.remove(arc)
             out_json = os.path.join(tmp, "report.json")
             cp = subprocess.run(
                 [sys.executable, "-I", TOOL, tmp, out_json, "--quiet"],
@@ -1584,15 +1584,15 @@ class MarkerRegionsTest(unittest.TestCase):
         self.assertEqual((res_broken["marker_invalid"], res_broken["marker_regions"]["tags"]), (1, 0))
 
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "synth.rpf")
+            arc = os.path.join(tmp, "synth.arc")
             offsets = []
-            with open(rpf, "wb") as f:
+            with open(arc, "wb") as f:
                 f.write(b"9FPR" + struct.pack("<III", 0x100, 0, 0) + bytes(0xF0))
                 for bank in (clean, ragged, plain, broken, clean):
                     offsets.append(f.tell())
                     f.write(bank)
                     f.write(bytes(0x40))
-            _records, summary = rsc8_audio.scan_rpf(rpf)
+            _records, summary = rsc8_audio.scan_arc(arc)
             self.assertEqual((summary["marker_streams"], summary["marker_invalid"]), (5, 1))
             rep = summary["marker_regions"]
             self.assertEqual((rep["tags"], rep["tags_all_paired"], rep["tags_with_sample_count"]), (3, 2, 2))
@@ -1624,14 +1624,14 @@ class MarkerRegionsTest(unittest.TestCase):
             old_cap = rsc8_audio.MAX_REGION_EXCEPTIONS_LISTED
             try:
                 rsc8_audio.MAX_REGION_EXCEPTIONS_LISTED = 1
-                _records, capped = rsc8_audio.scan_rpf(rpf)
+                _records, capped = rsc8_audio.scan_arc(arc)
             finally:
                 rsc8_audio.MAX_REGION_EXCEPTIONS_LISTED = old_cap
             self.assertEqual(capped["marker_regions"]["exceptions_total"], 2)
             self.assertEqual(capped["marker_regions"]["exceptions"], rep["exceptions"][:1])
 
             # Directory and single-bank scans report the same block; the CLI writes it as JSON.
-            os.remove(rpf)
+            os.remove(arc)
             for i, bank in enumerate((clean, ragged, plain, broken, clean)):
                 with open(os.path.join(tmp, f"bank{i}.awc"), "wb") as f:
                     f.write(bank)

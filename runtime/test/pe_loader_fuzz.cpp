@@ -599,7 +599,7 @@ std::string describe(const Mutation& m, const std::vector<Image>& images) {
 // ---- Running one case ------------------------------------------------------------------------------------------
 
 std::filesystem::path g_dir;
-uint64_t g_seed = 0x4C454F4E49444131ull;  // "LEONIDA1"
+uint64_t g_seed = 0x4C454F4E49444131ull;  // "PALMETTO1"
 std::atomic<int64_t> g_case{-1};
 std::atomic<int64_t> g_case_started_ms{0};
 int64_t g_timeout_ms = 30000;
@@ -876,17 +876,17 @@ void usage() {
     std::printf(
         "pe_loader_fuzz [--iters N] [--seconds S] [--seed S] [--start N] [--case N [--skip i,j|none]]\n"
         "               [--minimize N] [--dump N DIR] [--timeout-ms MS] [--mem-mb MB] [--verbose] [--quiet]\n"
-        "Defaults come from LEONIDA_LOADER_FUZZ_ITERS, _SECONDS and _SEED. Images are written to LEONIDA_TEST_DIR,\n"
-        "else %%TEMP%%\\leonida_loader_fuzz_<pid>.\n");
+        "Defaults come from PALMETTO_LOADER_FUZZ_ITERS, _SECONDS and _SEED. Images are written to PALMETTO_TEST_DIR,\n"
+        "else %%TEMP%%\\palmetto_loader_fuzz_<pid>.\n");
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-    uint64_t iters = env_u64("LEONIDA_LOADER_FUZZ_ITERS", 120);
-    uint64_t seconds = env_u64("LEONIDA_LOADER_FUZZ_SECONDS", 0);
+    uint64_t iters = env_u64("PALMETTO_LOADER_FUZZ_ITERS", 120);
+    uint64_t seconds = env_u64("PALMETTO_LOADER_FUZZ_SECONDS", 0);
     uint64_t start = 0, mem_mb = 1024;
-    g_seed = env_u64("LEONIDA_LOADER_FUZZ_SEED", g_seed);
+    g_seed = env_u64("PALMETTO_LOADER_FUZZ_SEED", g_seed);
     int64_t one_case = -1, minimize_case = -1, dump_case = -1;
     std::filesystem::path dump_dir;
     std::set<size_t> skip;
@@ -936,10 +936,10 @@ int main(int argc, char** argv) {
 
     char env_dir[MAX_PATH];
     size_t env_n = 0;
-    if (getenv_s(&env_n, env_dir, "LEONIDA_TEST_DIR") == 0 && env_n > 1)
+    if (getenv_s(&env_n, env_dir, "PALMETTO_TEST_DIR") == 0 && env_n > 1)
         g_dir = std::filesystem::path(env_dir) / ("loader_fuzz_" + std::to_string(GetCurrentProcessId()));
     else
-        g_dir = std::filesystem::temp_directory_path() / ("leonida_loader_fuzz_" + std::to_string(GetCurrentProcessId()));
+        g_dir = std::filesystem::temp_directory_path() / ("palmetto_loader_fuzz_" + std::to_string(GetCurrentProcessId()));
     std::filesystem::create_directories(g_dir);
     struct Cleanup {
         ~Cleanup() {

@@ -319,8 +319,8 @@ def build_rich_catalogue_blocks(
     return blocks, hashes
 
 
-def build_synthetic_rpf(streams: list[bytes]) -> bytes:
-    """Build a minimal synthetic RPF9 (`9FPR`) archive with 16-byte-aligned zlib streams."""
+def build_synthetic_arc(streams: list[bytes]) -> bytes:
+    """Build a minimal synthetic ARC9 (`9FPR`) archive with 16-byte-aligned zlib streams."""
     data_start = 0x100
     out = bytearray(data_start)
     out[0:4] = b"9FPR"
@@ -516,7 +516,7 @@ class PedCataloguesTests(unittest.TestCase):
         self.assertIsNone(cat_bad.presets[0].states[0].cull_drawable)
         self.assertGreaterEqual(len(cat_bad.warnings), 3)
 
-    def test_rpf_and_carved_dir_continuation_joining(self):
+    def test_arc_and_carved_dir_continuation_joining(self):
         blocks, _ = build_rich_catalogue_blocks()
         raw_0drp = build_synthetic_0drp(blocks)
         raw_psin = build_synthetic_psin(blocks)
@@ -526,7 +526,7 @@ class PedCataloguesTests(unittest.TestCase):
         # Split both catalogues into 2 streams to exercise multi-stream continuation joining!
         split_0drp = len(raw_0drp) // 2
         split_psin = len(raw_psin) // 2
-        rpf_bytes = build_synthetic_rpf([
+        arc_bytes = build_synthetic_arc([
             noise,
             raw_0drp[:split_0drp],
             raw_0drp[split_0drp:],
@@ -536,11 +536,11 @@ class PedCataloguesTests(unittest.TestCase):
         ])
 
         with tempfile.TemporaryDirectory() as tmp:
-            rpf_path = os.path.join(tmp, "synth.rpf")
-            with open(rpf_path, "wb") as fh:
-                fh.write(rpf_bytes)
+            arc_path = os.path.join(tmp, "synth.arc")
+            with open(arc_path, "wb") as fh:
+                fh.write(arc_bytes)
 
-            rep = pc.census(rpf_path)
+            rep = pc.census(arc_path)
             self.assertEqual(rep["catalogues"], 2)
             self.assertEqual(rep["by_framing"], {"0drp": 1, "psin": 1})
             self.assertEqual(rep["presets"], 10)
@@ -596,7 +596,7 @@ class PedCataloguesTests(unittest.TestCase):
             cats = list(pc.iter_catalogues_in_dir(tmp))
             self.assertEqual(len(cats), 1)
 
-    def test_large_single_stream_and_adjacent_complete_0drp_in_rpf(self):
+    def test_large_single_stream_and_adjacent_complete_0drp_in_arc(self):
         # 1. A >1 MiB single zlib stream followed by trailing bytes (exercises multi-chunk decompress + eof/unused_data).
         blocks_big, _ = build_rich_catalogue_blocks()
         blocks_big.append((0x99999999, b"\x00" * (1_200_000)))
@@ -612,12 +612,12 @@ class PedCataloguesTests(unittest.TestCase):
         self.assertEqual(len(exact_64k_0drp) % 65536, 0)
         second_0drp = build_synthetic_0drp(blocks_a)
 
-        rpf_bytes = build_synthetic_rpf([big_0drp, exact_64k_0drp, second_0drp])
+        arc_bytes = build_synthetic_arc([big_0drp, exact_64k_0drp, second_0drp])
         with tempfile.TemporaryDirectory() as tmp:
-            rpf_path = os.path.join(tmp, "edge.rpf")
-            with open(rpf_path, "wb") as fh:
-                fh.write(rpf_bytes)
-            rep = pc.census(rpf_path)
+            arc_path = os.path.join(tmp, "edge.arc")
+            with open(arc_path, "wb") as fh:
+                fh.write(arc_bytes)
+            rep = pc.census(arc_path)
             self.assertEqual(rep["catalogues"], 3)
             self.assertEqual(rep["by_framing"], {"0drp": 3})
             self.assertEqual(rep["presets"], 15)

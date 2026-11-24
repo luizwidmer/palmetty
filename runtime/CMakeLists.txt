@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(gta6rt LANGUAGES CXX)
+project(palmetto LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,11 +13,11 @@ if(MSVC)
 endif()
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-  message(FATAL_ERROR "gta6rt must be built for x64 (run from an x64 Native Tools prompt or vcvars64.bat)")
+  message(FATAL_ERROR "palmetto must be built for x64 (run from an x64 Native Tools prompt or vcvars64.bat)")
 endif()
 
-option(LEONIDA_BUILD_WINDOWS_RUNTIME "Build the Windows runtime, its shims and their tests" ${WIN32})
-if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
+option(PALMETTO_BUILD_WINDOWS_RUNTIME "Build the Windows runtime, its shims and their tests" ${WIN32})
+if(WIN32 AND PALMETTO_BUILD_WINDOWS_RUNTIME)
   # Custom CMAKE_CXX_FLAGS can replace MSVC's default /EHsc. Require C++ stack unwinding so error
   # paths in the runtime and its libraries still destroy automatic objects when an exception leaves a frame.
   if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
@@ -31,44 +31,44 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
     #include <d3d12.h>
     int main() { D3D12_VERSIONED_ROOT_SIGNATURE_DESC d{}; d.Version = D3D_ROOT_SIGNATURE_VERSION_1_2;
                  return static_cast<int>(sizeof(d.Desc_1_2)); }
-  ]=] GTA6RT_SDK_HAS_ROOT_SIGNATURE_1_2)
-  if(NOT GTA6RT_SDK_HAS_ROOT_SIGNATURE_1_2)
+  ]=] PALMETTO_SDK_HAS_ROOT_SIGNATURE_1_2)
+  if(NOT PALMETTO_SDK_HAS_ROOT_SIGNATURE_1_2)
     if(CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION)
-      set(_gta6rt_sdk "${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}")
+      set(_palmetto_sdk "${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}")
     elseif(DEFINED ENV{WindowsSDKVersion})
-      string(REGEX REPLACE "[\\/]+$" "" _gta6rt_sdk "$ENV{WindowsSDKVersion}")
+      string(REGEX REPLACE "[\\/]+$" "" _palmetto_sdk "$ENV{WindowsSDKVersion}")
     else()
-      set(_gta6rt_sdk "an older one")
+      set(_palmetto_sdk "an older one")
     endif()
     message(FATAL_ERROR
-      "gta6rt needs the Windows SDK 10.0.26100 or newer (version 1.2 root signatures); "
-      "this build uses ${_gta6rt_sdk}. Install it with "
+      "palmetto needs the Windows SDK 10.0.26100 or newer (version 1.2 root signatures); "
+      "this build uses ${_palmetto_sdk}. Install it with "
       "`winget install Microsoft.WindowsSDK.10.0.26100` or the Visual Studio Installer, then delete the build "
       "folder and configure again.")
   endif()
 
   # Root-signature flag fix, shared by the d3d12_xs shim and its tests.
-  add_library(gta6rt_d3d12_xs_rootsig STATIC
+  add_library(palmetto_d3d12_xs_rootsig STATIC
     shims/d3d12_xs_rootsig.cpp
   )
-  target_include_directories(gta6rt_d3d12_xs_rootsig PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/shims)
-  target_compile_definitions(gta6rt_d3d12_xs_rootsig PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-  target_compile_options(gta6rt_d3d12_xs_rootsig PRIVATE /W4 /permissive- /utf-8)
+  target_include_directories(palmetto_d3d12_xs_rootsig PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/shims)
+  target_compile_definitions(palmetto_d3d12_xs_rootsig PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+  target_compile_options(palmetto_d3d12_xs_rootsig PRIVATE /W4 /permissive- /utf-8)
 
   # Portable root-signature model + packer to user SGPRs (no d3d12.h, no windows.h).
-  add_library(gta6rt_root_signature STATIC
+  add_library(palmetto_root_signature STATIC
     src/root_signature.cpp
   )
-  target_include_directories(gta6rt_root_signature PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-  target_compile_definitions(gta6rt_root_signature PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-  target_compile_options(gta6rt_root_signature PRIVATE /W4 /permissive- /utf-8)
+  target_include_directories(palmetto_root_signature PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  target_compile_definitions(palmetto_root_signature PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+  target_compile_options(palmetto_root_signature PRIVATE /W4 /permissive- /utf-8)
 
   # Portable contract test: model, packer, canonical codec and RTS0 hypothesis.
   # Needs neither d3d12.lib nor the game; runs on Windows CI like the rest here.
   add_executable(root_signature_test
     test/root_signature_test.cpp
   )
-  target_link_libraries(root_signature_test PRIVATE gta6rt_root_signature)
+  target_link_libraries(root_signature_test PRIVATE palmetto_root_signature)
   target_compile_definitions(root_signature_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_compile_options(root_signature_test PRIVATE /W4 /permissive- /utf-8)
   target_link_options(root_signature_test PRIVATE /OPT:NOREF)
@@ -82,32 +82,32 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
   # XTaskQueue/XAsync from microsoft/libHttpClient (MIT), vendored in third_party/xtaskqueue; shims/xtaskqueue/pch.h
   # stands in for libHttpClient's pch.h so only the task queue builds. Used by the xgameruntime shim.
   set(XTASKQUEUE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/xtaskqueue)
-  add_library(gta6rt_xtaskqueue STATIC
+  add_library(palmetto_xtaskqueue STATIC
     ${XTASKQUEUE_DIR}/Source/Task/TaskQueue.cpp
     ${XTASKQUEUE_DIR}/Source/Task/AsyncLib.cpp
     ${XTASKQUEUE_DIR}/Source/Task/ThreadPool_win32.cpp
     ${XTASKQUEUE_DIR}/Source/Task/WaitTimer_win32.cpp
   )
-  target_include_directories(gta6rt_xtaskqueue
+  target_include_directories(palmetto_xtaskqueue
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/shims/xtaskqueue ${XTASKQUEUE_DIR}/Source/Task ${XTASKQUEUE_DIR}/Source/Common
     PUBLIC ${XTASKQUEUE_DIR}/Include)
-  target_compile_definitions(gta6rt_xtaskqueue PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-  target_compile_options(gta6rt_xtaskqueue PRIVATE /utf-8)  # third-party code: its own warning level
-  target_link_libraries(gta6rt_xtaskqueue PUBLIC ole32)
+  target_compile_definitions(palmetto_xtaskqueue PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+  target_compile_options(palmetto_xtaskqueue PRIVATE /utf-8)  # third-party code: its own warning level
+  target_link_libraries(palmetto_xtaskqueue PUBLIC ole32)
 
   # Reserves one loader-assigned module TLS index for mapped images. Loaded from the executable's directory by
   # Loader::initialize_tls; its trivial DllMain only keeps the TLS anchor in the image. Built in the same directory as
   # the executables that map images, because the loader looks for it next to the running EXE.
-  add_library(gta6rt_tls_host SHARED src/tls_host.cpp)
-  target_compile_options(gta6rt_tls_host PRIVATE /W4 /permissive- /utf-8 /GS-)
-  target_compile_definitions(gta6rt_tls_host PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-  set_target_properties(gta6rt_tls_host PROPERTIES
-    OUTPUT_NAME gta6rt_tls_host
+  add_library(palmetto_tls_host SHARED src/tls_host.cpp)
+  target_compile_options(palmetto_tls_host PRIVATE /W4 /permissive- /utf-8 /GS-)
+  target_compile_definitions(palmetto_tls_host PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+  set_target_properties(palmetto_tls_host PROPERTIES
+    OUTPUT_NAME palmetto_tls_host
     PREFIX ""
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
   )
 
-  add_executable(gta6rt
+  add_executable(palmetto
     src/main.cpp
     src/host_cpu.cpp
     src/pe_loader.cpp
@@ -131,22 +131,22 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
     shims/com_shim.cpp
     shims/bcrypt_rng.cpp
   )
-  add_dependencies(gta6rt gta6rt_tls_host)
-  target_compile_definitions(gta6rt PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
-  target_compile_options(gta6rt PRIVATE /W4 /permissive- /utf-8)
+  add_dependencies(palmetto palmetto_tls_host)
+  target_compile_definitions(palmetto PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+  target_compile_options(palmetto PRIVATE /W4 /permissive- /utf-8)
   # Static shim tables register themselves at startup; keep the linker from dropping their objects.
-  # GTA6RT_HOST_BASE keeps the loader's own image off the default x64 EXE base (0x140000000), where a mapped EXE
+  # PALMETTO_HOST_BASE keeps the loader's own image off the default x64 EXE base (0x140000000), where a mapped EXE
   # without relocations wants to go. Windows moves the EXE with ASLR anyway; Wine loads it at its preferred base.
-  set(GTA6RT_HOST_BASE /BASE:0x10000000000)
+  set(PALMETTO_HOST_BASE /BASE:0x10000000000)
   # BUILD-1457: a thread that asks for no stack size gets the reserve in this program's PE header, 1 MB by default:
   # a thread the game starts with dwStackSize 0, a thread-pool thread, a std::thread of the shims. The D3D12 shim
   # creates Vulkan pipelines on the calling thread, the driver compiles there, and AMD's Windows compiler (26.11.2)
   # overflows 1 MB on some of the game's shaders (docs/pipeline_check.md, "Stack reserve"). run_entry already gives
   # the entry thread 8 MB (shims/process_shim.h); this is the same number for the others. Keep it in step with
   # scripts/build_runtime.ps1.
-  set(GTA6RT_STACK 8388608)
-  target_link_options(gta6rt PRIVATE /OPT:NOREF ${GTA6RT_HOST_BASE} /STACK:${GTA6RT_STACK})
-  target_link_libraries(gta6rt PRIVATE gta6rt_d3d12_xs_rootsig gta6rt_xtaskqueue psapi)
+  set(PALMETTO_STACK 8388608)
+  target_link_options(palmetto PRIVATE /OPT:NOREF ${PALMETTO_HOST_BASE} /STACK:${PALMETTO_STACK})
+  target_link_libraries(palmetto PRIVATE palmetto_d3d12_xs_rootsig palmetto_xtaskqueue psapi)
 
   # Root-signature forwarding test: needs a real PC d3d12.lib to serialize the synthetic descriptors.
   # find_library searches %LIB% (a Developer Prompt), not the Windows SDK the Visual Studio generator links
@@ -169,7 +169,7 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
       shims/d3d12_xs.cpp
       shims/d3d12_xs_device.cpp
     )
-    target_link_libraries(root_sig_test PRIVATE gta6rt_d3d12_xs_rootsig ${D3D12_LIBRARY})
+    target_link_libraries(root_sig_test PRIVATE palmetto_d3d12_xs_rootsig ${D3D12_LIBRARY})
     target_compile_definitions(root_sig_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(root_sig_test PRIVATE /W4 /permissive- /utf-8)
     target_link_options(root_sig_test PRIVATE /OPT:NOREF)
@@ -180,7 +180,7 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
     add_executable(root_signature_oracle_test
       test/root_signature_oracle_test.cpp
     )
-    target_link_libraries(root_signature_oracle_test PRIVATE gta6rt_root_signature ${D3D12_LIBRARY})
+    target_link_libraries(root_signature_oracle_test PRIVATE palmetto_root_signature ${D3D12_LIBRARY})
     target_compile_definitions(root_signature_oracle_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(root_signature_oracle_test PRIVATE /W4 /permissive- /utf-8)
     target_link_options(root_signature_oracle_test PRIVATE /OPT:NOREF)
@@ -193,7 +193,7 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
         shims/d3d12_xs.cpp
         shims/d3d12_xs_device.cpp
       )
-      target_link_libraries(device_proxy_test PRIVATE gta6rt_d3d12_xs_rootsig ${D3D12_LIBRARY} ${DXGI_LIBRARY})
+      target_link_libraries(device_proxy_test PRIVATE palmetto_d3d12_xs_rootsig ${D3D12_LIBRARY} ${DXGI_LIBRARY})
       target_compile_definitions(device_proxy_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
       target_compile_options(device_proxy_test PRIVATE /W4 /permissive- /utf-8)
       target_link_options(device_proxy_test PRIVATE /OPT:NOREF)
@@ -213,7 +213,7 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
   endif()
 
   # xmem shim ABI test: resolves the registered xmem.dll exports itself, so xmem.cpp and registry.cpp are compiled
-  # into this executable instead of reusing gta6rt's objects (which would duplicate their symbols).
+  # into this executable instead of reusing palmetto's objects (which would duplicate their symbols).
   add_executable(xmem_test
     test/xmem_test.cpp
     shims/xmem.cpp
@@ -271,7 +271,7 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
   target_link_options(file_system_test PRIVATE /OPT:NOREF)
   target_link_libraries(file_system_test PRIVATE advapi32)  # the ACL calls of the unlistable-marker-folder check
 
-  # LEONIDA_SKIP_INT3 (shims/startup_trace.h): its own executable, the variable is read once per process.
+  # PALMETTO_SKIP_INT3 (shims/startup_trace.h): its own executable, the variable is read once per process.
   add_executable(int3_skip_test
     test/int3_skip_test.cpp
     shims/registry.cpp
@@ -329,7 +329,7 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
   target_compile_options(api_global_refs_test PRIVATE
     /W4 /permissive- /utf-8)
   target_link_libraries(api_global_refs_test PRIVATE
-    gta6rt_xtaskqueue)
+    palmetto_xtaskqueue)
   # Offline GDK runtime shim (XGameRuntime, XSystem, XTaskQueue, XAsync), driven through the shim registry the way
   # a title calls it at boot. Like xmem_test it compiles its own registry.cpp.
   add_executable(xgameruntime_test
@@ -347,7 +347,7 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
   target_compile_definitions(xgameruntime_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_compile_options(xgameruntime_test PRIVATE /W4 /permissive- /utf-8)
   target_link_options(xgameruntime_test PRIVATE /OPT:NOREF)
-  target_link_libraries(xgameruntime_test PRIVATE gta6rt_xtaskqueue)
+  target_link_libraries(xgameruntime_test PRIVATE palmetto_xtaskqueue)
 
   # XUserImpl (offline local user) through QueryApiImpl, slot by slot as xgameruntime.lib's thunks call it.
   add_executable(xgameruntime_user_test
@@ -365,9 +365,9 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
   target_compile_definitions(xgameruntime_user_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_compile_options(xgameruntime_user_test PRIVATE /W4 /permissive- /utf-8)
   target_link_options(xgameruntime_user_test PRIVATE /OPT:NOREF)
-  target_link_libraries(xgameruntime_user_test PRIVATE gta6rt_xtaskqueue)
+  target_link_libraries(xgameruntime_user_test PRIVATE palmetto_xtaskqueue)
 
-  # XGameSaveImpl (offline saves in LEONIDA_SAVE_DIR) through QueryApiImpl, slot by slot.
+  # XGameSaveImpl (offline saves in PALMETTO_SAVE_DIR) through QueryApiImpl, slot by slot.
   add_executable(xgameruntime_gamesave_test
     test/xgameruntime_gamesave_test.cpp
     shims/xgameruntime.cpp
@@ -383,7 +383,7 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
   target_compile_definitions(xgameruntime_gamesave_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_compile_options(xgameruntime_gamesave_test PRIVATE /W4 /permissive- /utf-8)
   target_link_options(xgameruntime_gamesave_test PRIVATE /OPT:NOREF)
-  target_link_libraries(xgameruntime_gamesave_test PRIVATE gta6rt_xtaskqueue)
+  target_link_libraries(xgameruntime_gamesave_test PRIVATE palmetto_xtaskqueue)
 
   # XStoreImpl (offline: the game is owned, no add-ons, no updates) through QueryApiImpl, slot by slot.
   add_executable(xgameruntime_store_test
@@ -401,7 +401,7 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
   target_compile_definitions(xgameruntime_store_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_compile_options(xgameruntime_store_test PRIVATE /W4 /permissive- /utf-8)
   target_link_options(xgameruntime_store_test PRIVATE /OPT:NOREF)
-  target_link_libraries(xgameruntime_store_test PRIVATE gta6rt_xtaskqueue)
+  target_link_libraries(xgameruntime_store_test PRIVATE palmetto_xtaskqueue)
 
   # XGameEventImpl, XGameUiImpl, XGameStreamingImpl (offline) through QueryApiImpl.
   add_executable(xgameruntime_offline_test
@@ -419,20 +419,20 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
   target_compile_definitions(xgameruntime_offline_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_compile_options(xgameruntime_offline_test PRIVATE /W4 /permissive- /utf-8)
   target_link_options(xgameruntime_offline_test PRIVATE /OPT:NOREF)
-  target_link_libraries(xgameruntime_offline_test PRIVATE gta6rt_xtaskqueue)
+  target_link_libraries(xgameruntime_offline_test PRIVATE palmetto_xtaskqueue)
 
   # GameInput shim on SDL3 (zlib licence): any controller SDL supports, DualSense trigger effects and lightbar.
   # Nothing is downloaded unless asked. The shim is built when SDL3 is available:
   #   - an installed SDL3 3.2+ that find_package finds (SDL3_DIR / CMAKE_PREFIX_PATH), or
-  #   - -DLEONIDA_SDL3_FETCH=ON: download the pinned release below once at configure time (hash-checked) and build it
+  #   - -DPALMETTO_SDL3_FETCH=ON: download the pinned release below once at configure time (hash-checked) and build it
   #     static, or -DFETCHCONTENT_SOURCE_DIR_SDL3=<extracted SDL3-3.4.20> to build that copy without downloading.
-  # Otherwise, or with -DLEONIDA_SDL3=OFF, gta6rt is built without the shim and the loader binds GameInputCreate to the
+  # Otherwise, or with -DPALMETTO_SDL3=OFF, palmetto is built without the shim and the loader binds GameInputCreate to the
   # host's GameInput.dll or the unimplemented thunk as before. docs/gameinput.md has the details.
-  option(LEONIDA_SDL3 "Build the GameInput shim when SDL3 is available" ON)
-  option(LEONIDA_SDL3_FETCH "Download the pinned SDL3 release if no installed SDL3 is found" OFF)
-  if(LEONIDA_SDL3)
+  option(PALMETTO_SDL3 "Build the GameInput shim when SDL3 is available" ON)
+  option(PALMETTO_SDL3_FETCH "Download the pinned SDL3 release if no installed SDL3 is found" OFF)
+  if(PALMETTO_SDL3)
     find_package(SDL3 3.2 CONFIG QUIET COMPONENTS SDL3-static NO_SYSTEM_ENVIRONMENT_PATH)
-    if(NOT TARGET SDL3::SDL3-static AND (LEONIDA_SDL3_FETCH OR FETCHCONTENT_SOURCE_DIR_SDL3))
+    if(NOT TARGET SDL3::SDL3-static AND (PALMETTO_SDL3_FETCH OR FETCHCONTENT_SOURCE_DIR_SDL3))
       include(FetchContent)
       FetchContent_Declare(SDL3
         URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz
@@ -452,9 +452,9 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
       FetchContent_MakeAvailable(SDL3)
     endif()
   endif()
-  if(LEONIDA_SDL3 AND TARGET SDL3::SDL3-static)
-    target_sources(gta6rt PRIVATE shims/gameinput.cpp)
-    target_link_libraries(gta6rt PRIVATE SDL3::SDL3-static)
+  if(PALMETTO_SDL3 AND TARGET SDL3::SDL3-static)
+    target_sources(palmetto PRIVATE shims/gameinput.cpp)
+    target_link_libraries(palmetto PRIVATE SDL3::SDL3-static)
 
     # GameInput through the shim registry on SDL virtual joysticks: no controller, no game data.
     add_executable(gameinput_test test/gameinput_test.cpp shims/gameinput.cpp shims/registry.cpp)
@@ -468,16 +468,16 @@ if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
       target_link_libraries(${_gi} PRIVATE SDL3::SDL3-static)
     endforeach()
   else()
-    if(LEONIDA_SDL3)
-      message(STATUS "GameInput shim not built: no installed SDL3 found. Set SDL3_DIR, or pass -DLEONIDA_SDL3_FETCH=ON "
+    if(PALMETTO_SDL3)
+      message(STATUS "GameInput shim not built: no installed SDL3 found. Set SDL3_DIR, or pass -DPALMETTO_SDL3_FETCH=ON "
                      "to download the pinned SDL3 release (see docs/gameinput.md)")
     else()
-      message(STATUS "GameInput shim not built (LEONIDA_SDL3=OFF)")
+      message(STATUS "GameInput shim not built (PALMETTO_SDL3=OFF)")
     endif()
   endif()
 
 elseif(NOT WIN32)
-  message(STATUS "gta6rt requires Windows; only Vulkan tools are available on Linux")
+  message(STATUS "palmetto requires Windows; only Vulkan tools are available on Linux")
 endif()
 
 include(CTest)
@@ -531,13 +531,13 @@ if(BUILD_TESTING)
   # XDXR build descriptions (docs/xdxr.md); compared with d3d12.h where the Windows SDK provides it.
   add_executable(xdxr_descs_test test/xdxr_descs_test.cpp)
   add_test(NAME xdxr_descs COMMAND xdxr_descs_test)
-  # LEONIDA_VK_DEVICE name matching (runtime/src/vulkan_device_filter.h): pure stdlib, no Vulkan instance.
+  # PALMETTO_VK_DEVICE name matching (runtime/src/vulkan_device_filter.h): pure stdlib, no Vulkan instance.
   add_executable(vulkan_device_filter_test test/vulkan_device_filter_test.cpp)
   target_include_directories(vulkan_device_filter_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   add_test(NAME vulkan_device_filter COMMAND vulkan_device_filter_test)
   add_executable(vk_presenter_capture_colour_test test/vk_presenter_capture_colour_test.cpp)
   add_test(NAME vk_presenter_capture_colour COMMAND vk_presenter_capture_colour_test)
-  if(TARGET gta6rt)
+  if(TARGET palmetto)
     if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
       add_executable(cpp_unwind_test test/cpp_unwind_test.cpp)
       add_test(NAME cpp_unwind COMMAND cpp_unwind_test)
@@ -567,8 +567,8 @@ if(BUILD_TESTING)
     )
     target_compile_definitions(loader_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
     target_compile_options(loader_test PRIVATE /W4 /permissive- /utf-8 /EHsc)
-    target_link_options(loader_test PRIVATE /OPT:NOREF ${GTA6RT_HOST_BASE})
-    add_dependencies(loader_test gta6rt_tls_host)
+    target_link_options(loader_test PRIVATE /OPT:NOREF ${PALMETTO_HOST_BASE})
+    add_dependencies(loader_test palmetto_tls_host)
     add_test(NAME loader COMMAND loader_test)
     # PE loader tests use two locally built fixtures: a DLL with exports, imports and relocations, and an EXE that
     # imports it so Loader::load exercises recursive module loading. They contain no game data.
@@ -614,7 +614,7 @@ if(BUILD_TESTING)
     target_compile_definitions(module_names_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(module_names_test PRIVATE /W4 /permissive- /utf-8 /EHsc)
     target_link_options(module_names_test PRIVATE /OPT:NOREF)
-    add_dependencies(module_names_test gta6rt_tls_host tiny_dll)
+    add_dependencies(module_names_test palmetto_tls_host tiny_dll)
     add_test(NAME module_names COMMAND module_names_test "$<TARGET_FILE:tiny_dll>")
 
     add_executable(tiny_module_names test/fixtures/tiny_module_names.cpp)
@@ -628,7 +628,7 @@ if(BUILD_TESTING)
       if(Python3_FOUND)
         add_test(NAME run_module_names COMMAND "${Python3_EXECUTABLE}" -I
           "${CMAKE_CURRENT_SOURCE_DIR}/test/check_module_names.py"
-          "--loader=$<TARGET_FILE:gta6rt>" "--guest=$<TARGET_FILE:tiny_module_names>"
+          "--loader=$<TARGET_FILE:palmetto>" "--guest=$<TARGET_FILE:tiny_module_names>"
           "--importer=$<TARGET_FILE:tiny_exe>" "--dependency=$<TARGET_FILE:tiny_dll>"
           "--work-dir=${CMAKE_CURRENT_BINARY_DIR}"
           "--report=${CMAKE_CURRENT_BINARY_DIR}/module-names-results.json")
@@ -637,8 +637,8 @@ if(BUILD_TESTING)
     endif()
 
     # pe_loader.cpp needs the shim registry for shims::find/make_unimplemented_thunk. The xmem and d3d12_xs tables
-    # are linked too so the optional LEONIDA_GAME_DIR run classifies the shipped modules' imports exactly like
-    # gta6rt does (no d3d12.lib is needed: d3d12_xs resolves its host entry points at run time).
+    # are linked too so the optional PALMETTO_GAME_DIR run classifies the shipped modules' imports exactly like
+    # palmetto does (no d3d12.lib is needed: d3d12_xs resolves its host entry points at run time).
     add_executable(pe_loader_test
       test/pe_loader_test.cpp
       src/pe_loader.cpp
@@ -654,10 +654,10 @@ if(BUILD_TESTING)
     target_compile_definitions(pe_loader_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(pe_loader_test PRIVATE /W4 /permissive- /utf-8 /EHsc)
     target_link_options(pe_loader_test PRIVATE /OPT:NOREF)
-    target_link_libraries(pe_loader_test PRIVATE gta6rt_d3d12_xs_rootsig psapi)
-    add_dependencies(pe_loader_test tiny_dll tiny_exe gta6rt_tls_host)
+    target_link_libraries(pe_loader_test PRIVATE palmetto_d3d12_xs_rootsig psapi)
+    add_dependencies(pe_loader_test tiny_dll tiny_exe palmetto_tls_host)
 
-    # `gta6rt --run` rehearsal: a stand-in game EXE (CRT startup, statics, heap, files, threads) that imports
+    # `palmetto --run` rehearsal: a stand-in game EXE (CRT startup, statics, heap, files, threads) that imports
     # xgameruntime.dll from a link-time stub; under --run the shim registry answers those imports instead.
     add_library(xgameruntime_stub SHARED test/fixtures/xgameruntime_stub.cpp test/fixtures/xgameruntime_stub.def)
     target_include_directories(xgameruntime_stub PUBLIC ${XTASKQUEUE_DIR}/Include)
@@ -770,12 +770,12 @@ if(BUILD_TESTING)
     add_executable(tiny_game_exit_code_test test/tiny_game_exit_code_test.cpp)
     target_compile_definitions(tiny_game_exit_code_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(tiny_game_exit_code_test PRIVATE /W4 /permissive- /utf-8)
-    add_dependencies(tiny_game_exit_code_test gta6rt tiny_game tiny_game_fixed)
+    add_dependencies(tiny_game_exit_code_test palmetto tiny_game tiny_game_fixed)
     # abort() must reach the guest's SIGABRT handler before the run ends with the CRT's abort code (3).
     add_executable(tiny_game_abort_test test/tiny_game_abort_test.cpp)
     target_compile_definitions(tiny_game_abort_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(tiny_game_abort_test PRIVATE /W4 /permissive- /utf-8)
-    add_dependencies(tiny_game_abort_test gta6rt tiny_game)
+    add_dependencies(tiny_game_abort_test palmetto tiny_game)
     add_test(NAME pe_loader COMMAND pe_loader_test "$<TARGET_FILE:tiny_dll>" "$<TARGET_FILE:tiny_exe>")
 
     # Synthetic, hand-built images through Loader::load: range checks, wrapping RVAs, import-table termination and
@@ -794,16 +794,16 @@ if(BUILD_TESTING)
     )
     target_compile_definitions(test_pe_loader_bounds PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(test_pe_loader_bounds PRIVATE /W4 /permissive- /utf-8 /EHsc)
-    target_link_options(test_pe_loader_bounds PRIVATE /OPT:NOREF ${GTA6RT_HOST_BASE})
-    target_link_libraries(test_pe_loader_bounds PRIVATE gta6rt_d3d12_xs_rootsig psapi)
-    add_dependencies(test_pe_loader_bounds gta6rt_tls_host)
+    target_link_options(test_pe_loader_bounds PRIVATE /OPT:NOREF ${PALMETTO_HOST_BASE})
+    target_link_libraries(test_pe_loader_bounds PRIVATE palmetto_d3d12_xs_rootsig psapi)
+    add_dependencies(test_pe_loader_bounds palmetto_tls_host)
     add_test(NAME pe_loader_bounds COMMAND test_pe_loader_bounds)
 
     # RT-388: a deterministic mutation fuzzer over synthetic images through Loader::load (test/pe_loader_fuzz.cpp).
-    # ctest runs a fixed seed and case count; docs/testing.md has the long runs. With LEONIDA_LOADER_FUZZ_ASAN the
+    # ctest runs a fixed seed and case count; docs/testing.md has the long runs. With PALMETTO_LOADER_FUZZ_ASAN the
     # fuzzer and the loader sources it compiles are built with AddressSanitizer (use RelWithDebInfo or Release:
     # /fsanitize=address does not combine with the /RTC1 of a Debug build).
-    option(LEONIDA_LOADER_FUZZ_ASAN "Build pe_loader_fuzz with AddressSanitizer" OFF)
+    option(PALMETTO_LOADER_FUZZ_ASAN "Build pe_loader_fuzz with AddressSanitizer" OFF)
     add_executable(pe_loader_fuzz
       test/pe_loader_fuzz.cpp
       src/pe_loader.cpp
@@ -818,10 +818,10 @@ if(BUILD_TESTING)
     )
     target_compile_definitions(pe_loader_fuzz PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(pe_loader_fuzz PRIVATE /W4 /permissive- /utf-8 /EHsc)
-    target_link_options(pe_loader_fuzz PRIVATE /OPT:NOREF ${GTA6RT_HOST_BASE})
-    target_link_libraries(pe_loader_fuzz PRIVATE gta6rt_d3d12_xs_rootsig psapi)
-    add_dependencies(pe_loader_fuzz gta6rt_tls_host)
-    if(LEONIDA_LOADER_FUZZ_ASAN)
+    target_link_options(pe_loader_fuzz PRIVATE /OPT:NOREF ${PALMETTO_HOST_BASE})
+    target_link_libraries(pe_loader_fuzz PRIVATE palmetto_d3d12_xs_rootsig psapi)
+    add_dependencies(pe_loader_fuzz palmetto_tls_host)
+    if(PALMETTO_LOADER_FUZZ_ASAN)
       target_compile_options(pe_loader_fuzz PRIVATE /fsanitize=address /Zi)
       target_link_options(pe_loader_fuzz PRIVATE /INCREMENTAL:NO /DEBUG)
       # No STL container annotations: they need stl_asan.lib from the VS component, and the libraries linked here
@@ -830,14 +830,14 @@ if(BUILD_TESTING)
       # The ASan runtime: next to cl.exe for MSVC (the VS "C++ AddressSanitizer" component), under the resource
       # directory for clang-cl. Its objects name the runtime libraries; the folder goes on the library path, and the
       # DLL is copied beside the test so it runs without a Developer prompt or a PATH change.
-      get_filename_component(_leonida_cc_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
-      file(GLOB _leonida_asan_dll
-        "${_leonida_cc_dir}/clang_rt.asan_dynamic-x86_64.dll"
-        "${_leonida_cc_dir}/../lib/clang/*/lib/windows/clang_rt.asan_dynamic-x86_64.dll")
-      if(_leonida_asan_dll)
-        list(GET _leonida_asan_dll 0 _leonida_asan_dll)
-        get_filename_component(_leonida_asan_dir "${_leonida_asan_dll}" DIRECTORY)
-        target_link_directories(pe_loader_fuzz PRIVATE "${_leonida_asan_dir}")
+      get_filename_component(_palmetto_cc_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+      file(GLOB _palmetto_asan_dll
+        "${_palmetto_cc_dir}/clang_rt.asan_dynamic-x86_64.dll"
+        "${_palmetto_cc_dir}/../lib/clang/*/lib/windows/clang_rt.asan_dynamic-x86_64.dll")
+      if(_palmetto_asan_dll)
+        list(GET _palmetto_asan_dll 0 _palmetto_asan_dll)
+        get_filename_component(_palmetto_asan_dir "${_palmetto_asan_dll}" DIRECTORY)
+        target_link_directories(pe_loader_fuzz PRIVATE "${_palmetto_asan_dir}")
         if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
           # clang-cl 23's stack-use-after-return frames break MSVC C++ exception dispatch at /O2: a rethrow faults
           # in vcruntime's _C_specific_handler_noexcept (a five-line try/throw/catch does it). Without them it works.
@@ -847,15 +847,15 @@ if(BUILD_TESTING)
                               /wholearchive:clang_rt.asan_dynamic_runtime_thunk-x86_64.lib)
         endif()
         add_custom_command(TARGET pe_loader_fuzz POST_BUILD
-          COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_leonida_asan_dll}" "$<TARGET_FILE_DIR:pe_loader_fuzz>")
+          COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_palmetto_asan_dll}" "$<TARGET_FILE_DIR:pe_loader_fuzz>")
       else()
-        message(WARNING "LEONIDA_LOADER_FUZZ_ASAN: no clang_rt.asan_dynamic-x86_64.dll beside ${CMAKE_CXX_COMPILER}")
+        message(WARNING "PALMETTO_LOADER_FUZZ_ASAN: no clang_rt.asan_dynamic-x86_64.dll beside ${CMAKE_CXX_COMPILER}")
       endif()
     endif()
     add_test(NAME pe_loader_fuzz COMMAND pe_loader_fuzz --quiet)
 
     # Static TLS fixture: a DLL with __declspec(thread) and a TLS callback. It is ordinary test code; no game data
-    # is involved. loader_tls_test needs gta6rt_tls_host.dll next to its own EXE, because that is where
+    # is involved. loader_tls_test needs palmetto_tls_host.dll next to its own EXE, because that is where
     # Loader::initialize_tls looks for the reserved module TLS index.
     add_library(tiny_tls SHARED test/fixtures/tiny_tls.cpp)
     target_compile_definitions(tiny_tls PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
@@ -891,7 +891,7 @@ if(BUILD_TESTING)
     )
     target_compile_definitions(loader_tls_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(loader_tls_test PRIVATE /W4 /permissive- /utf-8 /EHsc)
-    add_dependencies(loader_tls_test tiny_tls tiny_tls_cb_only tiny_ga_tls gta6rt_tls_host)
+    add_dependencies(loader_tls_test tiny_tls tiny_tls_cb_only tiny_ga_tls palmetto_tls_host)
     add_test(NAME loader_tls
       COMMAND loader_tls_test "$<TARGET_FILE:tiny_tls>"
     )
@@ -956,7 +956,7 @@ if(BUILD_TESTING)
       set_tests_properties(gameinput_host PROPERTIES SKIP_RETURN_CODE 77)  # Windows cannot load GameInput.dll
     endif()
 
-    # LEONIDA_UNIMPLEMENTED=log|fail|stop: builds its own image with two imports that bind to nothing, calls them in
+    # PALMETTO_UNIMPLEMENTED=log|fail|stop: builds its own image with two imports that bind to nothing, calls them in
     # process (log, fail) and in child processes (default/env parsing, stop). No game files, no GPU.
     add_executable(unimplemented_policy_test
       test/unimplemented_policy_test.cpp
@@ -967,13 +967,13 @@ if(BUILD_TESTING)
     # cannot do inline: test/fixtures/abi_probe.asm (MASM). Without ml64 the rest of the test still runs.
     # Visual Studio locates cl.exe without adding its directory to PATH.
     # Keep looking for ml64 specifically so Ninja cannot select the 32-bit assembler.
-    get_filename_component(_gta6rt_compiler_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
-    find_program(LEONIDA_ML64 NAMES ml64 HINTS "${_gta6rt_compiler_bin}")
-    if(LEONIDA_ML64)
-      set(CMAKE_ASM_MASM_COMPILER "${LEONIDA_ML64}")
+    get_filename_component(_palmetto_compiler_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    find_program(PALMETTO_ML64 NAMES ml64 HINTS "${_palmetto_compiler_bin}")
+    if(PALMETTO_ML64)
+      set(CMAKE_ASM_MASM_COMPILER "${PALMETTO_ML64}")
       enable_language(ASM_MASM)
       target_sources(unimplemented_policy_test PRIVATE test/fixtures/abi_probe.asm)
-      target_compile_definitions(unimplemented_policy_test PRIVATE LEONIDA_HAVE_ABI_PROBE=1)
+      target_compile_definitions(unimplemented_policy_test PRIVATE PALMETTO_HAVE_ABI_PROBE=1)
     else()
       message(STATUS "ml64 not found: unimplemented_policy_test skips the register-preservation check")
     endif()
@@ -981,10 +981,10 @@ if(BUILD_TESTING)
     target_compile_definitions(unimplemented_policy_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
     target_compile_options(unimplemented_policy_test PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4 /permissive- /utf-8 /EHsc>)
     target_link_options(unimplemented_policy_test PRIVATE /OPT:NOREF)
-    add_dependencies(unimplemented_policy_test gta6rt_tls_host)
+    add_dependencies(unimplemented_policy_test palmetto_tls_host)
     add_test(NAME unimplemented_policy COMMAND unimplemented_policy_test)
 
-    # gta6rt --trace FILE (shims/startup_trace.h): a synthetic image with an unimplemented import, an
+    # palmetto --trace FILE (shims/startup_trace.h): a synthetic image with an unimplemented import, an
     # OutputDebugStringA call and a read of address 0; checks the JSON lines. No game files, no GPU.
     add_executable(startup_trace_test
       test/startup_trace_test.cpp
@@ -995,7 +995,7 @@ if(BUILD_TESTING)
     target_compile_definitions(startup_trace_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
     target_compile_options(startup_trace_test PRIVATE /W4 /permissive- /utf-8 /EHsc)
     target_link_options(startup_trace_test PRIVATE /OPT:NOREF)
-    add_dependencies(startup_trace_test gta6rt_tls_host)
+    add_dependencies(startup_trace_test palmetto_tls_host)
     add_test(NAME startup_trace COMMAND startup_trace_test)
   endif()
 
@@ -1039,13 +1039,13 @@ if(BUILD_TESTING)
   add_test(NAME shader_library COMMAND shader_library_test)
   add_executable(spirv_f16_halves_test test/spirv_f16_halves_test.cpp)
   add_test(NAME spirv_f16_halves COMMAND spirv_f16_halves_test)
-  # Optional: skips unless LEONIDA_SHADERS names a translated work folder (<work>/shaders/spirv).
+  # Optional: skips unless PALMETTO_SHADERS names a translated work folder (<work>/shaders/spirv).
   add_executable(shader_library_corpus_test test/shader_library_corpus_test.cpp)
   add_test(NAME shader_library_corpus COMMAND shader_library_corpus_test)
   # Reads all 26,503 containers and modules: about 9 minutes from a hard disk.
   set_tests_properties(shader_library_corpus PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 3600)
-  if(TARGET gta6rt)
-    # Optional: skips unless LEONIDA_GAME_DIR and LEONIDA_MOVIE are set.
+  if(TARGET palmetto)
+    # Optional: skips unless PALMETTO_GAME_DIR and PALMETTO_MOVIE are set.
     add_executable(bink_decode_test
       test/bink_decode_test.cpp
       src/pe_loader.cpp
@@ -1057,12 +1057,12 @@ if(BUILD_TESTING)
     target_compile_options(bink_decode_test PRIVATE /W4 /permissive- /EHsc /utf-8)
     target_link_options(bink_decode_test PRIVATE /OPT:NOREF)
     target_link_libraries(bink_decode_test PRIVATE psapi)
-    add_dependencies(bink_decode_test gta6rt_tls_host)
+    add_dependencies(bink_decode_test palmetto_tls_host)
     add_test(NAME bink_decode COMMAND bink_decode_test)
     set_tests_properties(bink_decode PROPERTIES SKIP_RETURN_CODE 77)
 
-    # Optional: skips unless LEONIDA_GAME_DIR and LEONIDA_BINK_INDEX are set. Measures the HBINK/BINKSUMMARY
-    # offsets and the decode return values over every stream of movies.rpf (docs/movies.md section 5).
+    # Optional: skips unless PALMETTO_GAME_DIR and PALMETTO_BINK_INDEX are set. Measures the HBINK/BINKSUMMARY
+    # offsets and the decode return values over every stream of movies.arc (docs/movies.md section 5).
     add_executable(bink_abi_test
       test/bink_abi_test.cpp
       src/pe_loader.cpp
@@ -1074,12 +1074,12 @@ if(BUILD_TESTING)
     target_compile_options(bink_abi_test PRIVATE /W4 /permissive- /EHsc /utf-8)
     target_link_options(bink_abi_test PRIVATE /OPT:NOREF)
     target_link_libraries(bink_abi_test PRIVATE psapi)
-    add_dependencies(bink_abi_test gta6rt_tls_host)
+    add_dependencies(bink_abi_test palmetto_tls_host)
     add_test(NAME bink_abi COMMAND bink_abi_test)
     set_tests_properties(bink_abi PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 3600)
 
-    # Optional local viewer: plays a .bk2 in a window through the package's Bink2Scarlett.dll (test/bink_play.cpp).
-    # The CTest entry is the headless smoke run; it skips unless LEONIDA_GAME_DIR and LEONIDA_MOVIE are set.
+    # Optional local viewer: plays a .bk2 in a window through the package's Bink2Console.dll (test/bink_play.cpp).
+    # The CTest entry is the headless smoke run; it skips unless PALMETTO_GAME_DIR and PALMETTO_MOVIE are set.
     add_executable(bink_play
       test/bink_play.cpp
       src/pe_loader.cpp
@@ -1091,11 +1091,11 @@ if(BUILD_TESTING)
     target_compile_options(bink_play PRIVATE /W4 /permissive- /EHsc /utf-8)
     target_link_options(bink_play PRIVATE /OPT:NOREF)
     target_link_libraries(bink_play PRIVATE psapi user32 gdi32)
-    add_dependencies(bink_play gta6rt_tls_host)
+    add_dependencies(bink_play palmetto_tls_host)
     add_test(NAME bink_play_headless COMMAND bink_play --headless --frames 30)
     set_tests_properties(bink_play_headless PROPERTIES SKIP_RETURN_CODE 77)
 
-    # Optional: skips unless LEONIDA_GAME_DIR is set. Drives the package's FSR DLL on the Xbox-ABI device proxy.
+    # Optional: skips unless PALMETTO_GAME_DIR is set. Drives the package's FSR DLL on the Xbox-ABI device proxy.
     if(D3D12_LIBRARY AND DXGI_LIBRARY)
       add_executable(fsr_dispatch_test
         test/fsr_dispatch_test.cpp
@@ -1108,12 +1108,12 @@ if(BUILD_TESTING)
       target_compile_definitions(fsr_dispatch_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
       target_compile_options(fsr_dispatch_test PRIVATE /W4 /permissive- /EHsc /utf-8)
       target_link_options(fsr_dispatch_test PRIVATE /OPT:NOREF)
-      target_link_libraries(fsr_dispatch_test PRIVATE gta6rt_d3d12_xs_rootsig ${D3D12_LIBRARY} ${DXGI_LIBRARY} psapi)
-      add_dependencies(fsr_dispatch_test gta6rt_tls_host)
+      target_link_libraries(fsr_dispatch_test PRIVATE palmetto_d3d12_xs_rootsig ${D3D12_LIBRARY} ${DXGI_LIBRARY} psapi)
+      add_dependencies(fsr_dispatch_test palmetto_tls_host)
       add_test(NAME fsr_dispatch COMMAND fsr_dispatch_test)
       set_tests_properties(fsr_dispatch PROPERTIES SKIP_RETURN_CODE 77)
 
-      # Optional: skips unless LEONIDA_GAME_DIR is set. Constructs the package's XboxBvhBuilder on the device proxy.
+      # Optional: skips unless PALMETTO_GAME_DIR is set. Constructs the package's XboxBvhBuilder on the device proxy.
       add_executable(bvh_builder_test
         test/bvh_builder_test.cpp
         src/pe_loader.cpp
@@ -1125,13 +1125,13 @@ if(BUILD_TESTING)
       target_compile_definitions(bvh_builder_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
       target_compile_options(bvh_builder_test PRIVATE /W4 /permissive- /EHsc /utf-8)
       target_link_options(bvh_builder_test PRIVATE /OPT:NOREF)
-      target_link_libraries(bvh_builder_test PRIVATE gta6rt_d3d12_xs_rootsig ${D3D12_LIBRARY} ${DXGI_LIBRARY} psapi)
-      add_dependencies(bvh_builder_test gta6rt_tls_host)
+      target_link_libraries(bvh_builder_test PRIVATE palmetto_d3d12_xs_rootsig ${D3D12_LIBRARY} ${DXGI_LIBRARY} psapi)
+      add_dependencies(bvh_builder_test palmetto_tls_host)
       add_test(NAME bvh_builder COMMAND bvh_builder_test)
       set_tests_properties(bvh_builder PROPERTIES SKIP_RETURN_CODE 77)
     endif()
 
-    # Optional: skips unless LEONIDA_GAME_DIR and LEONIDA_MOVIE_AUDIO are set.
+    # Optional: skips unless PALMETTO_GAME_DIR and PALMETTO_MOVIE_AUDIO are set.
     add_executable(bink_audio_test
       test/bink_audio_test.cpp
       src/pe_loader.cpp
@@ -1143,7 +1143,7 @@ if(BUILD_TESTING)
     target_compile_options(bink_audio_test PRIVATE /W4 /permissive- /EHsc /utf-8)
     target_link_options(bink_audio_test PRIVATE /OPT:NOREF)
     target_link_libraries(bink_audio_test PRIVATE psapi)
-    add_dependencies(bink_audio_test gta6rt_tls_host)
+    add_dependencies(bink_audio_test palmetto_tls_host)
     add_test(NAME bink_audio COMMAND bink_audio_test)
     set_tests_properties(bink_audio PROPERTIES SKIP_RETURN_CODE 77)
   endif()
@@ -1174,7 +1174,7 @@ if(BUILD_TESTING)
   if(WIN32 AND TARGET bcrypt_rng_test)
     add_test(NAME bcrypt_rng COMMAND bcrypt_rng_test)
     add_test(NAME bcrypt_rng_seeded COMMAND bcrypt_rng_test --seeded)
-    set_tests_properties(bcrypt_rng_seeded PROPERTIES ENVIRONMENT "LEONIDA_RNG_SEED=0x123456789abcdef0")
+    set_tests_properties(bcrypt_rng_seeded PROPERTIES ENVIRONMENT "PALMETTO_RNG_SEED=0x123456789abcdef0")
   endif()
   if(WIN32 AND TARGET api_ref_state_test)
     add_test(NAME api_ref_state COMMAND api_ref_state_test)
@@ -1185,7 +1185,7 @@ if(BUILD_TESTING)
     set_tests_properties(api_global_refs PROPERTIES TIMEOUT 30)
   endif()
   # Internal XTaskQueue context pinning and rundown regression tests.
-  if(WIN32 AND TARGET gta6rt_xtaskqueue)
+  if(WIN32 AND TARGET palmetto_xtaskqueue)
     foreach(_context_test context_pinning context_rundown context_reentrant context_concurrent_detach context_attach_detach_stress)
       add_executable(${_context_test}_test
         test/${_context_test}_test.cpp
@@ -1202,7 +1202,7 @@ if(BUILD_TESTING)
         /W4 /permissive- /utf-8 /EHsc
       )
       target_link_libraries(${_context_test}_test PRIVATE
-        gta6rt_xtaskqueue
+        palmetto_xtaskqueue
       )
       add_test(NAME ${_context_test}
         COMMAND ${_context_test}_test
@@ -1213,7 +1213,7 @@ if(BUILD_TESTING)
     add_executable(wait_registration_test test/wait_registration_test.cpp)
     target_include_directories(wait_registration_test PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/shims/xtaskqueue ${XTASKQUEUE_DIR}/Source/Task ${XTASKQUEUE_DIR}/Source/Common)
-    target_link_libraries(wait_registration_test PRIVATE gta6rt_xtaskqueue)
+    target_link_libraries(wait_registration_test PRIVATE palmetto_xtaskqueue)
     foreach(_case unregister undispatched terminate parked self presignaled monitor close composite snapshot
                   cross concurrent held_snapshot admission cancel_unregister reentrant_admission
                   reentrant_vs_external_unregister multi_dispatcher_terminate multi_dispatcher_unregister_replace)
@@ -1228,12 +1228,12 @@ if(BUILD_TESTING)
     add_test(NAME xgameruntime_store COMMAND xgameruntime_store_test)
     add_test(NAME xgameruntime_offline COMMAND xgameruntime_offline_test)
     add_test(NAME xgameruntime_offline_hdr COMMAND xgameruntime_offline_test)
-    set_tests_properties(xgameruntime_offline_hdr PROPERTIES ENVIRONMENT "LEONIDA_HDR=1")
+    set_tests_properties(xgameruntime_offline_hdr PROPERTIES ENVIRONMENT "PALMETTO_HDR=1")
     add_test(NAME xgameruntime_user_gamertag COMMAND xgameruntime_user_test --expect-gamertag Tester42)
-    set_tests_properties(xgameruntime_user_gamertag PROPERTIES ENVIRONMENT "LEONIDA_GAMERTAG=Tester42")
+    set_tests_properties(xgameruntime_user_gamertag PROPERTIES ENVIRONMENT "PALMETTO_GAMERTAG=Tester42")
     # Longer than getenv_s's old 64-byte buffer: still the "Player" fallback (and its message), not a silent one.
     add_test(NAME xgameruntime_user_gamertag_long COMMAND xgameruntime_user_test --expect-gamertag Player)
-    set_tests_properties(xgameruntime_user_gamertag_long PROPERTIES ENVIRONMENT "LEONIDA_GAMERTAG=GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG")
+    set_tests_properties(xgameruntime_user_gamertag_long PROPERTIES ENVIRONMENT "PALMETTO_GAMERTAG=GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG")
   endif()
   # The active-input tracker the GameInput shim feeds (src/active_input.h), on synthetic samples: no SDL, no
   # controller, no GPU, so it builds and runs everywhere, with or without SDL3.
@@ -1244,73 +1244,73 @@ if(BUILD_TESTING)
   add_test(NAME active_input COMMAND active_input_test)
   if(WIN32 AND TARGET gameinput_test)
     add_test(NAME gameinput COMMAND gameinput_test)
-  elseif(TARGET gta6rt)
+  elseif(TARGET palmetto)
     # Built without SDL3: listed as "Not Run (Disabled)" so it is visible that the shim was not tested.
     add_test(NAME gameinput COMMAND ${CMAKE_COMMAND} -E echo "built without SDL3")
     set_tests_properties(gameinput PROPERTIES DISABLED TRUE)
   endif()
-  if(WIN32 AND TARGET gta6rt AND TARGET tiny_game)
+  if(WIN32 AND TARGET palmetto AND TARGET tiny_game)
     if(TARGET tiny_argv_default_a AND NOT CMAKE_CROSSCOMPILING)
       find_package(Python3 COMPONENTS Interpreter QUIET)
       if(Python3_FOUND)
         add_test(NAME run_argv_modes COMMAND "${Python3_EXECUTABLE}" -I
           "${CMAKE_CURRENT_SOURCE_DIR}/test/check_argv_modes.py"
-          --loader "$<TARGET_FILE:gta6rt>" --fixtures "$<TARGET_FILE_DIR:tiny_argv_default_a>"
+          --loader "$<TARGET_FILE:palmetto>" --fixtures "$<TARGET_FILE_DIR:tiny_argv_default_a>"
           --work-dir "${CMAKE_CURRENT_BINARY_DIR}")
         set_tests_properties(run_argv_modes PROPERTIES TIMEOUT 90)
       endif()
     endif()
     add_test(NAME run_startup_cmdline COMMAND ${CMAKE_COMMAND}
-      "-DLOADER=$<TARGET_FILE:gta6rt>" "-DGUEST=$<TARGET_FILE:tiny_startup_cmdline>"
+      "-DLOADER=$<TARGET_FILE:palmetto>" "-DGUEST=$<TARGET_FILE:tiny_startup_cmdline>"
       "-DRUNNER=${CMAKE_CROSSCOMPILING_EMULATOR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/test/check_startup_cmdline.cmake")
     add_test(NAME run_tiny_async COMMAND ${CMAKE_COMMAND}
-      "-DLOADER=$<TARGET_FILE:gta6rt>" "-DGUEST=$<TARGET_FILE:tiny_async>"
+      "-DLOADER=$<TARGET_FILE:palmetto>" "-DGUEST=$<TARGET_FILE:tiny_async>"
       "-DRUNNER=${CMAKE_CROSSCOMPILING_EMULATOR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/test/check_loaded_async.cmake")
     add_test(NAME run_tiny_gdk_load COMMAND ${CMAKE_COMMAND}
-      "-DLOADER=$<TARGET_FILE:gta6rt>" "-DGUEST=$<TARGET_FILE:tiny_gdk_load>"
+      "-DLOADER=$<TARGET_FILE:palmetto>" "-DGUEST=$<TARGET_FILE:tiny_gdk_load>"
       "-DRUNNER=${CMAKE_CROSSCOMPILING_EMULATOR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/test/check_loaded_gdk.cmake")
     add_test(NAME run_tiny_bundled_load COMMAND ${CMAKE_COMMAND}
-      "-DLOADER=$<TARGET_FILE:gta6rt>" "-DGUEST=$<TARGET_FILE:tiny_bundled_load>"
+      "-DLOADER=$<TARGET_FILE:palmetto>" "-DGUEST=$<TARGET_FILE:tiny_bundled_load>"
       "-DRUNNER=${CMAKE_CROSSCOMPILING_EMULATOR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/test/check_loaded_bundled.cmake")
     # atexit handlers, static destructors and the ways out, compared with the same program run natively.
     add_test(NAME run_tiny_atexit COMMAND ${CMAKE_COMMAND}
-      "-DLOADER=$<TARGET_FILE:gta6rt>" "-DGUEST=$<TARGET_FILE:tiny_atexit>"
+      "-DLOADER=$<TARGET_FILE:palmetto>" "-DGUEST=$<TARGET_FILE:tiny_atexit>"
       "-DRUNNER=${CMAKE_CROSSCOMPILING_EMULATOR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/test/check_atexit.cmake")
-    add_test(NAME run_tiny_game COMMAND gta6rt --run $<TARGET_FILE:tiny_game> -- hello 42)
+    add_test(NAME run_tiny_game COMMAND palmetto --run $<TARGET_FILE:tiny_game> -- hello 42)
     add_test(NAME run_tiny_game_console_paths COMMAND ${CMAKE_COMMAND}
-      "-DLOADER=$<TARGET_FILE:gta6rt>" "-DGUEST=$<TARGET_FILE:tiny_game>"
+      "-DLOADER=$<TARGET_FILE:palmetto>" "-DGUEST=$<TARGET_FILE:tiny_game>"
       "-DRUNNER=${CMAKE_CROSSCOMPILING_EMULATOR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/test/check_console_paths.cmake")
     add_test(NAME run_tiny_game_exit_code COMMAND tiny_game_exit_code_test
-             "$<TARGET_FILE:gta6rt>" "$<TARGET_FILE:tiny_game>")
+             "$<TARGET_FILE:palmetto>" "$<TARGET_FILE:tiny_game>")
     add_test(NAME run_tiny_game_abort_exit_codes COMMAND tiny_game_abort_test
-             "$<TARGET_FILE:gta6rt>" "$<TARGET_FILE:tiny_game>")
+             "$<TARGET_FILE:palmetto>" "$<TARGET_FILE:tiny_game>")
     # Without relocations it can only run at 0x140000000 (base_reservation.h), so passing means it got there; the
     # game's exact exit code comes back through the relaunch.
-    add_test(NAME run_tiny_game_fixed COMMAND gta6rt --run $<TARGET_FILE:tiny_game_fixed> -- hello 42)
+    add_test(NAME run_tiny_game_fixed COMMAND palmetto --run $<TARGET_FILE:tiny_game_fixed> -- hello 42)
     add_test(NAME run_tiny_game_fixed_exit_code COMMAND tiny_game_exit_code_test
-             "$<TARGET_FILE:gta6rt>" "$<TARGET_FILE:tiny_game_fixed>")
+             "$<TARGET_FILE:palmetto>" "$<TARGET_FILE:tiny_game_fixed>")
     # Two modes at once are refused before anything is mapped (#886). The stand-in game's own arguments are passed,
-    # so a gta6rt that ignored the conflict would run it, print "running" and exit 0.
+    # so a palmetto that ignored the conflict would run it, print "running" and exit 0.
     foreach(modes "dry-run;run" "dry-run;init" "init;run")
       string(REPLACE ";" "_" name "${modes}")
       list(TRANSFORM modes PREPEND "--")
-      add_test(NAME gta6rt_rejects_${name} COMMAND gta6rt ${modes} $<TARGET_FILE:tiny_game> -- hello 42)
-      set_tests_properties(gta6rt_rejects_${name} PROPERTIES
-        PASS_REGULAR_EXPRESSION "usage: gta6rt"
+      add_test(NAME palmetto_rejects_${name} COMMAND palmetto ${modes} $<TARGET_FILE:tiny_game> -- hello 42)
+      set_tests_properties(palmetto_rejects_${name} PROPERTIES
+        PASS_REGULAR_EXPRESSION "usage: palmetto"
         FAIL_REGULAR_EXPRESSION "running |module\\(s\\) mapped")
     endforeach()
     # The opt-in checks, one test each: thread_local on the game's threads, a C++ exception caught inside the image.
-    add_test(NAME run_tiny_game_tls COMMAND gta6rt --run $<TARGET_FILE:tiny_game> -- hello 42 tls)
-    add_test(NAME run_tiny_game_eh COMMAND gta6rt --run $<TARGET_FILE:tiny_game> -- hello 42 eh)
-    # BUILD-1457: the stack a game thread gets. gta6rt_stack reads SizeOfStackReserve from the built loader (nothing
+    add_test(NAME run_tiny_game_tls COMMAND palmetto --run $<TARGET_FILE:tiny_game> -- hello 42 tls)
+    add_test(NAME run_tiny_game_eh COMMAND palmetto --run $<TARGET_FILE:tiny_game> -- hello 42 eh)
+    # BUILD-1457: the stack a game thread gets. palmetto_stack reads SizeOfStackReserve from the built loader (nothing
     # is run); run_tiny_game_stack asks Windows, on the entry thread and on a thread created with dwStackSize 0.
-    add_test(NAME gta6rt_stack COMMAND "${CMAKE_COMMAND}"
-             "-DTOOL=$<TARGET_FILE:gta6rt>" "-DWANT=${GTA6RT_STACK}"
+    add_test(NAME palmetto_stack COMMAND "${CMAKE_COMMAND}"
+             "-DTOOL=$<TARGET_FILE:palmetto>" "-DWANT=${PALMETTO_STACK}"
              -P "${CMAKE_CURRENT_SOURCE_DIR}/test/check_stack_reserve.cmake")
-    add_test(NAME run_tiny_game_stack COMMAND gta6rt --run $<TARGET_FILE:tiny_game> -- hello 42 stack)
-    # GAME: is the game folder, absolute, when gta6rt is given a bare image name or `--game-dir .`.
+    add_test(NAME run_tiny_game_stack COMMAND palmetto --run $<TARGET_FILE:tiny_game> -- hello 42 stack)
+    # GAME: is the game folder, absolute, when palmetto is given a bare image name or `--game-dir .`.
     add_test(NAME run_tiny_game_dir COMMAND ${CMAKE_COMMAND}
-      "-DLOADER=$<TARGET_FILE:gta6rt>" "-DGUEST=$<TARGET_FILE:tiny_game>"
+      "-DLOADER=$<TARGET_FILE:palmetto>" "-DGUEST=$<TARGET_FILE:tiny_game>"
       "-DRUNNER=${CMAKE_CROSSCOMPILING_EMULATOR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/test/check_game_dir.cmake")
   endif()
   if(WIN32 AND TARGET root_signature_test)
@@ -1324,9 +1324,9 @@ if(BUILD_TESTING)
   endif()
 endif()
 
-if(TARGET gta6rt_d3d12_xs_rootsig)
-option(LEONIDA_D3D12_SHIM_TESTS "Build the standalone D3D12 root-signature shim test" OFF)
-if(LEONIDA_D3D12_SHIM_TESTS)
+if(TARGET palmetto_d3d12_xs_rootsig)
+option(PALMETTO_D3D12_SHIM_TESTS "Build the standalone D3D12 root-signature shim test" OFF)
+if(PALMETTO_D3D12_SHIM_TESTS)
   enable_testing()
   add_executable(d3d12_xs_root_signature_test
     test/d3d12_xs_root_signature_test.cpp
@@ -1338,7 +1338,7 @@ if(LEONIDA_D3D12_SHIM_TESTS)
   target_compile_definitions(d3d12_xs_root_signature_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_compile_options(d3d12_xs_root_signature_test PRIVATE /W4 /permissive- /EHsc /utf-8)
   target_link_options(d3d12_xs_root_signature_test PRIVATE /OPT:NOREF)
-  target_link_libraries(d3d12_xs_root_signature_test PRIVATE gta6rt_d3d12_xs_rootsig d3d12 dxgi)
+  target_link_libraries(d3d12_xs_root_signature_test PRIVATE palmetto_d3d12_xs_rootsig d3d12 dxgi)
   add_test(NAME d3d12_xs_root_signature COMMAND d3d12_xs_root_signature_test)
   set_tests_properties(d3d12_xs_root_signature PROPERTIES SKIP_RETURN_CODE 77)  # no WARP adapter (Wine)
 endif()
@@ -1353,10 +1353,10 @@ endif()
 
 # GPU test and pipeline tools load Vulkan at run time, so only the Vulkan headers are needed at build time.
 # Nothing is downloaded unless asked: set VULKAN_SDK, install the Vulkan headers, pass
-# -DLEONIDA_VULKAN_HEADERS_FETCH=ON to download the pinned Khronos Vulkan-Headers release once at configure time
+# -DPALMETTO_VULKAN_HEADERS_FETCH=ON to download the pinned Khronos Vulkan-Headers release once at configure time
 # (hash-checked), or pass -DFETCHCONTENT_SOURCE_DIR_VULKANHEADERS=<path> to use a local copy without downloading.
-option(LEONIDA_VULKAN_HEADERS_FETCH "Download the pinned Khronos Vulkan-Headers release if no Vulkan headers are found" OFF)
-option(LEONIDA_REQUIRE_VULKAN "Fail the configure instead of warning when no Vulkan headers are found" OFF)
+option(PALMETTO_VULKAN_HEADERS_FETCH "Download the pinned Khronos Vulkan-Headers release if no Vulkan headers are found" OFF)
+option(PALMETTO_REQUIRE_VULKAN "Fail the configure instead of warning when no Vulkan headers are found" OFF)
 find_package(Vulkan QUIET)
 if(NOT TARGET Vulkan::Headers)
   find_path(Vulkan_INCLUDE_DIR
@@ -1368,7 +1368,7 @@ if(NOT TARGET Vulkan::Headers)
     set_target_properties(Vulkan::Headers PROPERTIES
       INTERFACE_INCLUDE_DIRECTORIES "${Vulkan_INCLUDE_DIR}"
     )
-  elseif(LEONIDA_VULKAN_HEADERS_FETCH OR FETCHCONTENT_SOURCE_DIR_VULKANHEADERS)
+  elseif(PALMETTO_VULKAN_HEADERS_FETCH OR FETCHCONTENT_SOURCE_DIR_VULKANHEADERS)
     include(FetchContent)
     FetchContent_Declare(VulkanHeaders
       # vulkan-sdk-1.4.363.0 (same commit pinned in .github/workflows/runtime.yml)
@@ -1395,7 +1395,7 @@ if(TARGET Vulkan::Headers)
   add_executable(vk_shader_fma_test test/vk_shader_fma_test.cpp)
   target_link_libraries(vk_shader_fma_test PRIVATE Vulkan::Headers)
   add_test(NAME vk_shader_fma COMMAND vk_shader_fma_test)
-  # LEONIDA_VK_DEVICE names the GPU in every harness (docs/testing.md, "Choosing the GPU"): a filter that matches no
+  # PALMETTO_VK_DEVICE names the GPU in every harness (docs/testing.md, "Choosing the GPU"): a filter that matches no
   # device fails the run in vk_descriptor_bench and vk_sandbox too, instead of testing another GPU (TEST-1141).
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_FOUND)
@@ -1414,16 +1414,16 @@ if(TARGET Vulkan::Headers)
   # the main thread and every std::thread worker of the checker. AMD's Windows compiler (26.11.2) overflows that
   # on 26 of the corpus's mesh shaders, and 2 MB is still too little for compute shaders nested deeper than 16
   # (docs/pipeline_check.md, "Stack reserve"). Keep the number in step with scripts/build_runtime.ps1.
-  set(LEONIDA_PIPELINE_CHECK_STACK 8388608)
+  set(PALMETTO_PIPELINE_CHECK_STACK 8388608)
   if(WIN32)
     if(MSVC)
-      target_link_options(vk_pipeline_check PRIVATE /STACK:${LEONIDA_PIPELINE_CHECK_STACK})
+      target_link_options(vk_pipeline_check PRIVATE /STACK:${PALMETTO_PIPELINE_CHECK_STACK})
     else()
-      target_link_options(vk_pipeline_check PRIVATE -Wl,--stack,${LEONIDA_PIPELINE_CHECK_STACK})
+      target_link_options(vk_pipeline_check PRIVATE -Wl,--stack,${PALMETTO_PIPELINE_CHECK_STACK})
     endif()
   endif()
   if(BUILD_TESTING)
-    if(WIN32 AND LEONIDA_BUILD_WINDOWS_RUNTIME)
+    if(WIN32 AND PALMETTO_BUILD_WINDOWS_RUNTIME)
       # Real Win32 environment and DXGI names, with D3D12 device creation stubbed: no GPU commands or game files.
       # It includes the runtime's D3D12 shim headers, so it needs the same Windows SDK as the runtime.
       add_executable(host_adapter_test test/host_adapter_test.cpp)
@@ -1444,7 +1444,7 @@ if(TARGET Vulkan::Headers)
       # Reads SizeOfStackReserve from the built file; the program is not run, so it needs no emulator.
       add_test(NAME vk_pipeline_check_stack COMMAND "${CMAKE_COMMAND}"
                "-DTOOL=$<TARGET_FILE:vk_pipeline_check>"
-               "-DWANT=${LEONIDA_PIPELINE_CHECK_STACK}"
+               "-DWANT=${PALMETTO_PIPELINE_CHECK_STACK}"
                -P "${CMAKE_CURRENT_SOURCE_DIR}/test/check_stack_reserve.cmake")
     endif()
     add_test(NAME depth24_convert COMMAND depth24_convert_test)
@@ -1455,14 +1455,14 @@ if(TARGET Vulkan::Headers)
       set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 77)
     endforeach()
     # The XDXR BVH builder: the GPU writes every case, then tools/xdxr_bvh.py validates and traces them.
-    set(LEONIDA_XDXR_OUT "${CMAKE_CURRENT_BINARY_DIR}/xdxr_build_cases")
-    file(MAKE_DIRECTORY "${LEONIDA_XDXR_OUT}")
-    add_test(NAME xdxr_build COMMAND vk_xdxr_build_test "${LEONIDA_XDXR_OUT}")
+    set(PALMETTO_XDXR_OUT "${CMAKE_CURRENT_BINARY_DIR}/xdxr_build_cases")
+    file(MAKE_DIRECTORY "${PALMETTO_XDXR_OUT}")
+    add_test(NAME xdxr_build COMMAND vk_xdxr_build_test "${PALMETTO_XDXR_OUT}")
     set_tests_properties(xdxr_build PROPERTIES SKIP_RETURN_CODE 77 FIXTURES_SETUP xdxr_build_cases)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_FOUND)
       add_test(NAME xdxr_build_check COMMAND "${Python3_EXECUTABLE}" -I
-               "${CMAKE_CURRENT_SOURCE_DIR}/../tools/xdxr_bvh.py" check-build "${LEONIDA_XDXR_OUT}" --rays 1000)
+               "${CMAKE_CURRENT_SOURCE_DIR}/../tools/xdxr_bvh.py" check-build "${PALMETTO_XDXR_OUT}" --rays 1000)
       set_tests_properties(xdxr_build_check PROPERTIES FIXTURES_REQUIRED xdxr_build_cases SKIP_RETURN_CODE 77)
     endif()
   endif()
@@ -1483,7 +1483,7 @@ if(TARGET Vulkan::Headers)
     add_test(NAME vk_queue_query_sync COMMAND vk_queue_query_sync_test)
     set_tests_properties(vk_queue_query_sync PROPERTIES SKIP_RETURN_CODE 77)
   endif()
-  # With LEONIDA_VK_VALIDATION=1: synchronization validation reports a missing barrier (and not a present one), so
+  # With PALMETTO_VK_VALIDATION=1: synchronization validation reports a missing barrier (and not a present one), so
   # the other GPU tests' "0 validation errors" was checked by an active layer. 77 without validation or a device.
   add_executable(vk_sync_validation_selftest test/vk_sync_validation_selftest.cpp)
   target_link_libraries(vk_sync_validation_selftest PRIVATE Vulkan::Headers ${CMAKE_DL_LIBS})
@@ -1647,38 +1647,38 @@ if(TARGET Vulkan::Headers)
   # runtime/cmake/clang-cl-xwin.cmake) has no such prompt, so it is handed the header CMake finds.
   set(_stubs_header)
   set(_stubs_header_ok TRUE)
-  if(TARGET gta6rt AND CMAKE_CROSSCOMPILING)
-    find_file(LEONIDA_D3D12_HEADER d3d12.h)
-    if(LEONIDA_D3D12_HEADER)
-      set(_stubs_header --header "${LEONIDA_D3D12_HEADER}")
+  if(TARGET palmetto AND CMAKE_CROSSCOMPILING)
+    find_file(PALMETTO_D3D12_HEADER d3d12.h)
+    if(PALMETTO_D3D12_HEADER)
+      set(_stubs_header --header "${PALMETTO_D3D12_HEADER}")
     else()
       set(_stubs_header_ok FALSE)
       message(STATUS "d3d12.h not found (set CMAKE_INCLUDE_PATH): the D3D12 COM objects are not built")
     endif()
   endif()
-  if(TARGET gta6rt AND Python3_FOUND AND _stubs_header_ok)
-    set(LEONIDA_STUBS ${CMAKE_CURRENT_BINARY_DIR}/generated/d3d12_stubs.h)
+  if(TARGET palmetto AND Python3_FOUND AND _stubs_header_ok)
+    set(PALMETTO_STUBS ${CMAKE_CURRENT_BINARY_DIR}/generated/d3d12_stubs.h)
     add_custom_command(
-      OUTPUT ${LEONIDA_STUBS}
-      COMMAND "${Python3_EXECUTABLE}" -I ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_d3d12_stubs.py --out ${LEONIDA_STUBS}
+      OUTPUT ${PALMETTO_STUBS}
+      COMMAND "${Python3_EXECUTABLE}" -I ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_d3d12_stubs.py --out ${PALMETTO_STUBS}
               ${_stubs_header}
               ID3D12GraphicsCommandList8 ID3D12CommandQueue ID3D12CommandAllocator ID3D12Fence1
               ID3D12Device11 ID3D12DescriptorHeap ID3D12Heap ID3D12Resource ID3D12QueryHeap ID3D12RootSignature
               ID3D12PipelineState ID3D12CommandSignature ID3D12PipelineLibrary1 ID3D12ShaderCacheSession
-      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_d3d12_stubs.py ${LEONIDA_D3D12_HEADER}
+      DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../tools/gen_d3d12_stubs.py ${PALMETTO_D3D12_HEADER}
       COMMENT "Generating D3D12 COM stubs"
       VERBATIM)
-    add_library(gta6rt_d3d12_com STATIC shims/d3d12_com.cpp shims/d3d12_vulkan_device.cpp shims/d3d12_xs_device.cpp shims/xbox_present.cpp
-                shims/dxgi_com.cpp src/graphics_record.cpp src/graphics_pso.cpp ${LEONIDA_STUBS})   # d3d12_vulkan_device.cpp reads the PC device behind the proxy (#224) and its native graphics-stage branch resolves the slot-57 record through src/graphics_pso.cpp
-    target_include_directories(gta6rt_d3d12_com PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
-    target_link_libraries(gta6rt_d3d12_com PUBLIC Vulkan::Headers gta6rt_root_signature)
-    target_compile_definitions(gta6rt_d3d12_com PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    add_library(palmetto_d3d12_com STATIC shims/d3d12_com.cpp shims/d3d12_vulkan_device.cpp shims/d3d12_xs_device.cpp shims/xbox_present.cpp
+                shims/dxgi_com.cpp src/graphics_record.cpp src/graphics_pso.cpp ${PALMETTO_STUBS})   # d3d12_vulkan_device.cpp reads the PC device behind the proxy (#224) and its native graphics-stage branch resolves the slot-57 record through src/graphics_pso.cpp
+    target_include_directories(palmetto_d3d12_com PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+    target_link_libraries(palmetto_d3d12_com PUBLIC Vulkan::Headers palmetto_root_signature)
+    target_compile_definitions(palmetto_d3d12_com PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     # /bigobj: a Debug build of d3d12_vulkan_device.cpp has more sections than a COFF object holds by default
     # (fatal error C1128), because without optimisation every inline function keeps its own COMDAT.
-    target_compile_options(gta6rt_d3d12_com PRIVATE /W4 /permissive- /utf-8 /bigobj)
+    target_compile_options(palmetto_d3d12_com PRIVATE /W4 /permissive- /utf-8 /bigobj)
 
     add_executable(d3d12_com_test test/d3d12_com_test.cpp)
-    target_link_libraries(d3d12_com_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_com_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_com_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_com_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_com COMMAND d3d12_com_test)
@@ -1686,14 +1686,14 @@ if(TARGET Vulkan::Headers)
 
     # Where the device finds its translated shaders (shader_path.txt, a path that is not UTF-8). No GPU.
     add_executable(d3d12_shader_path_test test/d3d12_shader_path_test.cpp)
-    target_link_libraries(d3d12_shader_path_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_shader_path_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_shader_path_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_shader_path_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_shader_path COMMAND d3d12_shader_path_test)
 
     # Multi-threaded concurrent submissions across two D3D12 queues + resource creation/destruction churn.
     add_executable(d3d12_multithread_test test/d3d12_multithread_test.cpp)
-    target_link_libraries(d3d12_multithread_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_multithread_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_multithread_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_multithread_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_multithread COMMAND d3d12_multithread_test)
@@ -1702,19 +1702,19 @@ if(TARGET Vulkan::Headers)
     set_tests_properties(d3d12_multithread PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
     # Several threads make the first CheckFeatureSupport(D3D12_OPTIONS1) call of a new device at the same time.
     add_executable(d3d12_options1_first_use_test test/d3d12_options1_first_use_test.cpp)
-    target_link_libraries(d3d12_options1_first_use_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_options1_first_use_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_options1_first_use_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_options1_first_use_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_options1_first_use COMMAND d3d12_options1_first_use_test)
     set_tests_properties(d3d12_options1_first_use PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     # A queued Wait must not block a Signal submitted by another D3D12 queue.
     add_executable(d3d12_queue_wait_test test/d3d12_queue_wait_test.cpp)
-    target_link_libraries(d3d12_queue_wait_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_queue_wait_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_queue_wait_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_queue_wait_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_queue_wait COMMAND d3d12_queue_wait_test)
     add_executable(d3d12_noop_copy_test test/d3d12_noop_copy_test.cpp)
-    target_link_libraries(d3d12_noop_copy_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_noop_copy_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_noop_copy_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_noop_copy_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_noop_copy COMMAND d3d12_noop_copy_test)
@@ -1724,14 +1724,14 @@ if(TARGET Vulkan::Headers)
     set_tests_properties(d3d12_queue_wait_timeout PROPERTIES SKIP_RETURN_CODE 77 WILL_FAIL TRUE TIMEOUT 10)
     # ExecuteCommandLists refuses a list whose type isn't the queue's (debug-layer message 836).
     add_executable(d3d12_queue_list_type_test test/d3d12_queue_list_type_test.cpp)
-    target_link_libraries(d3d12_queue_list_type_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_queue_list_type_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_queue_list_type_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_queue_list_type_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_queue_list_type COMMAND d3d12_queue_list_type_test)
     set_tests_properties(d3d12_queue_list_type PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 30)
     # Cross-device ownership validation: Signal, Wait, SetEventOnMultipleFenceCompletion, ExecuteCommandLists, ExecuteBundle.
     add_executable(d3d12_cross_device_validation_test test/d3d12_cross_device_validation_test.cpp)
-    target_link_libraries(d3d12_cross_device_validation_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_cross_device_validation_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_cross_device_validation_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_cross_device_validation_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_cross_device_validation COMMAND d3d12_cross_device_validation_test)
@@ -1740,7 +1740,7 @@ if(TARGET Vulkan::Headers)
     # Wait-before-Signal with a texture and a buffer handed over between the COPY, COMPUTE and DIRECT queues, in every
     # submission order, on the layer and on the host runtime (docs/d3d12_vulkan.md section 4.4).
     add_executable(d3d12_queue_handover_test test/d3d12_queue_handover_test.cpp)
-    target_link_libraries(d3d12_queue_handover_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_queue_handover_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_queue_handover_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_queue_handover_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_queue_handover COMMAND d3d12_queue_handover_test)
@@ -1755,7 +1755,7 @@ if(TARGET Vulkan::Headers)
     # More D3D12 queues than Vulkan queues: they share VkQueues, keeping fences and Wait-before-Signal (section 4.4).
     # The _one_queue runs make every GPU look like the Intel UHD 770 (one family, one VkQueue): every queue shares it.
     add_executable(d3d12_queue_share_test test/d3d12_queue_share_test.cpp)
-    target_link_libraries(d3d12_queue_share_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_queue_share_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_queue_share_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_queue_share_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_queue_share COMMAND d3d12_queue_share_test)
@@ -1765,7 +1765,7 @@ if(TARGET Vulkan::Headers)
     add_test(NAME d3d12_queue_wait_one_queue COMMAND d3d12_queue_wait_test)
     set_tests_properties(d3d12_queue_wait_one_queue PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
     set_tests_properties(d3d12_queue_share_one_queue d3d12_queue_wait_one_queue PROPERTIES
-                         ENVIRONMENT "LEONIDA_VK_MAX_QUEUES_PER_FAMILY=1;LEONIDA_VK_GRAPHICS_FAMILY_ONLY=1")
+                         ENVIRONMENT "PALMETTO_VK_MAX_QUEUES_PER_FAMILY=1;PALMETTO_VK_GRAPHICS_FAMILY_ONLY=1")
     # A misspelt case or count is refused with the usage line (exit code 2) before a device exists, instead of
     # passing with nothing run. No GPU needed.
     set(_share_bad_arguments "case_typo|--case|typo" "iterations_zero|--iterations|0"
@@ -1781,23 +1781,23 @@ if(TARGET Vulkan::Headers)
     # XDXR acceleration structures through BuildRaytracingAccelerationStructure (docs/d3d12_vulkan.md 4.8): the
     # device builds them, tools/xdxr_bvh.py checks them.
     add_executable(d3d12_xdxr_rt_test test/d3d12_xdxr_rt_test.cpp)
-    target_link_libraries(d3d12_xdxr_rt_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_xdxr_rt_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_xdxr_rt_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_xdxr_rt_test PRIVATE /W4 /permissive- /utf-8)
-    set(LEONIDA_D3D12_XDXR_OUT "${CMAKE_CURRENT_BINARY_DIR}/d3d12_xdxr_cases")
-    file(MAKE_DIRECTORY "${LEONIDA_D3D12_XDXR_OUT}")
-    add_test(NAME d3d12_xdxr_rt COMMAND d3d12_xdxr_rt_test "${LEONIDA_D3D12_XDXR_OUT}")
+    set(PALMETTO_D3D12_XDXR_OUT "${CMAKE_CURRENT_BINARY_DIR}/d3d12_xdxr_cases")
+    file(MAKE_DIRECTORY "${PALMETTO_D3D12_XDXR_OUT}")
+    add_test(NAME d3d12_xdxr_rt COMMAND d3d12_xdxr_rt_test "${PALMETTO_D3D12_XDXR_OUT}")
     set_tests_properties(d3d12_xdxr_rt PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 FIXTURES_SETUP d3d12_xdxr_cases)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_FOUND)
       add_test(NAME d3d12_xdxr_rt_check COMMAND "${Python3_EXECUTABLE}" -I
-               "${CMAKE_CURRENT_SOURCE_DIR}/../tools/xdxr_bvh.py" check-build "${LEONIDA_D3D12_XDXR_OUT}" --rays 1000)
+               "${CMAKE_CURRENT_SOURCE_DIR}/../tools/xdxr_bvh.py" check-build "${PALMETTO_D3D12_XDXR_OUT}" --rays 1000)
       set_tests_properties(d3d12_xdxr_rt_check PROPERTIES FIXTURES_REQUIRED d3d12_xdxr_cases SKIP_RETURN_CODE 77)
     endif()
 
     # GCL8's QueryInterface and its one method need an allocator and a list, not a Vulkan device.
     add_executable(d3d12_gcl8_test test/d3d12_gcl8_test.cpp)
-    target_link_libraries(d3d12_gcl8_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_gcl8_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_gcl8_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_gcl8_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_gcl8 COMMAND d3d12_gcl8_test)
@@ -1812,20 +1812,20 @@ if(TARGET Vulkan::Headers)
 
     # The Vulkan device behind the Xbox-ABI proxy, end to end.
     add_executable(d3d12_vulkan_device_test test/d3d12_vulkan_device_test.cpp)
-    target_link_libraries(d3d12_vulkan_device_test PRIVATE gta6rt_d3d12_com dxguid)  # IID_ID3D12MetaCommand (#1440)
+    target_link_libraries(d3d12_vulkan_device_test PRIVATE palmetto_d3d12_com dxguid)  # IID_ID3D12MetaCommand (#1440)
     target_compile_definitions(d3d12_vulkan_device_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_vulkan_device_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_vulkan_device COMMAND d3d12_vulkan_device_test)
 
     add_executable(d3d12_buffer_tiles_test test/d3d12_buffer_tiles_test.cpp)
-    target_link_libraries(d3d12_buffer_tiles_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_buffer_tiles_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_buffer_tiles_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_buffer_tiles_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_buffer_tiles COMMAND d3d12_buffer_tiles_test)
     set_tests_properties(d3d12_buffer_tiles PROPERTIES SKIP_RETURN_CODE 77
                          FAIL_REGULAR_EXPRESSION "Validation Error;VUID-")
     add_executable(d3d12_texture_tiles_test test/d3d12_texture_tiles_test.cpp)
-    target_link_libraries(d3d12_texture_tiles_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_texture_tiles_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_texture_tiles_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_texture_tiles_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_texture_tiles COMMAND d3d12_texture_tiles_test)
@@ -1834,20 +1834,20 @@ if(TARGET Vulkan::Headers)
 
     # DXR acceleration-structure prebuild and command-list recording validation parity test.
     add_executable(d3d12_dxr_validation_test test/d3d12_dxr_validation_test.cpp)
-    target_link_libraries(d3d12_dxr_validation_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_dxr_validation_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_dxr_validation_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_dxr_validation_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_dxr_validation COMMAND d3d12_dxr_validation_test)
     add_test(NAME d3d12_dxr_validation_khr COMMAND d3d12_dxr_validation_test)
     set_tests_properties(d3d12_dxr_validation d3d12_dxr_validation_khr PROPERTIES SKIP_RETURN_CODE 77
                          FAIL_REGULAR_EXPRESSION "Validation Error;VUID-")
-    set_tests_properties(d3d12_dxr_validation_khr PROPERTIES ENVIRONMENT "LEONIDA_RT_AS=khr")
+    set_tests_properties(d3d12_dxr_validation_khr PROPERTIES ENVIRONMENT "PALMETTO_RT_AS=khr")
 
     # D3D12 permits UpdateTileMappings on DIRECT/COPY/COMPUTE and a sparse buffer must remain
     # accessible across their selected Vulkan families. The optional API-dump check catches an
     # EXCLUSIVE VkBuffer even on drivers that happen to return correct bytes without ownership barriers.
     add_executable(d3d12_sparse_queue_family_test test/d3d12_sparse_queue_family_test.cpp)
-    target_link_libraries(d3d12_sparse_queue_family_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_sparse_queue_family_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_sparse_queue_family_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_sparse_queue_family_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_sparse_queue_family COMMAND d3d12_sparse_queue_family_test)
@@ -1862,7 +1862,7 @@ if(TARGET Vulkan::Headers)
     set_tests_properties(d3d12_vulkan_device PROPERTIES SKIP_RETURN_CODE 77)
 
     add_executable(d3d12_texture1d_test test/d3d12_texture1d_test.cpp)
-    target_link_libraries(d3d12_texture1d_test PRIVATE gta6rt_d3d12_com dxguid)
+    target_link_libraries(d3d12_texture1d_test PRIVATE palmetto_d3d12_com dxguid)
     target_compile_definitions(d3d12_texture1d_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_texture1d_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_texture1d COMMAND d3d12_texture1d_test)
@@ -1870,7 +1870,7 @@ if(TARGET Vulkan::Headers)
 
     # Placed 1D and 3D textures against the host runtime and WARP, and a copy round trip through them.
     add_executable(d3d12_placed_dimensions_test test/d3d12_placed_dimensions_test.cpp)
-    target_link_libraries(d3d12_placed_dimensions_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_placed_dimensions_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_placed_dimensions_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_placed_dimensions_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_placed_dimensions COMMAND d3d12_placed_dimensions_test)
@@ -1879,7 +1879,7 @@ if(TARGET Vulkan::Headers)
 
     # FORMAT_SUPPORT of the depth- and stencil-plane view formats and comparison sampling, against the host runtime.
     add_executable(d3d12_depth_view_format_support_test test/d3d12_depth_view_format_support_test.cpp)
-    target_link_libraries(d3d12_depth_view_format_support_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_depth_view_format_support_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_depth_view_format_support_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_depth_view_format_support_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_depth_view_format_support COMMAND d3d12_depth_view_format_support_test)
@@ -1887,7 +1887,7 @@ if(TARGET Vulkan::Headers)
 
     # A placed buffer keeps its heap's arena range after the application releases the heap.
     add_executable(d3d12_placed_heap_lifetime_test test/d3d12_placed_heap_lifetime_test.cpp)
-    target_link_libraries(d3d12_placed_heap_lifetime_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_placed_heap_lifetime_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_placed_heap_lifetime_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_placed_heap_lifetime_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_placed_heap_lifetime COMMAND d3d12_placed_heap_lifetime_test)
@@ -1896,64 +1896,64 @@ if(TARGET Vulkan::Headers)
 
     # ClearUnorderedAccessViewUint/Float on buffers and textures, read back through D3D12.
     add_executable(d3d12_uav_clear_test test/d3d12_uav_clear_test.cpp)
-    target_link_libraries(d3d12_uav_clear_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_uav_clear_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_uav_clear_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_uav_clear_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_uav_clear COMMAND d3d12_uav_clear_test)
     set_tests_properties(d3d12_uav_clear PROPERTIES SKIP_RETURN_CODE 77)
 
     add_executable(d3d12_short_uav_clear_test test/d3d12_short_uav_clear_test.cpp)
-    target_link_libraries(d3d12_short_uav_clear_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_short_uav_clear_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_short_uav_clear_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_short_uav_clear_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_short_uav_clear COMMAND d3d12_short_uav_clear_test)
     set_tests_properties(d3d12_short_uav_clear PROPERTIES SKIP_RETURN_CODE 77
-      ENVIRONMENT "LEONIDA_HOST_ADAPTER=warp")
+      ENVIRONMENT "PALMETTO_HOST_ADAPTER=warp")
 
     # Emulation of R9G9B9E5_SHAREDEXP UAV textures as mutable R32_UINT on GPUs without E5B9G9R9 storage:
     # format support, 1D/2D/3D/reserved creation, SRV/UAV T#s, WARP differential UAV clears, cross-backing copies,
     # and set-0 storage write -> E5B9G9R9 sampled HDR round-trip.
     add_executable(d3d12_d24_support_test test/d3d12_d24_support_test.cpp)
-    target_link_libraries(d3d12_d24_support_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_d24_support_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_d24_support_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_d24_support_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_d24_support COMMAND d3d12_d24_support_test)
     set_tests_properties(d3d12_d24_support PROPERTIES SKIP_RETURN_CODE 77)
     add_executable(d3d12_b5g5r5a1_uav_test test/d3d12_b5g5r5a1_uav_test.cpp)
-    target_link_libraries(d3d12_b5g5r5a1_uav_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_b5g5r5a1_uav_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_b5g5r5a1_uav_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_b5g5r5a1_uav_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_b5g5r5a1_uav COMMAND d3d12_b5g5r5a1_uav_test)
     set_tests_properties(d3d12_b5g5r5a1_uav PROPERTIES SKIP_RETURN_CODE 77)
     add_executable(d3d12_srgb_uav_test test/d3d12_srgb_uav_test.cpp)
-    target_link_libraries(d3d12_srgb_uav_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_srgb_uav_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_srgb_uav_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_srgb_uav_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_srgb_uav COMMAND d3d12_srgb_uav_test)
     set_tests_properties(d3d12_srgb_uav PROPERTIES SKIP_RETURN_CODE 77)  # native sRGB storage, no Vulkan GPU, or Wine
     add_executable(d3d12_r9g9b9e5_uav_test test/d3d12_r9g9b9e5_uav_test.cpp)
-    target_link_libraries(d3d12_r9g9b9e5_uav_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_r9g9b9e5_uav_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_r9g9b9e5_uav_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_r9g9b9e5_uav_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_r9g9b9e5_uav COMMAND d3d12_r9g9b9e5_uav_test)
     set_tests_properties(d3d12_r9g9b9e5_uav PROPERTIES SKIP_RETURN_CODE 77)
     if(Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
-      set(LEONIDA_TEST_CS_R9G9B9E5_UAV ${CMAKE_CURRENT_BINARY_DIR}/generated/cs_r9g9b9e5_uav.spv)
+      set(PALMETTO_TEST_CS_R9G9B9E5_UAV ${CMAKE_CURRENT_BINARY_DIR}/generated/cs_r9g9b9e5_uav.spv)
       add_custom_command(
-        OUTPUT ${LEONIDA_TEST_CS_R9G9B9E5_UAV}
-        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${LEONIDA_TEST_CS_R9G9B9E5_UAV}
+        OUTPUT ${PALMETTO_TEST_CS_R9G9B9E5_UAV}
+        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${PALMETTO_TEST_CS_R9G9B9E5_UAV}
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/cs_r9g9b9e5_uav.comp
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/cs_r9g9b9e5_uav.comp
         COMMENT "Compiling cs_r9g9b9e5_uav.comp"
         VERBATIM)
-      target_sources(d3d12_r9g9b9e5_uav_test PRIVATE ${LEONIDA_TEST_CS_R9G9B9E5_UAV})
+      target_sources(d3d12_r9g9b9e5_uav_test PRIVATE ${PALMETTO_TEST_CS_R9G9B9E5_UAV})
       target_compile_definitions(d3d12_r9g9b9e5_uav_test PRIVATE
-        LEONIDA_TEST_CS_R9G9B9E5_UAV_SPV="${LEONIDA_TEST_CS_R9G9B9E5_UAV}")
+        PALMETTO_TEST_CS_R9G9B9E5_UAV_SPV="${PALMETTO_TEST_CS_R9G9B9E5_UAV}")
     endif()
 
     # Debug markers as VK_EXT_debug_utils labels, and private data on every object (D3D-24).
     add_executable(d3d12_debug_markers_test test/d3d12_debug_markers_test.cpp)
-    target_link_libraries(d3d12_debug_markers_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_debug_markers_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_debug_markers_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_debug_markers_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_debug_markers COMMAND d3d12_debug_markers_test)
@@ -1962,7 +1962,7 @@ if(TARGET Vulkan::Headers)
     # Existing-memory heaps and lifetime trackers: the arguments the host refuses (OpenExistingHeapFromAddress,
     # OpenExistingHeapFromFileMapping, CreateLifetimeTracker).
     add_executable(d3d12_existing_heap_test test/d3d12_existing_heap_test.cpp)
-    target_link_libraries(d3d12_existing_heap_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_existing_heap_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_existing_heap_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_existing_heap_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_existing_heap COMMAND d3d12_existing_heap_test)
@@ -1970,7 +1970,7 @@ if(TARGET Vulkan::Headers)
     # Slot 133 on untouched xmem physical pages: committed through the pages hook, then imported. xmem.cpp and
     # registry.cpp are compiled in, as xmem_test does, to reach the registered XMem* exports.
     add_executable(d3d12_xmem_placed_test test/d3d12_xmem_placed_test.cpp shims/xmem.cpp shims/registry.cpp)
-    target_link_libraries(d3d12_xmem_placed_test PRIVATE gta6rt_d3d12_com d3d12 dxgi psapi)
+    target_link_libraries(d3d12_xmem_placed_test PRIVATE palmetto_d3d12_com d3d12 dxgi psapi)
     target_compile_definitions(d3d12_xmem_placed_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_xmem_placed_test PRIVATE /W4 /permissive- /utf-8)
     target_link_options(d3d12_xmem_placed_test PRIVATE /OPT:NOREF)
@@ -1979,20 +1979,20 @@ if(TARGET Vulkan::Headers)
 
     # Fences and timing (D3D-30): multiple-fence waits, clock calibration, adapter LUID, custom heap properties.
     add_executable(d3d12_fence_timing_test test/d3d12_fence_timing_test.cpp)
-    target_link_libraries(d3d12_fence_timing_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_fence_timing_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_fence_timing_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_fence_timing_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_fence_timing COMMAND d3d12_fence_timing_test)
     set_tests_properties(d3d12_fence_timing PROPERTIES SKIP_RETURN_CODE 77)
     # Fence events the host runtime sets or refuses (released fences, no fences), compared with the host devices.
     add_executable(d3d12_fence_events_test test/d3d12_fence_events_test.cpp)
-    target_link_libraries(d3d12_fence_events_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_fence_events_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_fence_events_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_fence_events_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_fence_events COMMAND d3d12_fence_events_test)
     set_tests_properties(d3d12_fence_events PROPERTIES SKIP_RETURN_CODE 77)
     add_executable(d3d12_fence_device_lost_counter_test test/d3d12_fence_device_lost_counter_test.cpp)
-    target_link_libraries(d3d12_fence_device_lost_counter_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_fence_device_lost_counter_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_fence_device_lost_counter_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_fence_device_lost_counter_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_fence_device_lost_counter COMMAND d3d12_fence_device_lost_counter_test)
@@ -2000,7 +2000,7 @@ if(TARGET Vulkan::Headers)
     # Xbox-ABI queue and fence proxies behind the device proxy, on the host runtime (WARP, a hardware adapter) and
     # on the Vulkan device: forwarding, refusal past the public chain, fence unwrapping. 77: no device at all.
     add_executable(queue_proxy_test test/queue_proxy_test.cpp)
-    target_link_libraries(queue_proxy_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(queue_proxy_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(queue_proxy_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(queue_proxy_test PRIVATE /W4 /permissive- /utf-8 /EHsc)
     add_test(NAME queue_proxy COMMAND queue_proxy_test)
@@ -2008,7 +2008,7 @@ if(TARGET Vulkan::Headers)
     # Xbox-ABI command allocator proxies (device slot 9) on the Vulkan device, and the unwrapped PC allocator on the
     # host runtime: forwarding, refused tail, guard region, lists and GPU copies on the proxy. 77: no device at all.
     add_executable(allocator_proxy_test test/allocator_proxy_test.cpp)
-    target_link_libraries(allocator_proxy_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(allocator_proxy_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(allocator_proxy_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(allocator_proxy_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME allocator_proxy COMMAND allocator_proxy_test)
@@ -2016,13 +2016,13 @@ if(TARGET Vulkan::Headers)
     # IDXGIDevice1 on the device proxy (the GDKX boot step: QueryInterface, GetAdapter, EnumOutputs), on the host
     # runtime and on the Vulkan device: COM identity with the device, the adapter's LUID. 77: no device at all.
     add_executable(dxgi_device_test test/dxgi_device_test.cpp)
-    target_link_libraries(dxgi_device_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(dxgi_device_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(dxgi_device_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(dxgi_device_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME dxgi_device COMMAND dxgi_device_test)
     set_tests_properties(dxgi_device PROPERTIES SKIP_RETURN_CODE 77)
     add_executable(dxgi_host_answers_test test/dxgi_host_answers_test.cpp)
-    target_link_libraries(dxgi_host_answers_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(dxgi_host_answers_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(dxgi_host_answers_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(dxgi_host_answers_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME dxgi_host_answers COMMAND dxgi_host_answers_test)
@@ -2034,13 +2034,13 @@ if(TARGET Vulkan::Headers)
     add_test(NAME d3d12_fence_waiter COMMAND d3d12_fence_waiter_test)
     # The 1/2/3 method variants (D3D-28) against the methods they wrap, on the Vulkan device directly.
     add_executable(d3d12_method_variants_test test/d3d12_method_variants_test.cpp)
-    target_link_libraries(d3d12_method_variants_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_method_variants_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_method_variants_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_method_variants_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_method_variants COMMAND d3d12_method_variants_test)
     # ID3D12Device9::CreateShaderCacheSession, ID3D12ShaderCacheSession and ShaderCacheControl (D3D-34).
     add_executable(d3d12_shader_cache_test test/d3d12_shader_cache_test.cpp)
-    target_link_libraries(d3d12_shader_cache_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_shader_cache_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_shader_cache_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_shader_cache_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_shader_cache COMMAND d3d12_shader_cache_test)
@@ -2049,7 +2049,7 @@ if(TARGET Vulkan::Headers)
     # ID3D12Object private data (GetPrivateData, SetPrivateData, SetPrivateDataInterface, SetName) compared with
     # the host runtime's answers on the device and four child objects.
     add_executable(d3d12_private_data_test test/d3d12_private_data_test.cpp)
-    target_link_libraries(d3d12_private_data_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_private_data_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_private_data_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_private_data_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_private_data COMMAND d3d12_private_data_test)
@@ -2057,7 +2057,7 @@ if(TARGET Vulkan::Headers)
 
     # CreateSampler2 (D3D-28) against CreateSampler, and its refusals against the host's PC runtime.
     add_executable(d3d12_sampler2_test test/d3d12_sampler2_test.cpp)
-    target_link_libraries(d3d12_sampler2_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_sampler2_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_sampler2_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_sampler2_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_sampler2 COMMAND d3d12_sampler2_test)
@@ -2067,7 +2067,7 @@ if(TARGET Vulkan::Headers)
     # and (where glslangValidator is found) a compute shader the test runs on the device's bindless set, which
     # finds a T# and an S# through the hash table and samples. The shader is GLSL, compiled here.
     add_executable(d3d12_descriptor_test test/d3d12_descriptor_test.cpp)
-    target_link_libraries(d3d12_descriptor_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_descriptor_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_descriptor_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_descriptor_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_descriptor COMMAND d3d12_descriptor_test)
@@ -2082,19 +2082,19 @@ if(TARGET Vulkan::Headers)
         target_sources(d3d12_descriptor_test PRIVATE ${binary})
         target_compile_definitions(d3d12_descriptor_test PRIVATE ${definition}="${binary}")
       endfunction()
-      descriptor_test_shader(cs_sample.comp LEONIDA_TEST_CS_SAMPLE_SPV)
-      descriptor_test_shader(cs_sample.comp LEONIDA_TEST_GATHER_ALPHA_SPV -DTEST_GATHER_ALPHA=1)
-      descriptor_test_shader(cs_sample.comp LEONIDA_TEST_MS_FLOAT_SPV -DTEST_MS_FLOAT=1)
-      descriptor_test_shader(cs_sample.comp LEONIDA_TEST_MS_UINT_SPV -DTEST_MS_UINT=1)
-      descriptor_test_shader(cs_sample.comp LEONIDA_TEST_MS_SINT_SPV -DTEST_MS_SINT=1)
-      descriptor_test_shader(msaa_seed.vert LEONIDA_TEST_MSAA_VERT_SPV)
-      descriptor_test_shader(msaa_seed.frag LEONIDA_TEST_MSAA_FRAG_SPV)
+      descriptor_test_shader(cs_sample.comp PALMETTO_TEST_CS_SAMPLE_SPV)
+      descriptor_test_shader(cs_sample.comp PALMETTO_TEST_GATHER_ALPHA_SPV -DTEST_GATHER_ALPHA=1)
+      descriptor_test_shader(cs_sample.comp PALMETTO_TEST_MS_FLOAT_SPV -DTEST_MS_FLOAT=1)
+      descriptor_test_shader(cs_sample.comp PALMETTO_TEST_MS_UINT_SPV -DTEST_MS_UINT=1)
+      descriptor_test_shader(cs_sample.comp PALMETTO_TEST_MS_SINT_SPV -DTEST_MS_SINT=1)
+      descriptor_test_shader(msaa_seed.vert PALMETTO_TEST_MSAA_VERT_SPV)
+      descriptor_test_shader(msaa_seed.frag PALMETTO_TEST_MSAA_FRAG_SPV)
     else()
       message(STATUS "glslangValidator not found: d3d12_descriptor_test skips its shader")
     endif()
 
     add_executable(d3d12_predicated_copy_test test/d3d12_predicated_copy_test.cpp)
-    target_link_libraries(d3d12_predicated_copy_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_predicated_copy_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_predicated_copy_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_predicated_copy_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_predicated_copy COMMAND d3d12_predicated_copy_test)
@@ -2110,9 +2110,9 @@ if(TARGET Vulkan::Headers)
         COMMENT "Compiling the counted indirect dispatch test shader" VERBATIM)
       add_executable(d3d12_indirect_dispatch_count_test test/d3d12_indirect_dispatch_count_test.cpp
         ${_indirect_count_spv})
-      target_link_libraries(d3d12_indirect_dispatch_count_test PRIVATE gta6rt_d3d12_com d3d12 dxgi version)
+      target_link_libraries(d3d12_indirect_dispatch_count_test PRIVATE palmetto_d3d12_com d3d12 dxgi version)
       target_compile_definitions(d3d12_indirect_dispatch_count_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-        LEONIDA_TEST_INDIRECT_COUNT_SPV="${_indirect_count_spv}")
+        PALMETTO_TEST_INDIRECT_COUNT_SPV="${_indirect_count_spv}")
       target_compile_options(d3d12_indirect_dispatch_count_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_indirect_dispatch_count COMMAND d3d12_indirect_dispatch_count_test)
       set_tests_properties(d3d12_indirect_dispatch_count PROPERTIES SKIP_RETURN_CODE 77)
@@ -2120,7 +2120,7 @@ if(TARGET Vulkan::Headers)
 
     # What Close returns after one recorded call, against WARP; today's differences are listed in the test.
     add_executable(d3d12_close_parity_test test/d3d12_close_parity_test.cpp)
-    target_link_libraries(d3d12_close_parity_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_close_parity_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_close_parity_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_close_parity_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_close_parity COMMAND d3d12_close_parity_test)
@@ -2128,7 +2128,7 @@ if(TARGET Vulkan::Headers)
 
     # ExecuteIndirect recording-time Close() parity against live WARP and hardware D3D12, plus GPU dispatch sanity.
     add_executable(d3d12_execute_indirect_validation_test test/d3d12_execute_indirect_validation_test.cpp)
-    target_link_libraries(d3d12_execute_indirect_validation_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_execute_indirect_validation_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_execute_indirect_validation_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_execute_indirect_validation_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_execute_indirect_validation COMMAND d3d12_execute_indirect_validation_test)
@@ -2138,7 +2138,7 @@ if(TARGET Vulkan::Headers)
 
     # Set{Compute,Graphics}Root* closed-list, zero-count null, CBV alignment, and foreign root signature parity.
     add_executable(d3d12_root_args_validation_test test/d3d12_root_args_validation_test.cpp)
-    target_link_libraries(d3d12_root_args_validation_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_root_args_validation_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_root_args_validation_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_root_args_validation_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_root_args_validation COMMAND d3d12_root_args_validation_test)
@@ -2148,7 +2148,7 @@ if(TARGET Vulkan::Headers)
 
     # ClearState predication reset (GPU readback) + SetPredication / AtomicCopyBuffer Close() parity against WARP & HW.
     add_executable(d3d12_predication_atomic_copy_test test/d3d12_predication_atomic_copy_test.cpp)
-    target_link_libraries(d3d12_predication_atomic_copy_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_predication_atomic_copy_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_predication_atomic_copy_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_predication_atomic_copy_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_predication_atomic_copy COMMAND d3d12_predication_atomic_copy_test)
@@ -2159,7 +2159,7 @@ if(TARGET Vulkan::Headers)
 
     # Differential regression: run explicitly (requires Vulkan hardware and Windows WARP).
     add_executable(d3d12_clear_test test/d3d12_clear_test.cpp)
-    target_link_libraries(d3d12_clear_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_clear_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_clear_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_clear_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_rgb9e5_rtv COMMAND d3d12_clear_test --rgb9e5)
@@ -2169,13 +2169,13 @@ if(TARGET Vulkan::Headers)
 
     # Synthetic typed-view readbacks against Windows WARP; run explicitly on a Vulkan GPU.
     add_executable(d3d12_typeless_rtv_test test/d3d12_typeless_rtv_test.cpp)
-    target_link_libraries(d3d12_typeless_rtv_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_typeless_rtv_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_typeless_rtv_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_typeless_rtv_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_typeless_rtv COMMAND d3d12_typeless_rtv_test)
     # 1D render targets and depth buffers: creation against the host and WARP, clears read back against WARP.
     add_executable(d3d12_texture1d_target_test test/d3d12_texture1d_target_test.cpp)
-    target_link_libraries(d3d12_texture1d_target_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_texture1d_target_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_texture1d_target_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_texture1d_target_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_texture1d_target COMMAND d3d12_texture1d_target_test)
@@ -2184,7 +2184,7 @@ if(TARGET Vulkan::Headers)
     # ArraySize -1 in array RTVs and DSVs (every slice from the first on), against the host on the same adapter
     # and WARP.
     add_executable(d3d12_view_slices_test test/d3d12_view_slices_test.cpp)
-    target_link_libraries(d3d12_view_slices_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_view_slices_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_view_slices_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_view_slices_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_view_slices COMMAND d3d12_view_slices_test)
@@ -2193,15 +2193,15 @@ if(TARGET Vulkan::Headers)
     # Typed RTV clears and draws of every TYPELESS color family against the host on the same adapter and WARP
     # (D3D-275). The draws need glslangValidator for their GLSL stand-ins of translated shaders.
     add_executable(d3d12_typeless_families_test test/d3d12_typeless_families_test.cpp)
-    target_link_libraries(d3d12_typeless_families_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_typeless_families_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_typeless_families_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_typeless_families_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_typeless_families COMMAND d3d12_typeless_families_test)
     set_tests_properties(d3d12_typeless_families PROPERTIES SKIP_RETURN_CODE 77)
     if(Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
-      foreach(pair "vs_fullscreen.vert;LEONIDA_TYPELESS_VS_SPV;typeless_vs.spv"
-                   "ps_typeless_float.frag;LEONIDA_TYPELESS_PS_FLOAT_SPV;typeless_ps_float.spv"
-                   "ps_typeless_uint.frag;LEONIDA_TYPELESS_PS_UINT_SPV;typeless_ps_uint.spv")
+      foreach(pair "vs_fullscreen.vert;PALMETTO_TYPELESS_VS_SPV;typeless_vs.spv"
+                   "ps_typeless_float.frag;PALMETTO_TYPELESS_PS_FLOAT_SPV;typeless_ps_float.spv"
+                   "ps_typeless_uint.frag;PALMETTO_TYPELESS_PS_UINT_SPV;typeless_ps_uint.spv")
         list(GET pair 0 shader)
         list(GET pair 1 definition)
         list(GET pair 2 name)
@@ -2222,11 +2222,11 @@ if(TARGET Vulkan::Headers)
     # glslangValidator for the GLSL stand-ins of translated shaders.
     if(Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
       add_executable(d3d12_state_sweep_test test/d3d12_state_sweep_test.cpp)
-      target_link_libraries(d3d12_state_sweep_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+      target_link_libraries(d3d12_state_sweep_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
       target_compile_definitions(d3d12_state_sweep_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
       target_compile_options(d3d12_state_sweep_test PRIVATE /W4 /permissive- /utf-8)
-      foreach(pair "vs_fullscreen.vert;LEONIDA_SWEEP_VS_SPV;sweep_vs.spv"
-                   "ps_sweep.frag;LEONIDA_SWEEP_PS_SPV;sweep_ps.spv")
+      foreach(pair "vs_fullscreen.vert;PALMETTO_SWEEP_VS_SPV;sweep_vs.spv"
+                   "ps_sweep.frag;PALMETTO_SWEEP_PS_SPV;sweep_ps.spv")
         list(GET pair 0 shader)
         list(GET pair 1 definition)
         list(GET pair 2 name)
@@ -2245,7 +2245,7 @@ if(TARGET Vulkan::Headers)
 
     # 96-bit R32G32B32 textures (D3D-62): footprints and every copy path against Windows WARP.
     add_executable(d3d12_rgb96_test test/d3d12_rgb96_test.cpp)
-    target_link_libraries(d3d12_rgb96_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_rgb96_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_rgb96_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_rgb96_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_rgb96 COMMAND d3d12_rgb96_test)
@@ -2254,7 +2254,7 @@ if(TARGET Vulkan::Headers)
 
     # Depth/stencil ResolveSubresourceRegion against the host runtime and WARP; run explicitly on a Vulkan GPU.
     add_executable(d3d12_depth_resolve_test test/d3d12_depth_resolve_test.cpp)
-    target_link_libraries(d3d12_depth_resolve_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_depth_resolve_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_depth_resolve_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_depth_resolve_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_depth_resolve COMMAND d3d12_depth_resolve_test)
@@ -2269,12 +2269,12 @@ if(TARGET Vulkan::Headers)
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/vs_depth_edge.vert
         COMMENT "Compiling the depth resolve test shader vs_depth_edge.vert" VERBATIM)
       target_sources(d3d12_depth_resolve_test PRIVATE ${binary})
-      target_compile_definitions(d3d12_depth_resolve_test PRIVATE LEONIDA_DEPTH_EDGE_VS_SPV="${binary}")
+      target_compile_definitions(d3d12_depth_resolve_test PRIVATE PALMETTO_DEPTH_EDGE_VS_SPV="${binary}")
     endif()
 
     # ID3D12Resource::GetDesc against the host runtime and WARP; run explicitly on a Vulkan GPU.
     add_executable(d3d12_resource_desc_test test/d3d12_resource_desc_test.cpp)
-    target_link_libraries(d3d12_resource_desc_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_resource_desc_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_resource_desc_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_resource_desc_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_resource_desc COMMAND d3d12_resource_desc_test)
@@ -2282,7 +2282,7 @@ if(TARGET Vulkan::Headers)
 
     # Typeless depth-stencil textures without ALLOW_DEPTH_STENCIL, copied from a depth buffer, against WARP.
     add_executable(d3d12_typeless_depth_test test/d3d12_typeless_depth_test.cpp)
-    target_link_libraries(d3d12_typeless_depth_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_typeless_depth_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_typeless_depth_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_typeless_depth_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_typeless_depth COMMAND d3d12_typeless_depth_test)
@@ -2290,7 +2290,7 @@ if(TARGET Vulkan::Headers)
 
     # WriteToSubresource/ReadFromSubresource arguments and bytes, compared with the host runtime.
     add_executable(d3d12_subresource_copy_test test/d3d12_subresource_copy_test.cpp)
-    target_link_libraries(d3d12_subresource_copy_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_subresource_copy_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_subresource_copy_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_subresource_copy_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_subresource_copy COMMAND d3d12_subresource_copy_test)
@@ -2298,7 +2298,7 @@ if(TARGET Vulkan::Headers)
 
     # MakeResident, Evict, SetResidencyPriority and EnqueueMakeResident, compared with the host runtime.
     add_executable(d3d12_residency_test test/d3d12_residency_test.cpp)
-    target_link_libraries(d3d12_residency_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_residency_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_residency_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_residency_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_residency COMMAND d3d12_residency_test)
@@ -2306,7 +2306,7 @@ if(TARGET Vulkan::Headers)
 
     # ID3D12Resource::GetHeapProperties for committed, placed and reserved resources, compared with the host runtime.
     add_executable(d3d12_heap_properties_test test/d3d12_heap_properties_test.cpp)
-    target_link_libraries(d3d12_heap_properties_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_heap_properties_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_heap_properties_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_heap_properties_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_heap_properties COMMAND d3d12_heap_properties_test)
@@ -2314,7 +2314,7 @@ if(TARGET Vulkan::Headers)
 
     # CreatePipelineLibrary and ID3D12PipelineLibrary1 arguments, compared with the host runtime.
     add_executable(d3d12_pipeline_library_host_test test/d3d12_pipeline_library_host_test.cpp)
-    target_link_libraries(d3d12_pipeline_library_host_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_pipeline_library_host_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_pipeline_library_host_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_pipeline_library_host_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_pipeline_library_host COMMAND d3d12_pipeline_library_host_test)
@@ -2322,7 +2322,7 @@ if(TARGET Vulkan::Headers)
 
     # Milestone M0: a window, 60 cleared frames presented through the proxy on Vulkan.
     add_executable(d3d12_present_test test/d3d12_present_test.cpp)
-    target_link_libraries(d3d12_present_test PRIVATE gta6rt_d3d12_com user32 gdi32 dxgi)
+    target_link_libraries(d3d12_present_test PRIVATE palmetto_d3d12_com user32 gdi32 dxgi)
     target_compile_definitions(d3d12_present_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_present_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_present COMMAND d3d12_present_test)
@@ -2330,7 +2330,7 @@ if(TARGET Vulkan::Headers)
 
     # Per-pipeline --f16-interp-fallback linking (SHADER-378): 16-param VS + colliding PS rendered on Vulkan.
     add_executable(d3d12_f16_halves_test test/d3d12_f16_halves_test.cpp shims/d3d12_xs_device.cpp)
-    target_link_libraries(d3d12_f16_halves_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_f16_halves_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_f16_halves_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_f16_halves_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_f16_halves COMMAND d3d12_f16_halves_test)
@@ -2338,35 +2338,35 @@ if(TARGET Vulkan::Headers)
 
     # PresentX and the frame events on the Vulkan device (shims/xbox_present.h), checked on swapchain pixels.
     add_executable(xbox_present_test test/xbox_present_test.cpp)
-    target_link_libraries(xbox_present_test PRIVATE gta6rt_d3d12_com user32)
+    target_link_libraries(xbox_present_test PRIVATE palmetto_d3d12_com user32)
     target_compile_definitions(xbox_present_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(xbox_present_test PRIVATE /W4 /permissive- /utf-8)
     # Needs a Vulkan GPU and a window; exits 77 (skipped) without a Vulkan device.
     add_test(NAME xbox_present COMMAND xbox_present_test)
     set_tests_properties(xbox_present PROPERTIES SKIP_RETURN_CODE 77)
 
-    # TEST-528: a real boot-movie frame (the package's Bink2Scarlett.dll) uploaded through the Xbox-ABI proxy and
+    # TEST-528: a real boot-movie frame (the package's Bink2Console.dll) uploaded through the Xbox-ABI proxy and
     # presented with PresentX, checked against the decoded BGRA. Package-gated like bink_decode_test: skips (77)
-    # unless LEONIDA_GAME_DIR and LEONIDA_MOVIE are set; no game data is written into the repo.
+    # unless PALMETTO_GAME_DIR and PALMETTO_MOVIE are set; no game data is written into the repo.
     add_executable(d3d12_boot_movie_test
       test/d3d12_boot_movie_test.cpp
       src/pe_loader.cpp
       shims/registry.cpp
       shims/xmem.cpp
     )
-    target_link_libraries(d3d12_boot_movie_test PRIVATE gta6rt_d3d12_com user32 psapi)
+    target_link_libraries(d3d12_boot_movie_test PRIVATE palmetto_d3d12_com user32 psapi)
     target_compile_definitions(d3d12_boot_movie_test PRIVATE
       WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
     target_compile_options(d3d12_boot_movie_test PRIVATE /W4 /permissive- /utf-8 /EHsc)
     target_link_options(d3d12_boot_movie_test PRIVATE /OPT:NOREF)
-    add_dependencies(d3d12_boot_movie_test gta6rt_tls_host)
+    add_dependencies(d3d12_boot_movie_test palmetto_tls_host)
     add_test(NAME d3d12_boot_movie COMMAND d3d12_boot_movie_test)
     set_tests_properties(d3d12_boot_movie PROPERTIES SKIP_RETURN_CODE 77)
 
     # First light through D3D12 (docs/first_light.md): the real model and translated VS/PS that tools/first_light.py
-    # wrote to LEONIDA_FIRST_LIGHT_DIR, drawn through the device proxy. Skips (77) unless that variable is set.
+    # wrote to PALMETTO_FIRST_LIGHT_DIR, drawn through the device proxy. Skips (77) unless that variable is set.
     add_executable(d3d12_first_light_test test/d3d12_first_light_test.cpp shims/d3d12_xs_device.cpp)
-    target_link_libraries(d3d12_first_light_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_first_light_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_first_light_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
     target_compile_options(d3d12_first_light_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_first_light COMMAND d3d12_first_light_test)
@@ -2377,27 +2377,27 @@ if(TARGET Vulkan::Headers)
     # programs their index entries are keyed by. Needs llvm-mc with the AMDGPU target (LLVM_MC in the environment, as
     # for the other shader tests, or llvm-mc on PATH or in C:/msys64/ucrt64/bin) and the Vulkan SDK's spirv-as and
     # spirv-val; without them the test is not built.
-    if(NOT LEONIDA_LLVM_MC)
+    if(NOT PALMETTO_LLVM_MC)
       if(DEFINED ENV{LLVM_MC})
-        set(LEONIDA_LLVM_MC "$ENV{LLVM_MC}")
+        set(PALMETTO_LLVM_MC "$ENV{LLVM_MC}")
       else()
-        find_program(LEONIDA_LLVM_MC llvm-mc HINTS "C:/msys64/ucrt64/bin")
+        find_program(PALMETTO_LLVM_MC llvm-mc HINTS "C:/msys64/ucrt64/bin")
       endif()
     endif()
-    find_program(LEONIDA_SPIRV_AS spirv-as HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
-    find_program(LEONIDA_SPIRV_VAL spirv-val HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
-    if(LEONIDA_LLVM_MC AND LEONIDA_SPIRV_AS AND LEONIDA_SPIRV_VAL)
-      set(LEONIDA_M15_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/m15_shaders)
-      get_filename_component(LEONIDA_SPIRV_TOOLS_DIR ${LEONIDA_SPIRV_AS} DIRECTORY)
-      file(TO_NATIVE_PATH "${LEONIDA_SPIRV_TOOLS_DIR}" LEONIDA_SPIRV_TOOLS_NATIVE)
-      set(LEONIDA_M15_FILES ${LEONIDA_M15_DIR}/spirv/index.json ${LEONIDA_M15_DIR}/fssm/vs_m15.fssm
-                            ${LEONIDA_M15_DIR}/fssm/ps_m15.fssm)
+    find_program(PALMETTO_SPIRV_AS spirv-as HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
+    find_program(PALMETTO_SPIRV_VAL spirv-val HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
+    if(PALMETTO_LLVM_MC AND PALMETTO_SPIRV_AS AND PALMETTO_SPIRV_VAL)
+      set(PALMETTO_M15_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/m15_shaders)
+      get_filename_component(PALMETTO_SPIRV_TOOLS_DIR ${PALMETTO_SPIRV_AS} DIRECTORY)
+      file(TO_NATIVE_PATH "${PALMETTO_SPIRV_TOOLS_DIR}" PALMETTO_SPIRV_TOOLS_NATIVE)
+      set(PALMETTO_M15_FILES ${PALMETTO_M15_DIR}/spirv/index.json ${PALMETTO_M15_DIR}/fssm/vs_m15.fssm
+                            ${PALMETTO_M15_DIR}/fssm/ps_m15.fssm)
       add_custom_command(
-        OUTPUT ${LEONIDA_M15_FILES}
-        COMMAND ${CMAKE_COMMAND} -E remove_directory ${LEONIDA_M15_DIR}
-        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${LEONIDA_LLVM_MC}" "LEONIDA_SPIRV_TOOLS=${LEONIDA_SPIRV_TOOLS_NATIVE}"
+        OUTPUT ${PALMETTO_M15_FILES}
+        COMMAND ${CMAKE_COMMAND} -E remove_directory ${PALMETTO_M15_DIR}
+        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${PALMETTO_LLVM_MC}" "PALMETTO_SPIRV_TOOLS=${PALMETTO_SPIRV_TOOLS_NATIVE}"
                 $<TARGET_FILE:Python3::Interpreter> -I ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
-                ${LEONIDA_M15_DIR} vs_m15 ps_m15
+                ${PALMETTO_M15_DIR} vs_m15 ps_m15
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/compute_fixture.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/vs_m15.asm
@@ -2406,25 +2406,25 @@ if(TARGET Vulkan::Headers)
         COMMENT "Translating vs_m15 and ps_m15 for the translated draw test"
         VERBATIM)
       add_executable(d3d12_translated_draw_test test/d3d12_translated_draw_test.cpp shims/d3d12_xs_device.cpp
-                     ${LEONIDA_M15_FILES})
-      target_link_libraries(d3d12_translated_draw_test PRIVATE gta6rt_d3d12_com)
+                     ${PALMETTO_M15_FILES})
+      target_link_libraries(d3d12_translated_draw_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_translated_draw_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_M15_DIR="${LEONIDA_M15_DIR}")
+                                 PALMETTO_TEST_M15_DIR="${PALMETTO_M15_DIR}")
       target_compile_options(d3d12_translated_draw_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_translated_draw COMMAND d3d12_translated_draw_test)
       set_tests_properties(d3d12_translated_draw PROPERTIES SKIP_RETURN_CODE 77)
 
       # vk_bindless_test (the bindless set and its table at the Vulkan level, no D3D12) takes the translated vs_ids,
       # ps_tex and ps_imgatomic; it was only run by scripts/run_gpu_tests.py and check.py until D3D-314 needed it.
-      set(LEONIDA_BINDLESS_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/bindless_shaders)
-      set(LEONIDA_BINDLESS_FILES ${LEONIDA_BINDLESS_DIR}/spirv/vs_ids.spv ${LEONIDA_BINDLESS_DIR}/spirv/ps_tex.spv
-                                 ${LEONIDA_BINDLESS_DIR}/spirv/ps_imgatomic.spv)
+      set(PALMETTO_BINDLESS_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/bindless_shaders)
+      set(PALMETTO_BINDLESS_FILES ${PALMETTO_BINDLESS_DIR}/spirv/vs_ids.spv ${PALMETTO_BINDLESS_DIR}/spirv/ps_tex.spv
+                                 ${PALMETTO_BINDLESS_DIR}/spirv/ps_imgatomic.spv)
       add_custom_command(
-        OUTPUT ${LEONIDA_BINDLESS_FILES}
-        COMMAND ${CMAKE_COMMAND} -E remove_directory ${LEONIDA_BINDLESS_DIR}
-        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${LEONIDA_LLVM_MC}" "LEONIDA_SPIRV_TOOLS=${LEONIDA_SPIRV_TOOLS_NATIVE}"
+        OUTPUT ${PALMETTO_BINDLESS_FILES}
+        COMMAND ${CMAKE_COMMAND} -E remove_directory ${PALMETTO_BINDLESS_DIR}
+        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${PALMETTO_LLVM_MC}" "PALMETTO_SPIRV_TOOLS=${PALMETTO_SPIRV_TOOLS_NATIVE}"
                 $<TARGET_FILE:Python3::Interpreter> -I ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
-                ${LEONIDA_BINDLESS_DIR} vs_ids ps_tex ps_imgatomic
+                ${PALMETTO_BINDLESS_DIR} vs_ids ps_tex ps_imgatomic
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/vs_ids.asm
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/ps_tex.asm
@@ -2432,27 +2432,27 @@ if(TARGET Vulkan::Headers)
                 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/rdna2spirv.py
         COMMENT "Translating vs_ids, ps_tex and ps_imgatomic for vk_bindless_test"
         VERBATIM)
-      add_custom_target(vk_bindless_shaders ALL DEPENDS ${LEONIDA_BINDLESS_FILES})
+      add_custom_target(vk_bindless_shaders ALL DEPENDS ${PALMETTO_BINDLESS_FILES})
       add_dependencies(vk_bindless_test vk_bindless_shaders)
-      add_test(NAME vk_bindless_ps_tex COMMAND vk_bindless_test ${LEONIDA_BINDLESS_DIR}/spirv/vs_ids.spv
-               ${LEONIDA_BINDLESS_DIR}/spirv/ps_tex.spv)
-      add_test(NAME vk_bindless_ps_imgatomic COMMAND vk_bindless_test ${LEONIDA_BINDLESS_DIR}/spirv/vs_ids.spv
-               ${LEONIDA_BINDLESS_DIR}/spirv/ps_imgatomic.spv)
+      add_test(NAME vk_bindless_ps_tex COMMAND vk_bindless_test ${PALMETTO_BINDLESS_DIR}/spirv/vs_ids.spv
+               ${PALMETTO_BINDLESS_DIR}/spirv/ps_tex.spv)
+      add_test(NAME vk_bindless_ps_imgatomic COMMAND vk_bindless_test ${PALMETTO_BINDLESS_DIR}/spirv/vs_ids.spv
+               ${PALMETTO_BINDLESS_DIR}/spirv/ps_imgatomic.spv)
       set_tests_properties(vk_bindless_ps_tex vk_bindless_ps_imgatomic PROPERTIES SKIP_RETURN_CODE 77)
 
       # M2: a textured quad. vs_m2.asm and ps_m2.asm (the PS samples a T#/S# it loads from two descriptor tables) go
       # through the same build; the test creates the heaps, the SRV, the sampler and the root signature through the
       # D3D12 API only.
-      set(LEONIDA_M2_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/m2_shaders)
-      set(LEONIDA_M2_FILES ${LEONIDA_M2_DIR}/spirv/index.json ${LEONIDA_M2_DIR}/fssm/vs_m2.fssm
-                           ${LEONIDA_M2_DIR}/fssm/ps_m2.fssm ${LEONIDA_M2_DIR}/fssm/ps_m2_uoff.fssm
-                           ${LEONIDA_M2_DIR}/fssm/ps_m2_literal.fssm)
+      set(PALMETTO_M2_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/m2_shaders)
+      set(PALMETTO_M2_FILES ${PALMETTO_M2_DIR}/spirv/index.json ${PALMETTO_M2_DIR}/fssm/vs_m2.fssm
+                           ${PALMETTO_M2_DIR}/fssm/ps_m2.fssm ${PALMETTO_M2_DIR}/fssm/ps_m2_uoff.fssm
+                           ${PALMETTO_M2_DIR}/fssm/ps_m2_literal.fssm)
       add_custom_command(
-        OUTPUT ${LEONIDA_M2_FILES}
-        COMMAND ${CMAKE_COMMAND} -E remove_directory ${LEONIDA_M2_DIR}
-        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${LEONIDA_LLVM_MC}" "LEONIDA_SPIRV_TOOLS=${LEONIDA_SPIRV_TOOLS_NATIVE}"
+        OUTPUT ${PALMETTO_M2_FILES}
+        COMMAND ${CMAKE_COMMAND} -E remove_directory ${PALMETTO_M2_DIR}
+        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${PALMETTO_LLVM_MC}" "PALMETTO_SPIRV_TOOLS=${PALMETTO_SPIRV_TOOLS_NATIVE}"
                 $<TARGET_FILE:Python3::Interpreter> -I ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
-                ${LEONIDA_M2_DIR} vs_m2 ps_m2 ps_m2_uoff ps_m2_literal
+                ${PALMETTO_M2_DIR} vs_m2 ps_m2 ps_m2_uoff ps_m2_literal
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/compute_fixture.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/vs_m2.asm
@@ -2463,25 +2463,25 @@ if(TARGET Vulkan::Headers)
         COMMENT "Translating vs_m2 and ps_m2 for the textured draw test"
         VERBATIM)
       add_executable(d3d12_m2_textured_test test/d3d12_m2_textured_test.cpp shims/d3d12_xs_device.cpp
-                     ${LEONIDA_M2_FILES})
-      target_link_libraries(d3d12_m2_textured_test PRIVATE gta6rt_d3d12_com)
+                     ${PALMETTO_M2_FILES})
+      target_link_libraries(d3d12_m2_textured_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_m2_textured_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_M2_DIR="${LEONIDA_M2_DIR}")
+                                 PALMETTO_TEST_M2_DIR="${PALMETTO_M2_DIR}")
       target_compile_options(d3d12_m2_textured_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_m2_textured COMMAND d3d12_m2_textured_test)
       set_tests_properties(d3d12_m2_textured PROPERTIES SKIP_RETURN_CODE 77)
 
       # M2, formats: BC1 and BC7 textures with mip chains and an R8G8B8A8 2D array through the same descriptor path.
       # vs_m2.asm with ps_m2.asm (2D) and ps_m2_array.asm (2D array, slice 1.0 of the view).
-      set(LEONIDA_M2F_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/m2f_shaders)
-      set(LEONIDA_M2F_FILES ${LEONIDA_M2F_DIR}/spirv/index.json ${LEONIDA_M2F_DIR}/fssm/vs_m2.fssm
-                            ${LEONIDA_M2F_DIR}/fssm/ps_m2.fssm ${LEONIDA_M2F_DIR}/fssm/ps_m2_array.fssm)
+      set(PALMETTO_M2F_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/m2f_shaders)
+      set(PALMETTO_M2F_FILES ${PALMETTO_M2F_DIR}/spirv/index.json ${PALMETTO_M2F_DIR}/fssm/vs_m2.fssm
+                            ${PALMETTO_M2F_DIR}/fssm/ps_m2.fssm ${PALMETTO_M2F_DIR}/fssm/ps_m2_array.fssm)
       add_custom_command(
-        OUTPUT ${LEONIDA_M2F_FILES}
-        COMMAND ${CMAKE_COMMAND} -E remove_directory ${LEONIDA_M2F_DIR}
-        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${LEONIDA_LLVM_MC}" "LEONIDA_SPIRV_TOOLS=${LEONIDA_SPIRV_TOOLS_NATIVE}"
+        OUTPUT ${PALMETTO_M2F_FILES}
+        COMMAND ${CMAKE_COMMAND} -E remove_directory ${PALMETTO_M2F_DIR}
+        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${PALMETTO_LLVM_MC}" "PALMETTO_SPIRV_TOOLS=${PALMETTO_SPIRV_TOOLS_NATIVE}"
                 $<TARGET_FILE:Python3::Interpreter> -I ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
-                ${LEONIDA_M2F_DIR} vs_m2 ps_m2 ps_m2_array
+                ${PALMETTO_M2F_DIR} vs_m2 ps_m2 ps_m2_array
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/compute_fixture.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/vs_m2.asm
@@ -2491,10 +2491,10 @@ if(TARGET Vulkan::Headers)
         COMMENT "Translating vs_m2, ps_m2 and ps_m2_array for the M2 formats test"
         VERBATIM)
       add_executable(d3d12_m2_formats_test test/d3d12_m2_formats_test.cpp shims/d3d12_xs_device.cpp
-                     ${LEONIDA_M2F_FILES})
-      target_link_libraries(d3d12_m2_formats_test PRIVATE gta6rt_d3d12_com)
+                     ${PALMETTO_M2F_FILES})
+      target_link_libraries(d3d12_m2_formats_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_m2_formats_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_M2F_DIR="${LEONIDA_M2F_DIR}")
+                                 PALMETTO_TEST_M2F_DIR="${PALMETTO_M2F_DIR}")
       target_compile_options(d3d12_m2_formats_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_m2_formats COMMAND d3d12_m2_formats_test)
       set_tests_properties(d3d12_m2_formats PROPERTIES SKIP_RETURN_CODE 77)
@@ -2502,16 +2502,16 @@ if(TARGET Vulkan::Headers)
       # M3 (synthetic part): frames with two render targets and a depth/stencil buffer, an occlusion query, resource
       # barriers and a second pass that samples the first one's target, three frames in flight with a fence each.
       # Pass 1's two-output PS and its single-output occlusion probe go through the same translator build.
-      set(LEONIDA_M3_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/m3_shaders)
-      set(LEONIDA_M3_FILES ${LEONIDA_M3_DIR}/spirv/index.json ${LEONIDA_M3_DIR}/fssm/vs_m3.fssm
-                           ${LEONIDA_M3_DIR}/fssm/ps_m3.fssm ${LEONIDA_M3_DIR}/fssm/vs_m2.fssm
-                           ${LEONIDA_M3_DIR}/fssm/ps_m3_post.fssm ${LEONIDA_M3_DIR}/fssm/ps_m3_query.fssm)
+      set(PALMETTO_M3_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/m3_shaders)
+      set(PALMETTO_M3_FILES ${PALMETTO_M3_DIR}/spirv/index.json ${PALMETTO_M3_DIR}/fssm/vs_m3.fssm
+                           ${PALMETTO_M3_DIR}/fssm/ps_m3.fssm ${PALMETTO_M3_DIR}/fssm/vs_m2.fssm
+                           ${PALMETTO_M3_DIR}/fssm/ps_m3_post.fssm ${PALMETTO_M3_DIR}/fssm/ps_m3_query.fssm)
       add_custom_command(
-        OUTPUT ${LEONIDA_M3_FILES}
-        COMMAND ${CMAKE_COMMAND} -E remove_directory ${LEONIDA_M3_DIR}
-        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${LEONIDA_LLVM_MC}" "LEONIDA_SPIRV_TOOLS=${LEONIDA_SPIRV_TOOLS_NATIVE}"
+        OUTPUT ${PALMETTO_M3_FILES}
+        COMMAND ${CMAKE_COMMAND} -E remove_directory ${PALMETTO_M3_DIR}
+        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${PALMETTO_LLVM_MC}" "PALMETTO_SPIRV_TOOLS=${PALMETTO_SPIRV_TOOLS_NATIVE}"
                 $<TARGET_FILE:Python3::Interpreter> -I ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
-                ${LEONIDA_M3_DIR} vs_m3 ps_m3 vs_m2 ps_m3_post ps_m3_query
+                ${PALMETTO_M3_DIR} vs_m3 ps_m3 vs_m2 ps_m3_post ps_m3_query
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/compute_fixture.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/vs_m3.asm
@@ -2522,10 +2522,10 @@ if(TARGET Vulkan::Headers)
                 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/rdna2spirv.py
         COMMENT "Translating M3 frame and single-output occlusion-probe shaders"
         VERBATIM)
-      add_executable(d3d12_m3_frame_test test/d3d12_m3_frame_test.cpp shims/d3d12_xs_device.cpp ${LEONIDA_M3_FILES})
-      target_link_libraries(d3d12_m3_frame_test PRIVATE gta6rt_d3d12_com)
+      add_executable(d3d12_m3_frame_test test/d3d12_m3_frame_test.cpp shims/d3d12_xs_device.cpp ${PALMETTO_M3_FILES})
+      target_link_libraries(d3d12_m3_frame_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_m3_frame_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_M3_DIR="${LEONIDA_M3_DIR}")
+                                 PALMETTO_TEST_M3_DIR="${PALMETTO_M3_DIR}")
       target_compile_options(d3d12_m3_frame_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_m3_frame COMMAND d3d12_m3_frame_test)
       add_test(NAME d3d12_m3_first_pass COMMAND d3d12_m3_frame_test --first-pass-only)
@@ -2536,18 +2536,18 @@ if(TARGET Vulkan::Headers)
       # back across queue fences. cs_m4_fill.asm and cs_m4_indirect.asm go through the same build; build.py publishes
       # their synthetic FSSM programs (the compute header and the words their "fssm-data" comments give), which the
       # test wraps in shader containers.
-      set(LEONIDA_M4_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/m4_shaders)
-      set(LEONIDA_M4_FILES ${LEONIDA_M4_DIR}/spirv/index.json ${LEONIDA_M4_DIR}/fssm/cs_m4_fill.fssm
-                           ${LEONIDA_M4_DIR}/fssm/cs_m4_indirect.fssm)
+      set(PALMETTO_M4_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/m4_shaders)
+      set(PALMETTO_M4_FILES ${PALMETTO_M4_DIR}/spirv/index.json ${PALMETTO_M4_DIR}/fssm/cs_m4_fill.fssm
+                           ${PALMETTO_M4_DIR}/fssm/cs_m4_indirect.fssm)
       add_custom_command(
-        OUTPUT ${LEONIDA_M4_FILES}
-        COMMAND ${CMAKE_COMMAND} -E remove_directory ${LEONIDA_M4_DIR}
-        # LEONIDA_USER_DATA_SHIFT=4: the fixtures read their user data from s0; a D3D12 compute PSO gets its root
+        OUTPUT ${PALMETTO_M4_FILES}
+        COMMAND ${CMAKE_COMMAND} -E remove_directory ${PALMETTO_M4_DIR}
+        # PALMETTO_USER_DATA_SHIFT=4: the fixtures read their user data from s0; a D3D12 compute PSO gets its root
         # arguments from s4 (rt::rootsig::pack_stage, D3D-448), so they are built with every SGPR 4 higher.
-        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${LEONIDA_LLVM_MC}" "LEONIDA_SPIRV_TOOLS=${LEONIDA_SPIRV_TOOLS_NATIVE}"
-                LEONIDA_USER_DATA_SHIFT=4
+        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${PALMETTO_LLVM_MC}" "PALMETTO_SPIRV_TOOLS=${PALMETTO_SPIRV_TOOLS_NATIVE}"
+                PALMETTO_USER_DATA_SHIFT=4
                 $<TARGET_FILE:Python3::Interpreter> -I ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
-                ${LEONIDA_M4_DIR} cs_m4_fill cs_m4_indirect
+                ${PALMETTO_M4_DIR} cs_m4_fill cs_m4_indirect
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/compute_fixture.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/cs_m4_fill.asm
@@ -2555,10 +2555,10 @@ if(TARGET Vulkan::Headers)
                 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/rdna2spirv.py
         COMMENT "Translating cs_m4_fill and cs_m4_indirect for the compute test"
         VERBATIM)
-      add_executable(d3d12_m4_compute_test test/d3d12_m4_compute_test.cpp shims/d3d12_xs_device.cpp ${LEONIDA_M4_FILES})
-      target_link_libraries(d3d12_m4_compute_test PRIVATE gta6rt_d3d12_com)
+      add_executable(d3d12_m4_compute_test test/d3d12_m4_compute_test.cpp shims/d3d12_xs_device.cpp ${PALMETTO_M4_FILES})
+      target_link_libraries(d3d12_m4_compute_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_m4_compute_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_M4_DIR="${LEONIDA_M4_DIR}")
+                                 PALMETTO_TEST_M4_DIR="${PALMETTO_M4_DIR}")
       target_compile_options(d3d12_m4_compute_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_m4_compute COMMAND d3d12_m4_compute_test)
       set_tests_properties(d3d12_m4_compute PROPERTIES SKIP_RETURN_CODE 77)
@@ -2566,18 +2566,18 @@ if(TARGET Vulkan::Headers)
       # Typed buffer UAVs and UAV counters: cs_buf_typed.asm writes typed views through V#s with a FORMAT, and
       # cs_buf_counter.asm appends to and consumes from a structured view whose counter is the second V# of its slot;
       # the test also compares typed-buffer and counter clears with the host runtime on the layer's adapter.
-      set(LEONIDA_BUFFER_UAV_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/buffer_uav_shaders)
-      set(LEONIDA_BUFFER_UAV_FILES ${LEONIDA_BUFFER_UAV_DIR}/spirv/index.json
-                                   ${LEONIDA_BUFFER_UAV_DIR}/fssm/cs_buf_typed.fssm
-                                   ${LEONIDA_BUFFER_UAV_DIR}/fssm/cs_buf_counter.fssm)
+      set(PALMETTO_BUFFER_UAV_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/buffer_uav_shaders)
+      set(PALMETTO_BUFFER_UAV_FILES ${PALMETTO_BUFFER_UAV_DIR}/spirv/index.json
+                                   ${PALMETTO_BUFFER_UAV_DIR}/fssm/cs_buf_typed.fssm
+                                   ${PALMETTO_BUFFER_UAV_DIR}/fssm/cs_buf_counter.fssm)
       add_custom_command(
-        OUTPUT ${LEONIDA_BUFFER_UAV_FILES}
-        COMMAND ${CMAKE_COMMAND} -E remove_directory ${LEONIDA_BUFFER_UAV_DIR}
-        # LEONIDA_USER_DATA_SHIFT=4: root arguments from s4 in a D3D12 compute PSO (see the M4 shaders above).
-        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${LEONIDA_LLVM_MC}" "LEONIDA_SPIRV_TOOLS=${LEONIDA_SPIRV_TOOLS_NATIVE}"
-                LEONIDA_USER_DATA_SHIFT=4
+        OUTPUT ${PALMETTO_BUFFER_UAV_FILES}
+        COMMAND ${CMAKE_COMMAND} -E remove_directory ${PALMETTO_BUFFER_UAV_DIR}
+        # PALMETTO_USER_DATA_SHIFT=4: root arguments from s4 in a D3D12 compute PSO (see the M4 shaders above).
+        COMMAND ${CMAKE_COMMAND} -E env "LLVM_MC=${PALMETTO_LLVM_MC}" "PALMETTO_SPIRV_TOOLS=${PALMETTO_SPIRV_TOOLS_NATIVE}"
+                PALMETTO_USER_DATA_SHIFT=4
                 $<TARGET_FILE:Python3::Interpreter> -I ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
-                ${LEONIDA_BUFFER_UAV_DIR} cs_buf_typed cs_buf_counter
+                ${PALMETTO_BUFFER_UAV_DIR} cs_buf_typed cs_buf_counter
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/compute_fixture.py
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/cs_buf_typed.asm
@@ -2585,10 +2585,10 @@ if(TARGET Vulkan::Headers)
                 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/rdna2spirv.py
         COMMENT "Translating cs_buf_typed and cs_buf_counter for the buffer UAV test"
         VERBATIM)
-      add_executable(d3d12_buffer_uav_test test/d3d12_buffer_uav_test.cpp shims/d3d12_xs_device.cpp ${LEONIDA_BUFFER_UAV_FILES})
-      target_link_libraries(d3d12_buffer_uav_test PRIVATE gta6rt_d3d12_com)
+      add_executable(d3d12_buffer_uav_test test/d3d12_buffer_uav_test.cpp shims/d3d12_xs_device.cpp ${PALMETTO_BUFFER_UAV_FILES})
+      target_link_libraries(d3d12_buffer_uav_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_buffer_uav_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_BUFFER_UAV_DIR="${LEONIDA_BUFFER_UAV_DIR}")
+                                 PALMETTO_TEST_BUFFER_UAV_DIR="${PALMETTO_BUFFER_UAV_DIR}")
       target_compile_options(d3d12_buffer_uav_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_buffer_uav COMMAND d3d12_buffer_uav_test)
       set_tests_properties(d3d12_buffer_uav PROPERTIES SKIP_RETURN_CODE 77)
@@ -2598,7 +2598,7 @@ if(TARGET Vulkan::Headers)
     # ID3D12Resource::GetHeapProperties and ID3D12DescriptorHeap::GetDesc (node masks, resolved heap flags) against the
     # host runtime and WARP; run explicitly on a Vulkan GPU.
     add_executable(d3d12_node_mask_test test/d3d12_node_mask_test.cpp)
-    target_link_libraries(d3d12_node_mask_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_node_mask_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_node_mask_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_node_mask_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_node_mask COMMAND d3d12_node_mask_test)
@@ -2607,13 +2607,13 @@ if(TARGET Vulkan::Headers)
     # after the PC desc and expects GetCPU/GPUDescriptorHandleForHeapStart() == address. Synthetic test; no title-memory
     # aliasing / §3.3 backing coverage.
     add_executable(d3d12_console_descriptor_heap_test test/d3d12_console_descriptor_heap_test.cpp shims/d3d12_xs_device.cpp)
-    target_link_libraries(d3d12_console_descriptor_heap_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_console_descriptor_heap_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_console_descriptor_heap_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_console_descriptor_heap_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_console_descriptor_heap COMMAND d3d12_console_descriptor_heap_test)
     set_tests_properties(d3d12_console_descriptor_heap PROPERTIES SKIP_RETURN_CODE 77)
     add_executable(d3d12_indirect_zero_test test/d3d12_indirect_zero_test.cpp)
-    target_link_libraries(d3d12_indirect_zero_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_indirect_zero_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_indirect_zero_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_indirect_zero_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_indirect_zero COMMAND d3d12_indirect_zero_test)
@@ -2624,24 +2624,24 @@ if(TARGET Vulkan::Headers)
     # CopyResource / CopyTextureRegion between BC and its uncompressed equivalent (and depth <-> colour) against the
     # host runtime and WARP; run explicitly on a Vulkan GPU.
     add_executable(d3d12_copy_xfmt_test test/d3d12_copy_xfmt_test.cpp)
-    target_link_libraries(d3d12_copy_xfmt_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_copy_xfmt_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_copy_xfmt_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_copy_xfmt_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_copy_xfmt COMMAND d3d12_copy_xfmt_test)
     set_tests_properties(d3d12_copy_xfmt PROPERTIES SKIP_RETURN_CODE 77)
 
     add_executable(d3d12_stencil_copy_test test/d3d12_stencil_copy_test.cpp)
-    target_link_libraries(d3d12_stencil_copy_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_stencil_copy_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_stencil_copy_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_stencil_copy_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_stencil_copy COMMAND d3d12_stencil_copy_test)
     set_tests_properties(d3d12_stencil_copy PROPERTIES SKIP_RETURN_CODE 77
-      ENVIRONMENT "LEONIDA_HOST_ADAPTER=warp")
+      ENVIRONMENT "PALMETTO_HOST_ADAPTER=warp")
 
     # Query heaps and query calls by list type (Close results, CreateQueryHeap node masks, timestamp heap kinds)
     # against the host runtime and WARP; run explicitly on a Vulkan GPU.
     add_executable(d3d12_query_rules_test test/d3d12_query_rules_test.cpp)
-    target_link_libraries(d3d12_query_rules_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_query_rules_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_query_rules_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_query_rules_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_query_rules COMMAND d3d12_query_rules_test)
@@ -2649,7 +2649,7 @@ if(TARGET Vulkan::Headers)
 
     # Vulkan-backed IDXGIFactory4 / IDXGISwapChain3 presentation over a Win32 HWND.
     add_executable(dxgi_swapchain_test test/dxgi_swapchain_test.cpp)
-    target_link_libraries(dxgi_swapchain_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(dxgi_swapchain_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(dxgi_swapchain_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(dxgi_swapchain_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME dxgi_swapchain COMMAND dxgi_swapchain_test)
@@ -2658,7 +2658,7 @@ if(TARGET Vulkan::Headers)
     # The layer's DXGI against the host runtime's (hardware adapter, or WARP with PROBE_WARP=1): IDXGIAdapter4,
     # GetRestrictToOutput without an output, ResizeBuffers flag bits and null out-pointers.
     add_executable(dxgi_host_parity_test test/dxgi_host_parity_test.cpp)
-    target_link_libraries(dxgi_host_parity_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(dxgi_host_parity_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(dxgi_host_parity_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(dxgi_host_parity_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME dxgi_host_parity COMMAND dxgi_host_parity_test)
@@ -2666,7 +2666,7 @@ if(TARGET Vulkan::Headers)
 
     # Host-parity test for DXGI waitable swap chain frame-latency semaphore behavior.
     add_executable(dxgi_waitable_latency_test test/dxgi_waitable_latency_test.cpp)
-    target_link_libraries(dxgi_waitable_latency_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(dxgi_waitable_latency_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(dxgi_waitable_latency_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(dxgi_waitable_latency_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME dxgi_waitable_latency COMMAND dxgi_waitable_latency_test)
@@ -2684,47 +2684,47 @@ if(TARGET Vulkan::Headers)
 
     # ExecuteIndirect with CountBuffer (vkCmdDrawIndirectCount) + optional BLAS/TLAS/RayQueryKHR GPU test.
     add_executable(d3d12_indirect_rt_test test/d3d12_indirect_rt_test.cpp)
-    target_link_libraries(d3d12_indirect_rt_test PRIVATE gta6rt_d3d12_com)
+    target_link_libraries(d3d12_indirect_rt_test PRIVATE palmetto_d3d12_com)
     target_compile_definitions(d3d12_indirect_rt_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_indirect_rt_test PRIVATE /W4 /permissive- /utf-8)
     if(Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
-      set(LEONIDA_TEST_VS_TRI ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_tri.spv)
-      set(LEONIDA_TEST_FS_SOLID ${CMAKE_CURRENT_BINARY_DIR}/generated/fs_solid.spv)
-      set(LEONIDA_TEST_CS_RAYQUERY ${CMAKE_CURRENT_BINARY_DIR}/generated/cs_rayquery.spv)
+      set(PALMETTO_TEST_VS_TRI ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_tri.spv)
+      set(PALMETTO_TEST_FS_SOLID ${CMAKE_CURRENT_BINARY_DIR}/generated/fs_solid.spv)
+      set(PALMETTO_TEST_CS_RAYQUERY ${CMAKE_CURRENT_BINARY_DIR}/generated/cs_rayquery.spv)
       add_custom_command(
-        OUTPUT ${LEONIDA_TEST_VS_TRI}
-        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${LEONIDA_TEST_VS_TRI}
+        OUTPUT ${PALMETTO_TEST_VS_TRI}
+        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${PALMETTO_TEST_VS_TRI}
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/vs_tri.vert
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/vs_tri.vert
         COMMENT "Compiling vs_tri.vert"
         VERBATIM)
       add_custom_command(
-        OUTPUT ${LEONIDA_TEST_FS_SOLID}
-        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${LEONIDA_TEST_FS_SOLID}
+        OUTPUT ${PALMETTO_TEST_FS_SOLID}
+        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${PALMETTO_TEST_FS_SOLID}
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/fs_solid.frag
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/fs_solid.frag
         COMMENT "Compiling fs_solid.frag"
         VERBATIM)
       add_custom_command(
-        OUTPUT ${LEONIDA_TEST_CS_RAYQUERY}
-        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${LEONIDA_TEST_CS_RAYQUERY}
+        OUTPUT ${PALMETTO_TEST_CS_RAYQUERY}
+        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${PALMETTO_TEST_CS_RAYQUERY}
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/cs_rayquery.comp
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/cs_rayquery.comp
         COMMENT "Compiling cs_rayquery.comp"
         VERBATIM)
       target_sources(d3d12_indirect_rt_test PRIVATE
-                     ${LEONIDA_TEST_VS_TRI} ${LEONIDA_TEST_FS_SOLID} ${LEONIDA_TEST_CS_RAYQUERY})
+                     ${PALMETTO_TEST_VS_TRI} ${PALMETTO_TEST_FS_SOLID} ${PALMETTO_TEST_CS_RAYQUERY})
       target_compile_definitions(d3d12_indirect_rt_test PRIVATE
-        LEONIDA_TEST_VS_TRI_SPV="${LEONIDA_TEST_VS_TRI}"
-        LEONIDA_TEST_FS_SOLID_SPV="${LEONIDA_TEST_FS_SOLID}"
-        LEONIDA_TEST_CS_RAYQUERY_SPV="${LEONIDA_TEST_CS_RAYQUERY}")
+        PALMETTO_TEST_VS_TRI_SPV="${PALMETTO_TEST_VS_TRI}"
+        PALMETTO_TEST_FS_SOLID_SPV="${PALMETTO_TEST_FS_SOLID}"
+        PALMETTO_TEST_CS_RAYQUERY_SPV="${PALMETTO_TEST_CS_RAYQUERY}")
     endif()
     add_test(NAME d3d12_indirect_rt COMMAND d3d12_indirect_rt_test)
     set_tests_properties(d3d12_indirect_rt PROPERTIES SKIP_RETURN_CODE 77)
     # Upload heaps in system memory, as on a GPU without Resizable BAR: their VAs can lie below the arena and wrap.
     add_test(NAME d3d12_indirect_rt_upload_sysmem COMMAND d3d12_indirect_rt_test)
     set_tests_properties(d3d12_indirect_rt_upload_sysmem PROPERTIES SKIP_RETURN_CODE 77
-                         ENVIRONMENT "LEONIDA_UPLOAD_SYSMEM=1")
+                         ENVIRONMENT "PALMETTO_UPLOAD_SYSMEM=1")
 
     # The compute path: root signature, compute PSO from a translator-style index, root arguments, dispatch. Its
     # shader is GLSL written to the translator's push-constant/address contract, compiled here.
@@ -2732,39 +2732,39 @@ if(TARGET Vulkan::Headers)
       find_program(Vulkan_GLSLANG_VALIDATOR_EXECUTABLE glslangValidator HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
     endif()
     if(Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
-      set(LEONIDA_TEST_CS ${CMAKE_CURRENT_BINARY_DIR}/generated/cs_user_data.spv)
+      set(PALMETTO_TEST_CS ${CMAKE_CURRENT_BINARY_DIR}/generated/cs_user_data.spv)
       add_custom_command(
-        OUTPUT ${LEONIDA_TEST_CS}
-        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${LEONIDA_TEST_CS}
+        OUTPUT ${PALMETTO_TEST_CS}
+        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${PALMETTO_TEST_CS}
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/cs_user_data.comp
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/cs_user_data.comp
         COMMENT "Compiling the compute test shader"
         VERBATIM)
-      add_executable(d3d12_compute_test test/d3d12_compute_test.cpp shims/d3d12_xs_device.cpp ${LEONIDA_TEST_CS})
-      target_link_libraries(d3d12_compute_test PRIVATE gta6rt_d3d12_com)
+      add_executable(d3d12_compute_test test/d3d12_compute_test.cpp shims/d3d12_xs_device.cpp ${PALMETTO_TEST_CS})
+      target_link_libraries(d3d12_compute_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_compute_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_CS_SPV="${LEONIDA_TEST_CS}")
+                                 PALMETTO_TEST_CS_SPV="${PALMETTO_TEST_CS}")
       target_compile_options(d3d12_compute_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_compute COMMAND d3d12_compute_test)
       set_tests_properties(d3d12_compute PROPERTIES SKIP_RETURN_CODE 77)
       # Compute PSOs from FSPX programs (docs/fspx.md): an ACCC container at slot 62 and a bare kind-6 program.
-      add_executable(d3d12_fspx_compute_test test/d3d12_fspx_compute_test.cpp shims/d3d12_xs_device.cpp ${LEONIDA_TEST_CS})
-      target_link_libraries(d3d12_fspx_compute_test PRIVATE gta6rt_d3d12_com)
+      add_executable(d3d12_fspx_compute_test test/d3d12_fspx_compute_test.cpp shims/d3d12_xs_device.cpp ${PALMETTO_TEST_CS})
+      target_link_libraries(d3d12_fspx_compute_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_fspx_compute_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_CS_SPV="${LEONIDA_TEST_CS}")
+                                 PALMETTO_TEST_CS_SPV="${PALMETTO_TEST_CS}")
       target_compile_options(d3d12_fspx_compute_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_fspx_compute COMMAND d3d12_fspx_compute_test)
       set_tests_properties(d3d12_fspx_compute PROPERTIES SKIP_RETURN_CODE 77)
       # Milestone M1: a VS+PS pipeline and indexed draws, shaders written to the same contract.
-      set(LEONIDA_TEST_VS ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_draw.spv)
-      set(LEONIDA_TEST_PS ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_draw.spv)
-      set(LEONIDA_TEST_PS_UINT ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_draw_uint.spv)
-      set(LEONIDA_TEST_VS_FULLSCREEN ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_fullscreen.spv)
-      set(LEONIDA_TEST_VS_INT ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_draw_int.spv)
-      set(LEONIDA_TEST_GS_DOUBLE ${CMAKE_CURRENT_BINARY_DIR}/generated/gs_double.spv)
-      foreach(pair "vs_draw.vert;${LEONIDA_TEST_VS}" "ps_draw.frag;${LEONIDA_TEST_PS}"
-                   "ps_draw_uint.frag;${LEONIDA_TEST_PS_UINT}" "vs_fullscreen.vert;${LEONIDA_TEST_VS_FULLSCREEN}" "vs_draw_int.vert;${LEONIDA_TEST_VS_INT}"
-                   "gs_double.geom;${LEONIDA_TEST_GS_DOUBLE}")
+      set(PALMETTO_TEST_VS ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_draw.spv)
+      set(PALMETTO_TEST_PS ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_draw.spv)
+      set(PALMETTO_TEST_PS_UINT ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_draw_uint.spv)
+      set(PALMETTO_TEST_VS_FULLSCREEN ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_fullscreen.spv)
+      set(PALMETTO_TEST_VS_INT ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_draw_int.spv)
+      set(PALMETTO_TEST_GS_DOUBLE ${CMAKE_CURRENT_BINARY_DIR}/generated/gs_double.spv)
+      foreach(pair "vs_draw.vert;${PALMETTO_TEST_VS}" "ps_draw.frag;${PALMETTO_TEST_PS}"
+                   "ps_draw_uint.frag;${PALMETTO_TEST_PS_UINT}" "vs_fullscreen.vert;${PALMETTO_TEST_VS_FULLSCREEN}" "vs_draw_int.vert;${PALMETTO_TEST_VS_INT}"
+                   "gs_double.geom;${PALMETTO_TEST_GS_DOUBLE}")
         list(GET pair 0 source)
         list(GET pair 1 output)
         add_custom_command(
@@ -2775,34 +2775,34 @@ if(TARGET Vulkan::Headers)
           COMMENT "Compiling the draw test shader ${source}"
           VERBATIM)
       endforeach()
-      add_executable(d3d12_draw_test test/d3d12_draw_test.cpp shims/d3d12_xs_device.cpp ${LEONIDA_TEST_VS}
-                     ${LEONIDA_TEST_PS} ${LEONIDA_TEST_PS_UINT} ${LEONIDA_TEST_VS_FULLSCREEN} ${LEONIDA_TEST_VS_INT})
-      target_link_libraries(d3d12_draw_test PRIVATE gta6rt_d3d12_com)
+      add_executable(d3d12_draw_test test/d3d12_draw_test.cpp shims/d3d12_xs_device.cpp ${PALMETTO_TEST_VS}
+                     ${PALMETTO_TEST_PS} ${PALMETTO_TEST_PS_UINT} ${PALMETTO_TEST_VS_FULLSCREEN} ${PALMETTO_TEST_VS_INT})
+      target_link_libraries(d3d12_draw_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_draw_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_VS_SPV="${LEONIDA_TEST_VS}" LEONIDA_TEST_PS_SPV="${LEONIDA_TEST_PS}"
-                                 LEONIDA_TEST_PS_UINT_SPV="${LEONIDA_TEST_PS_UINT}"
-                                 LEONIDA_TEST_VS_FULLSCREEN_SPV="${LEONIDA_TEST_VS_FULLSCREEN}"
-                                 LEONIDA_TEST_VS_INT_SPV="${LEONIDA_TEST_VS_INT}")
+                                 PALMETTO_TEST_VS_SPV="${PALMETTO_TEST_VS}" PALMETTO_TEST_PS_SPV="${PALMETTO_TEST_PS}"
+                                 PALMETTO_TEST_PS_UINT_SPV="${PALMETTO_TEST_PS_UINT}"
+                                 PALMETTO_TEST_VS_FULLSCREEN_SPV="${PALMETTO_TEST_VS_FULLSCREEN}"
+                                 PALMETTO_TEST_VS_INT_SPV="${PALMETTO_TEST_VS_INT}")
       target_compile_options(d3d12_draw_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_draw COMMAND d3d12_draw_test)
       set_tests_properties(d3d12_draw PROPERTIES SKIP_RETURN_CODE 77)
       # Graphics & compute PSO descriptor validation parity against live Windows D3D12 (WARP and HW).
-      add_executable(d3d12_pso_validation_test test/d3d12_pso_validation_test.cpp ${LEONIDA_TEST_VS}
-                     ${LEONIDA_TEST_PS} ${LEONIDA_TEST_PS_UINT} ${LEONIDA_TEST_VS_FULLSCREEN} ${LEONIDA_TEST_CS})
-      target_link_libraries(d3d12_pso_validation_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+      add_executable(d3d12_pso_validation_test test/d3d12_pso_validation_test.cpp ${PALMETTO_TEST_VS}
+                     ${PALMETTO_TEST_PS} ${PALMETTO_TEST_PS_UINT} ${PALMETTO_TEST_VS_FULLSCREEN} ${PALMETTO_TEST_CS})
+      target_link_libraries(d3d12_pso_validation_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
       target_compile_definitions(d3d12_pso_validation_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_VS_SPV="${LEONIDA_TEST_VS}" LEONIDA_TEST_PS_SPV="${LEONIDA_TEST_PS}"
-                                 LEONIDA_TEST_PS_UINT_SPV="${LEONIDA_TEST_PS_UINT}"
-                                 LEONIDA_TEST_VS_FULLSCREEN_SPV="${LEONIDA_TEST_VS_FULLSCREEN}"
-                                 LEONIDA_TEST_CS_SPV="${LEONIDA_TEST_CS}")
+                                 PALMETTO_TEST_VS_SPV="${PALMETTO_TEST_VS}" PALMETTO_TEST_PS_SPV="${PALMETTO_TEST_PS}"
+                                 PALMETTO_TEST_PS_UINT_SPV="${PALMETTO_TEST_PS_UINT}"
+                                 PALMETTO_TEST_VS_FULLSCREEN_SPV="${PALMETTO_TEST_VS_FULLSCREEN}"
+                                 PALMETTO_TEST_CS_SPV="${PALMETTO_TEST_CS}")
       target_compile_options(d3d12_pso_validation_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_pso_validation COMMAND d3d12_pso_validation_test)
       set_tests_properties(d3d12_pso_validation PROPERTIES SKIP_RETURN_CODE 77
                            FAIL_REGULAR_EXPRESSION "Validation Error;VUID-")
       # Conservative raster Tier 1, with geometric coverage bounds and host D3D12 references.
-      set(LEONIDA_CONSERVATIVE_VS ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_conservative.spv)
-      set(LEONIDA_CONSERVATIVE_PS ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_conservative.spv)
-      foreach(pair "vs_conservative.vert;${LEONIDA_CONSERVATIVE_VS}" "ps_conservative.frag;${LEONIDA_CONSERVATIVE_PS}")
+      set(PALMETTO_CONSERVATIVE_VS ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_conservative.spv)
+      set(PALMETTO_CONSERVATIVE_PS ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_conservative.spv)
+      foreach(pair "vs_conservative.vert;${PALMETTO_CONSERVATIVE_VS}" "ps_conservative.frag;${PALMETTO_CONSERVATIVE_PS}")
         list(GET pair 0 source)
         list(GET pair 1 output)
         add_custom_command(OUTPUT ${output}
@@ -2811,17 +2811,17 @@ if(TARGET Vulkan::Headers)
           DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/${source} VERBATIM)
       endforeach()
       add_executable(d3d12_conservative_raster_test test/d3d12_conservative_raster_test.cpp
-        ${LEONIDA_CONSERVATIVE_VS} ${LEONIDA_CONSERVATIVE_PS})
-      target_link_libraries(d3d12_conservative_raster_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+        ${PALMETTO_CONSERVATIVE_VS} ${PALMETTO_CONSERVATIVE_PS})
+      target_link_libraries(d3d12_conservative_raster_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
       target_compile_definitions(d3d12_conservative_raster_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-        LEONIDA_CONSERVATIVE_VS="${LEONIDA_CONSERVATIVE_VS}" LEONIDA_CONSERVATIVE_PS="${LEONIDA_CONSERVATIVE_PS}")
+        PALMETTO_CONSERVATIVE_VS="${PALMETTO_CONSERVATIVE_VS}" PALMETTO_CONSERVATIVE_PS="${PALMETTO_CONSERVATIVE_PS}")
       target_compile_options(d3d12_conservative_raster_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_conservative_raster COMMAND d3d12_conservative_raster_test)
       set_tests_properties(d3d12_conservative_raster PROPERTIES SKIP_RETURN_CODE 77
-        ENVIRONMENT "LEONIDA_HOST_ADAPTER=warp")
-      set(LEONIDA_CONSERVATIVE_TIER2_VS ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_conservative_tier2.spv)
-      set(LEONIDA_CONSERVATIVE_TIER2_PS ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_conservative_tier2.spv)
-      foreach(pair "vs_conservative_tier2.vert;${LEONIDA_CONSERVATIVE_TIER2_VS}" "ps_conservative_tier2.frag;${LEONIDA_CONSERVATIVE_TIER2_PS}")
+        ENVIRONMENT "PALMETTO_HOST_ADAPTER=warp")
+      set(PALMETTO_CONSERVATIVE_TIER2_VS ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_conservative_tier2.spv)
+      set(PALMETTO_CONSERVATIVE_TIER2_PS ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_conservative_tier2.spv)
+      foreach(pair "vs_conservative_tier2.vert;${PALMETTO_CONSERVATIVE_TIER2_VS}" "ps_conservative_tier2.frag;${PALMETTO_CONSERVATIVE_TIER2_PS}")
         list(GET pair 0 source)
         list(GET pair 1 output)
         add_custom_command(OUTPUT ${output}
@@ -2830,24 +2830,24 @@ if(TARGET Vulkan::Headers)
           DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/${source} VERBATIM)
       endforeach()
       add_executable(d3d12_conservative_tier2_test test/d3d12_conservative_tier2_test.cpp
-        ${LEONIDA_CONSERVATIVE_TIER2_VS} ${LEONIDA_CONSERVATIVE_TIER2_PS})
-      target_link_libraries(d3d12_conservative_tier2_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+        ${PALMETTO_CONSERVATIVE_TIER2_VS} ${PALMETTO_CONSERVATIVE_TIER2_PS})
+      target_link_libraries(d3d12_conservative_tier2_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
       target_compile_definitions(d3d12_conservative_tier2_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-        LEONIDA_CONSERVATIVE_TIER2_VS="${LEONIDA_CONSERVATIVE_TIER2_VS}" LEONIDA_CONSERVATIVE_TIER2_PS="${LEONIDA_CONSERVATIVE_TIER2_PS}")
+        PALMETTO_CONSERVATIVE_TIER2_VS="${PALMETTO_CONSERVATIVE_TIER2_VS}" PALMETTO_CONSERVATIVE_TIER2_PS="${PALMETTO_CONSERVATIVE_TIER2_PS}")
       target_compile_options(d3d12_conservative_tier2_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_conservative_tier2 COMMAND d3d12_conservative_tier2_test)
-      set_tests_properties(d3d12_conservative_tier2 PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "LEONIDA_HOST_ADAPTER=warp")
-      set(LEONIDA_CONSERVATIVE_TIER3_PS ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_conservative_tier3.spv)
-      add_custom_command(OUTPUT ${LEONIDA_CONSERVATIVE_TIER3_PS}
-        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${LEONIDA_CONSERVATIVE_TIER3_PS}
+      set_tests_properties(d3d12_conservative_tier2 PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "PALMETTO_HOST_ADAPTER=warp")
+      set(PALMETTO_CONSERVATIVE_TIER3_PS ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_conservative_tier3.spv)
+      add_custom_command(OUTPUT ${PALMETTO_CONSERVATIVE_TIER3_PS}
+        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${PALMETTO_CONSERVATIVE_TIER3_PS}
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/ps_conservative_tier3.frag
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/ps_conservative_tier3.frag VERBATIM)
       add_executable(d3d12_conservative_tier3_test test/d3d12_conservative_tier3_test.cpp
-        ${LEONIDA_CONSERVATIVE_VS} ${LEONIDA_CONSERVATIVE_TIER3_PS})
-      target_link_libraries(d3d12_conservative_tier3_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+        ${PALMETTO_CONSERVATIVE_VS} ${PALMETTO_CONSERVATIVE_TIER3_PS})
+      target_link_libraries(d3d12_conservative_tier3_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
       target_compile_definitions(d3d12_conservative_tier3_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-        LEONIDA_CONSERVATIVE_VS="${LEONIDA_CONSERVATIVE_VS}"
-        LEONIDA_CONSERVATIVE_TIER3_PS="${LEONIDA_CONSERVATIVE_TIER3_PS}")
+        PALMETTO_CONSERVATIVE_VS="${PALMETTO_CONSERVATIVE_VS}"
+        PALMETTO_CONSERVATIVE_TIER3_PS="${PALMETTO_CONSERVATIVE_TIER3_PS}")
       target_compile_options(d3d12_conservative_tier3_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME inner_coverage_oracle COMMAND d3d12_conservative_tier3_test --oracle-only)
       add_test(NAME d3d12_inner_coverage_guards COMMAND d3d12_conservative_tier3_test --guards-only)
@@ -2856,31 +2856,31 @@ if(TARGET Vulkan::Headers)
       set_tests_properties(d3d12_inner_coverage_guards d3d12_inner_coverage_native d3d12_conservative_tier3
         PROPERTIES SKIP_RETURN_CODE 77)
       add_executable(d3d12_msaa_draw_test test/d3d12_msaa_draw_test.cpp shims/d3d12_xs_device.cpp
-                     ${LEONIDA_TEST_VS} ${LEONIDA_TEST_PS})
-      target_link_libraries(d3d12_msaa_draw_test PRIVATE gta6rt_d3d12_com)
+                     ${PALMETTO_TEST_VS} ${PALMETTO_TEST_PS})
+      target_link_libraries(d3d12_msaa_draw_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_msaa_draw_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_VS_SPV="${LEONIDA_TEST_VS}" LEONIDA_TEST_PS_SPV="${LEONIDA_TEST_PS}")
+                                 PALMETTO_TEST_VS_SPV="${PALMETTO_TEST_VS}" PALMETTO_TEST_PS_SPV="${PALMETTO_TEST_PS}")
       target_compile_options(d3d12_msaa_draw_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_msaa_draw COMMAND d3d12_msaa_draw_test)
       set_tests_properties(d3d12_msaa_draw PROPERTIES SKIP_RETURN_CODE 77)
       # Geometry shaders: a VS+GS+PS pipeline whose GS emits each triangle twice.
       add_executable(d3d12_geometry_test test/d3d12_geometry_test.cpp shims/d3d12_xs_device.cpp
-                     ${LEONIDA_TEST_VS} ${LEONIDA_TEST_GS_DOUBLE} ${LEONIDA_TEST_PS})
-      target_link_libraries(d3d12_geometry_test PRIVATE gta6rt_d3d12_com)
+                     ${PALMETTO_TEST_VS} ${PALMETTO_TEST_GS_DOUBLE} ${PALMETTO_TEST_PS})
+      target_link_libraries(d3d12_geometry_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_geometry_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_VS_SPV="${LEONIDA_TEST_VS}" LEONIDA_TEST_GS_SPV="${LEONIDA_TEST_GS_DOUBLE}"
-                                 LEONIDA_TEST_PS_SPV="${LEONIDA_TEST_PS}")
+                                 PALMETTO_TEST_VS_SPV="${PALMETTO_TEST_VS}" PALMETTO_TEST_GS_SPV="${PALMETTO_TEST_GS_DOUBLE}"
+                                 PALMETTO_TEST_PS_SPV="${PALMETTO_TEST_PS}")
       target_compile_options(d3d12_geometry_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_geometry COMMAND d3d12_geometry_test)
       set_tests_properties(d3d12_geometry PROPERTIES SKIP_RETURN_CODE 77)
       # D3D-309: D24 depth bias and 24-bit depth in draws, with and without a pixel shader and with a geometry shader
       # (src/depth24_fragment.h).
-      set(LEONIDA_TEST_VS_DEPTH ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_depth.spv)
-      set(LEONIDA_TEST_PS_DEPTH_EMPTY ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_depth_empty.spv)
-      set(LEONIDA_TEST_PS_DEPTH_WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_depth_write.spv)
-      set(LEONIDA_TEST_GS_DEPTH ${CMAKE_CURRENT_BINARY_DIR}/generated/gs_depth.spv)
-      foreach(pair "vs_depth.vert;${LEONIDA_TEST_VS_DEPTH}" "ps_depth_empty.frag;${LEONIDA_TEST_PS_DEPTH_EMPTY}"
-                   "ps_depth_write.frag;${LEONIDA_TEST_PS_DEPTH_WRITE}" "gs_depth.geom;${LEONIDA_TEST_GS_DEPTH}")
+      set(PALMETTO_TEST_VS_DEPTH ${CMAKE_CURRENT_BINARY_DIR}/generated/vs_depth.spv)
+      set(PALMETTO_TEST_PS_DEPTH_EMPTY ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_depth_empty.spv)
+      set(PALMETTO_TEST_PS_DEPTH_WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_depth_write.spv)
+      set(PALMETTO_TEST_GS_DEPTH ${CMAKE_CURRENT_BINARY_DIR}/generated/gs_depth.spv)
+      foreach(pair "vs_depth.vert;${PALMETTO_TEST_VS_DEPTH}" "ps_depth_empty.frag;${PALMETTO_TEST_PS_DEPTH_EMPTY}"
+                   "ps_depth_write.frag;${PALMETTO_TEST_PS_DEPTH_WRITE}" "gs_depth.geom;${PALMETTO_TEST_GS_DEPTH}")
         list(GET pair 0 source)
         list(GET pair 1 output)
         add_custom_command(
@@ -2892,109 +2892,109 @@ if(TARGET Vulkan::Headers)
           VERBATIM)
       endforeach()
       add_executable(d3d12_depth24_draw_test test/d3d12_depth24_draw_test.cpp shims/d3d12_xs_device.cpp
-                     ${LEONIDA_TEST_VS_DEPTH} ${LEONIDA_TEST_PS_DEPTH_EMPTY} ${LEONIDA_TEST_PS_DEPTH_WRITE}
-                     ${LEONIDA_TEST_GS_DEPTH})
-      target_link_libraries(d3d12_depth24_draw_test PRIVATE gta6rt_d3d12_com)
+                     ${PALMETTO_TEST_VS_DEPTH} ${PALMETTO_TEST_PS_DEPTH_EMPTY} ${PALMETTO_TEST_PS_DEPTH_WRITE}
+                     ${PALMETTO_TEST_GS_DEPTH})
+      target_link_libraries(d3d12_depth24_draw_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_depth24_draw_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_VS_DEPTH_SPV="${LEONIDA_TEST_VS_DEPTH}"
-                                 LEONIDA_TEST_PS_DEPTH_EMPTY_SPV="${LEONIDA_TEST_PS_DEPTH_EMPTY}"
-                                 LEONIDA_TEST_PS_DEPTH_WRITE_SPV="${LEONIDA_TEST_PS_DEPTH_WRITE}"
-                                 LEONIDA_TEST_GS_DEPTH_SPV="${LEONIDA_TEST_GS_DEPTH}")
+                                 PALMETTO_TEST_VS_DEPTH_SPV="${PALMETTO_TEST_VS_DEPTH}"
+                                 PALMETTO_TEST_PS_DEPTH_EMPTY_SPV="${PALMETTO_TEST_PS_DEPTH_EMPTY}"
+                                 PALMETTO_TEST_PS_DEPTH_WRITE_SPV="${PALMETTO_TEST_PS_DEPTH_WRITE}"
+                                 PALMETTO_TEST_GS_DEPTH_SPV="${PALMETTO_TEST_GS_DEPTH}")
       target_compile_options(d3d12_depth24_draw_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_depth24_draw COMMAND d3d12_depth24_draw_test)
       set_tests_properties(d3d12_depth24_draw PROPERTIES SKIP_RETURN_CODE 77)
       # Set 0 from the compute bind point: a compute PSO whose shader declares set-0 bindings samples through the
       # device's bindless set, which nothing but the layer binds.
-      set(LEONIDA_TEST_CS_SET0_SAMPLE ${CMAKE_CURRENT_BINARY_DIR}/generated/cs_set0_sample.spv)
+      set(PALMETTO_TEST_CS_SET0_SAMPLE ${CMAKE_CURRENT_BINARY_DIR}/generated/cs_set0_sample.spv)
       add_custom_command(
-        OUTPUT ${LEONIDA_TEST_CS_SET0_SAMPLE}
-        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${LEONIDA_TEST_CS_SET0_SAMPLE}
+        OUTPUT ${PALMETTO_TEST_CS_SET0_SAMPLE}
+        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${PALMETTO_TEST_CS_SET0_SAMPLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/cs_set0_sample.comp
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/cs_set0_sample.comp
         COMMENT "Compiling the set-0 compute test shader"
         VERBATIM)
       add_executable(d3d12_set0_compute_test test/d3d12_set0_compute_test.cpp shims/d3d12_xs_device.cpp
-                     ${LEONIDA_TEST_CS_SET0_SAMPLE})
-      target_link_libraries(d3d12_set0_compute_test PRIVATE gta6rt_d3d12_com)
+                     ${PALMETTO_TEST_CS_SET0_SAMPLE})
+      target_link_libraries(d3d12_set0_compute_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_set0_compute_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_CS_SET0_SAMPLE_SPV="${LEONIDA_TEST_CS_SET0_SAMPLE}")
+                                 PALMETTO_TEST_CS_SET0_SAMPLE_SPV="${PALMETTO_TEST_CS_SET0_SAMPLE}")
       target_compile_options(d3d12_set0_compute_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_set0_compute COMMAND d3d12_set0_compute_test)
       set_tests_properties(d3d12_set0_compute PROPERTIES SKIP_RETURN_CODE 77)
       # Bindless table churn on a direct and a compute queue: the table grows and live keys move without a
       # device-idle wait (D3D-314); the same shader, run twice (deferred retirement, and the old wait for timing).
       add_executable(d3d12_bindless_churn_test test/d3d12_bindless_churn_test.cpp shims/d3d12_xs_device.cpp
-                     ${LEONIDA_TEST_CS_SET0_SAMPLE})
-      target_link_libraries(d3d12_bindless_churn_test PRIVATE gta6rt_d3d12_com)
+                     ${PALMETTO_TEST_CS_SET0_SAMPLE})
+      target_link_libraries(d3d12_bindless_churn_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_bindless_churn_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_CS_SET0_SAMPLE_SPV="${LEONIDA_TEST_CS_SET0_SAMPLE}")
+                                 PALMETTO_TEST_CS_SET0_SAMPLE_SPV="${PALMETTO_TEST_CS_SET0_SAMPLE}")
       target_compile_options(d3d12_bindless_churn_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_bindless_churn COMMAND d3d12_bindless_churn_test)
       set_tests_properties(d3d12_bindless_churn PROPERTIES SKIP_RETURN_CODE 77)
       add_test(NAME d3d12_bindless_churn_validated COMMAND d3d12_bindless_churn_test --validated)
       set_tests_properties(d3d12_bindless_churn_validated PROPERTIES SKIP_RETURN_CODE 77)
       add_executable(d3d12_pipeline_library_test test/d3d12_pipeline_library_test.cpp
-                     ${LEONIDA_TEST_CS} ${LEONIDA_TEST_VS} ${LEONIDA_TEST_PS})
-      target_link_libraries(d3d12_pipeline_library_test PRIVATE gta6rt_d3d12_com)
+                     ${PALMETTO_TEST_CS} ${PALMETTO_TEST_VS} ${PALMETTO_TEST_PS})
+      target_link_libraries(d3d12_pipeline_library_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_pipeline_library_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_CS_SPV="${LEONIDA_TEST_CS}"
-                                 LEONIDA_TEST_VS_SPV="${LEONIDA_TEST_VS}"
-                                 LEONIDA_TEST_PS_SPV="${LEONIDA_TEST_PS}")
+                                 PALMETTO_TEST_CS_SPV="${PALMETTO_TEST_CS}"
+                                 PALMETTO_TEST_VS_SPV="${PALMETTO_TEST_VS}"
+                                 PALMETTO_TEST_PS_SPV="${PALMETTO_TEST_PS}")
       target_compile_options(d3d12_pipeline_library_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_pipeline_library COMMAND d3d12_pipeline_library_test)
       set_tests_properties(d3d12_pipeline_library PROPERTIES SKIP_RETURN_CODE 77)
       # ExecuteBundle: what a bundle's draws inherit and hand back, against the host runtime and WARP.
-      add_executable(d3d12_bundle_test test/d3d12_bundle_test.cpp ${LEONIDA_TEST_VS} ${LEONIDA_TEST_PS})
-      target_link_libraries(d3d12_bundle_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+      add_executable(d3d12_bundle_test test/d3d12_bundle_test.cpp ${PALMETTO_TEST_VS} ${PALMETTO_TEST_PS})
+      target_link_libraries(d3d12_bundle_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
       target_compile_definitions(d3d12_bundle_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS
-                                 LEONIDA_TEST_VS_SPV="${LEONIDA_TEST_VS}" LEONIDA_TEST_PS_SPV="${LEONIDA_TEST_PS}")
+                                 PALMETTO_TEST_VS_SPV="${PALMETTO_TEST_VS}" PALMETTO_TEST_PS_SPV="${PALMETTO_TEST_PS}")
       target_compile_options(d3d12_bundle_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_bundle COMMAND d3d12_bundle_test)
       set_tests_properties(d3d12_bundle PROPERTIES SKIP_RETURN_CODE 77)
       # Calls a bundle may not make, Close of the bundle and of its parent, against the host runtime and WARP.
       add_executable(d3d12_bundle_forbidden_test test/d3d12_bundle_forbidden_test.cpp)
-      target_link_libraries(d3d12_bundle_forbidden_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+      target_link_libraries(d3d12_bundle_forbidden_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
       target_compile_definitions(d3d12_bundle_forbidden_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
       target_compile_options(d3d12_bundle_forbidden_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_bundle_forbidden COMMAND d3d12_bundle_forbidden_test)
       set_tests_properties(d3d12_bundle_forbidden PROPERTIES SKIP_RETURN_CODE 77)
       # A pixel shader with a writable storage image (an image atomic) needs fragmentStoresAndAtomics: refused on a
       # device without it, created on the runtime's own device, under the validation layer where it is installed.
-      set(LEONIDA_TEST_PS_ATOMIC ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_image_atomic.spv)
+      set(PALMETTO_TEST_PS_ATOMIC ${CMAKE_CURRENT_BINARY_DIR}/generated/ps_image_atomic.spv)
       add_custom_command(
-        OUTPUT ${LEONIDA_TEST_PS_ATOMIC}
-        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${LEONIDA_TEST_PS_ATOMIC}
+        OUTPUT ${PALMETTO_TEST_PS_ATOMIC}
+        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${PALMETTO_TEST_PS_ATOMIC}
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/ps_image_atomic.frag
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/ps_image_atomic.frag
         COMMENT "Compiling the stores-and-atomics test shader ps_image_atomic.frag"
         VERBATIM)
-      add_executable(d3d12_stores_atomics_test test/d3d12_stores_atomics_test.cpp ${LEONIDA_TEST_VS_FULLSCREEN}
-                     ${LEONIDA_TEST_PS} ${LEONIDA_TEST_PS_ATOMIC})
-      target_link_libraries(d3d12_stores_atomics_test PRIVATE gta6rt_d3d12_com)
+      add_executable(d3d12_stores_atomics_test test/d3d12_stores_atomics_test.cpp ${PALMETTO_TEST_VS_FULLSCREEN}
+                     ${PALMETTO_TEST_PS} ${PALMETTO_TEST_PS_ATOMIC})
+      target_link_libraries(d3d12_stores_atomics_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_stores_atomics_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_VS_FULLSCREEN_SPV="${LEONIDA_TEST_VS_FULLSCREEN}"
-                                 LEONIDA_TEST_PS_SPV="${LEONIDA_TEST_PS}"
-                                 LEONIDA_TEST_PS_ATOMIC_SPV="${LEONIDA_TEST_PS_ATOMIC}")
+                                 PALMETTO_TEST_VS_FULLSCREEN_SPV="${PALMETTO_TEST_VS_FULLSCREEN}"
+                                 PALMETTO_TEST_PS_SPV="${PALMETTO_TEST_PS}"
+                                 PALMETTO_TEST_PS_ATOMIC_SPV="${PALMETTO_TEST_PS_ATOMIC}")
       target_compile_options(d3d12_stores_atomics_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_stores_atomics COMMAND d3d12_stores_atomics_test)
       set_tests_properties(d3d12_stores_atomics PROPERTIES SKIP_RETURN_CODE 77)
 
       # D3D-29: mesh-shader PSOs from pipeline state streams and DispatchMesh (skips without VK_EXT_mesh_shader).
-      set(LEONIDA_TEST_MS ${CMAKE_CURRENT_BINARY_DIR}/generated/ms_draw.spv)
+      set(PALMETTO_TEST_MS ${CMAKE_CURRENT_BINARY_DIR}/generated/ms_draw.spv)
       add_custom_command(
-        OUTPUT ${LEONIDA_TEST_MS}
+        OUTPUT ${PALMETTO_TEST_MS}
         # Vulkan 1.2 (SPIR-V 1.5), the translator's target: 1.3 would emit LocalSizeId, which needs maintenance4.
-        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.2 -o ${LEONIDA_TEST_MS}
+        COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.2 -o ${PALMETTO_TEST_MS}
                 ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/ms_draw.mesh
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/ms_draw.mesh
         COMMENT "Compiling the mesh test shader ms_draw.mesh"
         VERBATIM)
-      add_executable(d3d12_mesh_test test/d3d12_mesh_test.cpp shims/d3d12_xs_device.cpp ${LEONIDA_TEST_MS}
-                     ${LEONIDA_TEST_PS} ${LEONIDA_TEST_VS_FULLSCREEN})
-      target_link_libraries(d3d12_mesh_test PRIVATE gta6rt_d3d12_com)
+      add_executable(d3d12_mesh_test test/d3d12_mesh_test.cpp shims/d3d12_xs_device.cpp ${PALMETTO_TEST_MS}
+                     ${PALMETTO_TEST_PS} ${PALMETTO_TEST_VS_FULLSCREEN})
+      target_link_libraries(d3d12_mesh_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_mesh_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_MS_SPV="${LEONIDA_TEST_MS}" LEONIDA_TEST_PS_SPV="${LEONIDA_TEST_PS}"
-                                 LEONIDA_TEST_VS_FULLSCREEN_SPV="${LEONIDA_TEST_VS_FULLSCREEN}")
+                                 PALMETTO_TEST_MS_SPV="${PALMETTO_TEST_MS}" PALMETTO_TEST_PS_SPV="${PALMETTO_TEST_PS}"
+                                 PALMETTO_TEST_VS_FULLSCREEN_SPV="${PALMETTO_TEST_VS_FULLSCREEN}")
       target_compile_options(d3d12_mesh_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_mesh COMMAND d3d12_mesh_test)
       set_tests_properties(d3d12_mesh PROPERTIES SKIP_RETURN_CODE 77)
@@ -3004,7 +3004,7 @@ if(TARGET Vulkan::Headers)
 
     # Native D3D12 SV_InnerCoverage reference; its HLSL is compiled at runtime, so glslang is not needed.
     add_executable(d3d12_conservative_tier3_reference_test test/d3d12_conservative_tier3_reference_test.cpp)
-    target_link_libraries(d3d12_conservative_tier3_reference_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_conservative_tier3_reference_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_conservative_tier3_reference_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_conservative_tier3_reference_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_conservative_tier3_reference COMMAND d3d12_conservative_tier3_reference_test)
@@ -3015,52 +3015,52 @@ if(TARGET Vulkan::Headers)
     # llvm-mc with the AMDGPU target (LLVM_MC in the environment, as for the other shader tests, or llvm-mc on PATH)
     # and the Vulkan SDK's spirv tools; without them the test is not built.
     if(DEFINED ENV{LLVM_MC})
-      set(LEONIDA_LLVM_MC "$ENV{LLVM_MC}")
+      set(PALMETTO_LLVM_MC "$ENV{LLVM_MC}")
     else()
-      find_program(LEONIDA_LLVM_MC llvm-mc HINTS "C:/msys64/ucrt64/bin")
+      find_program(PALMETTO_LLVM_MC llvm-mc HINTS "C:/msys64/ucrt64/bin")
     endif()
-    if(LEONIDA_LLVM_MC AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
-      set(LEONIDA_SG_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/subgroup_shaders)
-      set(LEONIDA_SG_INDEXES "")
+    if(PALMETTO_LLVM_MC AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
+      set(PALMETTO_SG_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated/subgroup_shaders)
+      set(PALMETTO_SG_INDEXES "")
       foreach(case "w64_native;cs_w64x_readlane;0" "w64_emulated;cs_w64x_readlane;1" "w32_native;cs_wqm_w32;0"
                        "ps_w64_native;ps_w64x_readlane;0")
         list(GET case 0 folder)
         list(GET case 1 shader)
         list(GET case 2 emulate)
-        set(index ${LEONIDA_SG_DIR}/${folder}/spirv/index.json)
+        set(index ${PALMETTO_SG_DIR}/${folder}/spirv/index.json)
         add_custom_command(
           OUTPUT ${index}
           # The standalone harness runs these with the V# at s[0:3]; d3d12_subgroup_test passes it as four root
-          # constants, which the D3D12 compute layout puts at s[4:7] (LEONIDA_USER_DATA_SHIFT=4, D3D-448).
-          COMMAND ${CMAKE_COMMAND} -E env LLVM_MC=${LEONIDA_LLVM_MC} LEONIDA_W64_EMULATE=${emulate}
-                  LEONIDA_USER_DATA_SHIFT=4
+          # constants, which the D3D12 compute layout puts at s[4:7] (PALMETTO_USER_DATA_SHIFT=4, D3D-448).
+          COMMAND ${CMAKE_COMMAND} -E env LLVM_MC=${PALMETTO_LLVM_MC} PALMETTO_W64_EMULATE=${emulate}
+                  PALMETTO_USER_DATA_SHIFT=4
                   $<TARGET_FILE:Python3::Interpreter> -I ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
-                  ${LEONIDA_SG_DIR}/${folder} ${shader}
+                  ${PALMETTO_SG_DIR}/${folder} ${shader}
           DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/build.py
                   ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/compute_fixture.py
                   ${CMAKE_CURRENT_SOURCE_DIR}/test/shaders/${shader}.asm
                   ${CMAKE_CURRENT_SOURCE_DIR}/../tools/rdna2spirv.py
           COMMENT "Translating ${shader} for the subgroup size test (${folder})"
           VERBATIM)
-        list(APPEND LEONIDA_SG_INDEXES ${index})
+        list(APPEND PALMETTO_SG_INDEXES ${index})
       endforeach()
       # The probe shaders that store the subgroup size the driver ran them with, and a one-triangle vertex shader.
       foreach(source cs_sg_probe.comp ps_sg_probe.frag vs_sg_fullscreen.vert)
-        set(output ${LEONIDA_SG_DIR}/glsl/${source}.spv)
+        set(output ${PALMETTO_SG_DIR}/glsl/${source}.spv)
         add_custom_command(
           OUTPUT ${output}
-          COMMAND ${CMAKE_COMMAND} -E make_directory ${LEONIDA_SG_DIR}/glsl
+          COMMAND ${CMAKE_COMMAND} -E make_directory ${PALMETTO_SG_DIR}/glsl
           COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.3 -o ${output}
                   ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/${source}
           DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test/glsl/${source}
           COMMENT "Compiling ${source}"
           VERBATIM)
-        list(APPEND LEONIDA_SG_INDEXES ${output})
+        list(APPEND PALMETTO_SG_INDEXES ${output})
       endforeach()
-      add_executable(d3d12_subgroup_test test/d3d12_subgroup_test.cpp shims/d3d12_xs_device.cpp ${LEONIDA_SG_INDEXES})
-      target_link_libraries(d3d12_subgroup_test PRIVATE gta6rt_d3d12_com)
+      add_executable(d3d12_subgroup_test test/d3d12_subgroup_test.cpp shims/d3d12_xs_device.cpp ${PALMETTO_SG_INDEXES})
+      target_link_libraries(d3d12_subgroup_test PRIVATE palmetto_d3d12_com)
       target_compile_definitions(d3d12_subgroup_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
-                                 LEONIDA_TEST_SUBGROUP_SHADERS="${LEONIDA_SG_DIR}")
+                                 PALMETTO_TEST_SUBGROUP_SHADERS="${PALMETTO_SG_DIR}")
       target_compile_options(d3d12_subgroup_test PRIVATE /W4 /permissive- /utf-8)
       add_test(NAME d3d12_subgroup COMMAND d3d12_subgroup_test)
       set_tests_properties(d3d12_subgroup PROPERTIES SKIP_RETURN_CODE 77)
@@ -3070,7 +3070,7 @@ if(TARGET Vulkan::Headers)
 
     # Clears on every format class against WARP (needs a Vulkan GPU; exit 77 without one).
     add_executable(d3d12_clear_formats_test test/d3d12_clear_formats_test.cpp)
-    target_link_libraries(d3d12_clear_formats_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_clear_formats_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_clear_formats_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_clear_formats_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_clear_formats COMMAND d3d12_clear_formats_test)
@@ -3078,20 +3078,20 @@ if(TARGET Vulkan::Headers)
 
     # SetDescriptorHeaps validation, Reset/ClearState/bundle parity, lifetime pinning, direct-index flags.
     add_executable(d3d12_set_descriptor_heaps_test test/d3d12_set_descriptor_heaps_test.cpp)
-    target_link_libraries(d3d12_set_descriptor_heaps_test PRIVATE gta6rt_d3d12_com d3d12 dxgi)
+    target_link_libraries(d3d12_set_descriptor_heaps_test PRIVATE palmetto_d3d12_com d3d12 dxgi)
     target_compile_definitions(d3d12_set_descriptor_heaps_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_compile_options(d3d12_set_descriptor_heaps_test PRIVATE /W4 /permissive- /utf-8)
     add_test(NAME d3d12_set_descriptor_heaps COMMAND d3d12_set_descriptor_heaps_test)
     set_tests_properties(d3d12_set_descriptor_heaps PROPERTIES SKIP_RETURN_CODE 77
                          FAIL_REGULAR_EXPRESSION "Validation Error;VUID-")
 
-    # The loader can create this device instead of the host's (D3D12XboxCreateDevice, LEONIDA_D3D12=vulkan).
-    if(TARGET gta6rt)
-      target_link_libraries(gta6rt PRIVATE gta6rt_d3d12_com)
-      target_compile_definitions(gta6rt PRIVATE LEONIDA_VULKAN_DEVICE)
+    # The loader can create this device instead of the host's (D3D12XboxCreateDevice, PALMETTO_D3D12=vulkan).
+    if(TARGET palmetto)
+      target_link_libraries(palmetto PRIVATE palmetto_d3d12_com)
+      target_compile_definitions(palmetto PRIVATE PALMETTO_VULKAN_DEVICE)
 
       # A stand-in title that imports d3d12_xs.dll!D3D12XboxCreateDevice and runs a clear and a readback on the
-      # device it gets, mapped and run by `gta6rt --run` with LEONIDA_D3D12=vulkan: the loader, the game thread, the
+      # device it gets, mapped and run by `palmetto --run` with PALMETTO_D3D12=vulkan: the loader, the game thread, the
       # proxies and the Vulkan device in one process. check_tiny_frame.py reads the verdict, the binding and the
       # call order from outside; d3d12_com_test is its probe for "no usable Vulkan device" (exit code 77).
       add_library(d3d12_xs_stub SHARED test/fixtures/d3d12_xs_stub.cpp test/fixtures/d3d12_xs_stub.def)
@@ -3112,28 +3112,28 @@ if(TARGET Vulkan::Headers)
       )
       if(Python3_FOUND)
         add_test(NAME run_tiny_frame COMMAND "${Python3_EXECUTABLE}" -I
-                 "${CMAKE_CURRENT_SOURCE_DIR}/test/check_tiny_frame.py" "$<TARGET_FILE:gta6rt>"
+                 "${CMAKE_CURRENT_SOURCE_DIR}/test/check_tiny_frame.py" "$<TARGET_FILE:palmetto>"
                  "$<TARGET_FILE:tiny_frame>" "--probe=$<TARGET_FILE:d3d12_com_test>" ${_trace_runner})
         set_tests_properties(run_tiny_frame PROPERTIES SKIP_RETURN_CODE 77)
         # The queue test settings are for the tests only: left set, they must not shrink the game's device.
         add_test(NAME run_tiny_frame_queue_test_settings COMMAND "${Python3_EXECUTABLE}" -I
-                 "${CMAKE_CURRENT_SOURCE_DIR}/test/check_tiny_frame.py" "$<TARGET_FILE:gta6rt>"
+                 "${CMAKE_CURRENT_SOURCE_DIR}/test/check_tiny_frame.py" "$<TARGET_FILE:palmetto>"
                  "$<TARGET_FILE:tiny_frame>" "--probe=$<TARGET_FILE:d3d12_com_test>" --queue-test-settings
                  ${_trace_runner})
         set_tests_properties(run_tiny_frame_queue_test_settings PROPERTIES SKIP_RETURN_CODE 77)
       endif()
     endif()
 
-    # M1.5 as a `gta6rt --run` guest: test/d3d12_translated_draw_test.cpp built again with LEONIDA_M15_GUEST as
+    # M1.5 as a `palmetto --run` guest: test/d3d12_translated_draw_test.cpp built again with PALMETTO_M15_GUEST as
     # tiny_guest_draw.exe, whose only device is the D3D12XboxCreateDevice it imports from d3d12_xs.dll. The import
-    # library comes from a failing stub built into fixtures/stubs, away from the guest, so only gta6rt's shim registry
+    # library comes from a failing stub built into fixtures/stubs, away from the guest, so only palmetto's shim registry
     # can answer it. The guest links nothing from src/ or shims/ and can be
     # copied with its ordinary CRT dependencies, given the m15 folder as its argument. test/run_guest_draw.cmake checks the exit code and the marker line.
     # Opt-in: it needs a Vulkan GPU and the guest cannot tell a missing one from a bug, so default runs are unchanged.
-    option(LEONIDA_TEST_GUEST_DRAW
-           "Build tiny_guest_draw.exe and run the M1.5 draw through gta6rt --run (needs a Vulkan GPU)" OFF)
-    option(LEONIDA_GUEST_SCENE "Build the headless 600-frame synthetic guest test (requires static SDL3)" OFF)
-    if(LEONIDA_TEST_GUEST_DRAW OR LEONIDA_GUEST_SCENE)
+    option(PALMETTO_TEST_GUEST_DRAW
+           "Build tiny_guest_draw.exe and run the M1.5 draw through palmetto --run (needs a Vulkan GPU)" OFF)
+    option(PALMETTO_GUEST_SCENE "Build the headless 600-frame synthetic guest test (requires static SDL3)" OFF)
+    if(PALMETTO_TEST_GUEST_DRAW OR PALMETTO_GUEST_SCENE)
       # Share the import stub with the tiny_frame clear/readback guest from PR #3488.
       if(NOT TARGET d3d12_xs_stub)
         add_library(d3d12_xs_stub SHARED test/fixtures/d3d12_xs_stub.cpp test/fixtures/d3d12_xs_stub.def)
@@ -3148,31 +3148,31 @@ if(TARGET Vulkan::Headers)
       endif()
       add_executable(tiny_guest_draw test/d3d12_translated_draw_test.cpp)
       target_link_libraries(tiny_guest_draw PRIVATE d3d12_xs_stub Vulkan::Headers)
-      target_compile_definitions(tiny_guest_draw PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX LEONIDA_M15_GUEST)
+      target_compile_definitions(tiny_guest_draw PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX PALMETTO_M15_GUEST)
       target_compile_options(tiny_guest_draw PRIVATE /W4 /permissive- /utf-8)
       set_target_properties(tiny_guest_draw PROPERTIES
         OUTPUT_NAME tiny_guest_draw
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fixtures/guest_draw/$<CONFIG>"
       )
-      if(LEONIDA_GUEST_SCENE)
-        if(NOT TARGET gta6rt OR NOT TARGET SDL3::SDL3-static OR NOT LEONIDA_SDL3)
-          message(FATAL_ERROR "LEONIDA_GUEST_SCENE requires static SDL3; configure SDL3_DIR or LEONIDA_SDL3_FETCH")
+      if(PALMETTO_GUEST_SCENE)
+        if(NOT TARGET palmetto OR NOT TARGET SDL3::SDL3-static OR NOT PALMETTO_SDL3)
+          message(FATAL_ERROR "PALMETTO_GUEST_SCENE requires static SDL3; configure SDL3_DIR or PALMETTO_SDL3_FETCH")
         endif()
-        target_compile_definitions(tiny_guest_draw PRIVATE LEONIDA_GUEST_SCENE)
-        target_sources(gta6rt PRIVATE test/scene_input_driver.cpp)
+        target_compile_definitions(tiny_guest_draw PRIVATE PALMETTO_GUEST_SCENE)
+        target_sources(palmetto PRIVATE test/scene_input_driver.cpp)
       endif()
       # This guest can use a synthetic fixture produced on another machine. Register the automated test
       # if the tools to generate the fixture are available locally.
-      if(CMAKE_HOST_WIN32 AND NOT CMAKE_CROSSCOMPILING AND TARGET d3d12_translated_draw_test AND TARGET gta6rt)
-        add_dependencies(tiny_guest_draw d3d12_translated_draw_test gta6rt)
+      if(CMAKE_HOST_WIN32 AND NOT CMAKE_CROSSCOMPILING AND TARGET d3d12_translated_draw_test AND TARGET palmetto)
+        add_dependencies(tiny_guest_draw d3d12_translated_draw_test palmetto)
         add_test(NAME d3d12_translated_draw_guest
-                 COMMAND ${CMAKE_COMMAND} -DGTA6RT=$<TARGET_FILE:gta6rt> -DGUEST=$<TARGET_FILE:tiny_guest_draw>
-                         -DFIXTURE=${LEONIDA_M15_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/test/run_guest_draw.cmake)
+                 COMMAND ${CMAKE_COMMAND} -DPALMETTO=$<TARGET_FILE:palmetto> -DGUEST=$<TARGET_FILE:tiny_guest_draw>
+                         -DFIXTURE=${PALMETTO_M15_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/test/run_guest_draw.cmake)
         set_tests_properties(d3d12_translated_draw_guest PROPERTIES TIMEOUT 180)
       else()
         message(STATUS "tiny_guest_draw will build. For an external synthetic M1.5 fixture or Wine run see runtime/README.md.")
       endif()
-      if(LEONIDA_GUEST_SCENE AND Python3_Interpreter_FOUND AND TARGET d3d12_translated_draw_test)
+      if(PALMETTO_GUEST_SCENE AND Python3_Interpreter_FOUND AND TARGET d3d12_translated_draw_test)
         set(_scene_wine_args)
         if(CMAKE_CROSSCOMPILING AND CMAKE_CROSSCOMPILING_EMULATOR)
           set(_scene_emulator ${CMAKE_CROSSCOMPILING_EMULATOR})
@@ -3181,28 +3181,28 @@ if(TARGET Vulkan::Headers)
           foreach(_arg IN LISTS _scene_emulator)
             list(APPEND _scene_wine_args "--wine-arg=${_arg}")
           endforeach()
-          add_dependencies(tiny_guest_draw d3d12_translated_draw_test gta6rt)
+          add_dependencies(tiny_guest_draw d3d12_translated_draw_test palmetto)
         endif()
         if((CMAKE_HOST_WIN32 AND NOT CMAKE_CROSSCOMPILING) OR _scene_wine_args)
           add_test(NAME d3d12_guest_scene
                    COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/run_guest_scene.py"
-                           --loader $<TARGET_FILE:gta6rt> --guest $<TARGET_FILE:tiny_guest_draw>
-                           --shaders "${LEONIDA_M15_DIR}" --negative-controls ${_scene_wine_args})
+                           --loader $<TARGET_FILE:palmetto> --guest $<TARGET_FILE:tiny_guest_draw>
+                           --shaders "${PALMETTO_M15_DIR}" --negative-controls ${_scene_wine_args})
           set_tests_properties(d3d12_guest_scene PROPERTIES TIMEOUT 900)
         endif()
       endif()
     endif()
-    # bvh_builder_test can put the package's XboxBvhBuilder on this device too (LEONIDA_BVH_DEVICE=vulkan).
+    # bvh_builder_test can put the package's XboxBvhBuilder on this device too (PALMETTO_BVH_DEVICE=vulkan).
     if(TARGET bvh_builder_test)
-      target_link_libraries(bvh_builder_test PRIVATE gta6rt_d3d12_com)
-      target_compile_definitions(bvh_builder_test PRIVATE LEONIDA_VULKAN_DEVICE)
+      target_link_libraries(bvh_builder_test PRIVATE palmetto_d3d12_com)
+      target_compile_definitions(bvh_builder_test PRIVATE PALMETTO_VULKAN_DEVICE)
     endif()
-    # fsr_dispatch_test can put the package's FidelityFX DLL on this device too (LEONIDA_FSR_DEVICE=vulkan).
+    # fsr_dispatch_test can put the package's FidelityFX DLL on this device too (PALMETTO_FSR_DEVICE=vulkan).
     if(TARGET fsr_dispatch_test)
-      target_link_libraries(fsr_dispatch_test PRIVATE gta6rt_d3d12_com)
-      target_compile_definitions(fsr_dispatch_test PRIVATE LEONIDA_VULKAN_DEVICE)
+      target_link_libraries(fsr_dispatch_test PRIVATE palmetto_d3d12_com)
+      target_compile_definitions(fsr_dispatch_test PRIVATE PALMETTO_VULKAN_DEVICE)
     endif()
-  elseif(TARGET gta6rt)
+  elseif(TARGET palmetto)
     message(STATUS "Python 3 or d3d12.h missing: the D3D12 COM objects and d3d12_com_test are not built")
   endif()
 
@@ -3343,7 +3343,7 @@ if(TARGET Vulkan::Headers)
     add_test(NAME subgroup_size COMMAND subgroup_size_test)
     add_executable(conservative_raster_test test/conservative_raster_test.cpp)
     add_test(NAME conservative_raster COMMAND conservative_raster_test)
-    # The GPU address arena's size from LEONIDA_ARENA_MB and synthetic device buffer limits.
+    # The GPU address arena's size from PALMETTO_ARENA_MB and synthetic device buffer limits.
     add_executable(arena_size_test test/arena_size_test.cpp)
     target_link_libraries(arena_size_test PRIVATE Vulkan::Headers)
     add_test(NAME arena_size COMMAND arena_size_test)
@@ -3360,7 +3360,7 @@ if(TARGET Vulkan::Headers)
   endif()
 else()
   include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/vulkan_headers_missing.cmake")
-  leonida_vulkan_headers_missing()
+  palmetto_vulkan_headers_missing()
 endif()
 
 # Timed condition-variable waits on Wine 9 (#3796): every Windows executable and DLL built against the dynamic CRT
@@ -3369,16 +3369,16 @@ endif()
 # statically (MSVC_RUNTIME_LIBRARY MultiThreaded, MultiThreadedDebug) already agrees with itself and is left alone,
 # as are the fixtures linked with /NODEFAULTLIB, which have no CRT.
 if(WIN32 AND MSVC)
-  add_library(gta6rt_crt_timed_wait OBJECT src/crt_timed_wait.cpp)
-  target_compile_definitions(gta6rt_crt_timed_wait PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-  target_compile_options(gta6rt_crt_timed_wait PRIVATE /W4 /permissive- /utf-8)
+  add_library(palmetto_crt_timed_wait OBJECT src/crt_timed_wait.cpp)
+  target_compile_definitions(palmetto_crt_timed_wait PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+  target_compile_options(palmetto_crt_timed_wait PRIVATE /W4 /permissive- /utf-8)
   # A timed wait is woken by a thread that takes its mutex; shared_mutex and sleep_for still work.
   add_executable(crt_timed_wait_test test/crt_timed_wait_test.cpp)
   target_compile_options(crt_timed_wait_test PRIVATE /W4 /permissive- /EHsc /utf-8)
   add_test(NAME crt_timed_wait COMMAND crt_timed_wait_test)
   set_tests_properties(crt_timed_wait PROPERTIES TIMEOUT 60)
-  get_property(_gta6rt_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-  foreach(_target IN LISTS _gta6rt_targets)
+  get_property(_palmetto_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(_target IN LISTS _palmetto_targets)
     get_target_property(_type ${_target} TYPE)
     if(NOT _type MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY)$")
       continue()
@@ -3388,6 +3388,6 @@ if(WIN32 AND MSVC)
     if((_crt AND NOT _crt MATCHES "DLL") OR "/NODEFAULTLIB" IN_LIST _link_options)
       continue()  # static CRT, or no CRT at all (the CRT-free fixtures)
     endif()
-    target_sources(${_target} PRIVATE $<TARGET_OBJECTS:gta6rt_crt_timed_wait>)
+    target_sources(${_target} PRIVATE $<TARGET_OBJECTS:palmetto_crt_timed_wait>)
   endforeach()
 endif()

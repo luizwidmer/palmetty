@@ -6,7 +6,7 @@ work/
 !/assets/logo.png
 !/assets/logo.svg
 carve/
-*.rpf
+*.arc
 *.ttpf
 *.xvd
 *.msixvc

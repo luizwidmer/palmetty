@@ -92,7 +92,7 @@ VkResult VKAPI_CALL completed(VkDevice, VkSemaphore, std::uint64_t* out) {
     *out = UINT64_MAX;
     return VK_SUCCESS;
 }
-void install(leonida::VulkanContext& context) {
+void install(palmetto::VulkanContext& context) {
     context.vk.vkCreateCommandPool = create_pool;
     context.vk.vkDestroyCommandPool = destroy_pool;
     context.vk.vkCreateSemaphore = create_semaphore;
@@ -109,11 +109,11 @@ void reset() {
 void initial_failure_and_retry() {
     reset();
     {
-        leonida::VulkanContext context(no_proc, handle<VkDevice>(), false);
+        palmetto::VulkanContext context(no_proc, handle<VkDevice>(), false);
         install(context);
         arm_after_semaphore = true;
         bool threw = false;
-        try { leonida::VulkanQueue failed(context, handle<VkQueue>(), 0); }
+        try { palmetto::VulkanQueue failed(context, handle<VkQueue>(), 0); }
         catch (const std::bad_alloc&) { threw = true; }
         const bool consumed = !fail_next_new;
         fail_next_new = false;
@@ -121,7 +121,7 @@ void initial_failure_and_retry() {
         expect(pools.exact(1, 1) && semaphores.exact(1, 1),
                "failed first queue did not clean both Vulkan handles exactly once");
         {
-            leonida::VulkanQueue retry(context, handle<VkQueue>(), 0);
+            palmetto::VulkanQueue retry(context, handle<VkQueue>(), 0);
             expect(retry.ok(), "retry in the same context did not construct a queue");
         }
     }
@@ -131,13 +131,13 @@ void initial_failure_and_retry() {
 void failure_with_live_queue() {
     reset();
     {
-        leonida::VulkanContext context(no_proc, handle<VkDevice>(), false);
+        palmetto::VulkanContext context(no_proc, handle<VkDevice>(), false);
         install(context);
-        leonida::VulkanQueue first(context, handle<VkQueue>(), 0);
+        palmetto::VulkanQueue first(context, handle<VkQueue>(), 0);
         expect(first.ok(), "first live queue failed to construct");
         arm_after_semaphore = true;
         bool threw = false;
-        try { leonida::VulkanQueue failed(context, handle<VkQueue>(), 0); }
+        try { palmetto::VulkanQueue failed(context, handle<VkQueue>(), 0); }
         catch (const std::bad_alloc&) { threw = true; }
         const bool consumed = !fail_next_new;
         fail_next_new = false;
@@ -145,7 +145,7 @@ void failure_with_live_queue() {
         expect(pools.exact(2, 1) && semaphores.exact(2, 1),
                "failed second queue did not clean its own handles while the first stayed live");
         {
-            leonida::VulkanQueue retry(context, handle<VkQueue>(), 0);
+            palmetto::VulkanQueue retry(context, handle<VkQueue>(), 0);
             expect(retry.ok(), "queue registration did not recover after failed growth");
         }
     }
@@ -156,20 +156,20 @@ void failure_with_live_queue() {
 void partial_creation_failures() {
     reset();
     {
-        leonida::VulkanContext context(no_proc, handle<VkDevice>(), false);
+        palmetto::VulkanContext context(no_proc, handle<VkDevice>(), false);
         install(context);
         fail_pool = true;
-        leonida::VulkanQueue failed(context, handle<VkQueue>(), 0);
+        palmetto::VulkanQueue failed(context, handle<VkQueue>(), 0);
         expect(!failed.ok(), "failed command-pool creation appeared usable");
     }
     expect(pools.exact(0, 0) && semaphores.exact(0, 0), "pool failure touched an invalid handle");
 
     reset();
     {
-        leonida::VulkanContext context(no_proc, handle<VkDevice>(), false);
+        palmetto::VulkanContext context(no_proc, handle<VkDevice>(), false);
         install(context);
         fail_semaphore = true;
-        leonida::VulkanQueue failed(context, handle<VkQueue>(), 0);
+        palmetto::VulkanQueue failed(context, handle<VkQueue>(), 0);
         expect(!failed.ok(), "failed semaphore creation appeared usable");
     }
     expect(pools.exact(1, 1) && semaphores.exact(0, 0),
@@ -177,12 +177,12 @@ void partial_creation_failures() {
 
     reset();
     {
-        leonida::VulkanContext context(no_proc, handle<VkDevice>(), false);
+        palmetto::VulkanContext context(no_proc, handle<VkDevice>(), false);
         install(context);
         fail_semaphore = true;
         arm_after_semaphore = true;
         bool threw = false;
-        try { leonida::VulkanQueue failed(context, handle<VkQueue>(), 0); }
+        try { palmetto::VulkanQueue failed(context, handle<VkQueue>(), 0); }
         catch (const std::bad_alloc&) { threw = true; }
         const bool consumed = !fail_next_new;
         fail_next_new = false;

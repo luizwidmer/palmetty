@@ -1,6 +1,6 @@
-# Census of `levels.rpf`
+# Census of `levels.arc`
 
-`levels.rpf` is 76,155,065,056 bytes. Its table of contents is encrypted, so the archive cannot be
+`levels.arc` is 76,155,065,056 bytes. Its table of contents is encrypted, so the archive cannot be
 enumerated by name. `tools/world_census.py` measures the data area directly: it inflates every zlib
 stream, validates each `0DRP` / version `0x7a` resource, joins continuation streams, and counts the
 map resources and placement entities they contain.
@@ -73,7 +73,7 @@ payload, not counted maps.
 
 ## Other archives
 
-The same walk was run over the ten other non-radio RPF9 archives in the package, in 1 GiB shards
+The same walk was run over the ten other non-radio ARC9 archives in the package, in 1 GiB shards
 (32 shards total) with 12 jobs; `--merge-only` then rebuilt each summary from its shard files. All
 shards completed and every byte of the scanned data areas is accounted for. A `CMapData`-only
 metadata row has a `CMapData` root but no `CEntityDef` table; the `Other 0x7a meta` column is every
@@ -81,40 +81,40 @@ other non-map `0x7a` resource.
 
 | Archive | Size (bytes) | Data span (bytes) | Maps | Entities | `CMapData`-only meta | Other `0x7a` meta rows | Shards | Stream coverage | Accounted |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `data.rpf` | 481,544,304 | 481,474,576 | 0 | 0 | 0 | 15,768 | 1/1 | 87.9% | 100% |
-| `packs.rpf` | 4,798,213,264 | 4,798,195,520 | 0 | 0 | 0 | 4,678 | 5/5 | 95.5% | 100% |
-| `common.rpf` | 6,642,192 | 6,603,920 | 0 | 0 | 0 | 0 | 1/1 | 85.5% | 100% |
-| `textures.rpf` | 192,585,024 | 192,583,088 | 0 | 0 | 0 | 0 | 1/1 | 97.8% | 100% |
-| `anim.rpf` | 4,407,626,384 | 4,407,608,368 | 0 | 0 | 0 | 22,823 | 5/5 | 95.4% | 100% |
-| `navmeshes.rpf` | 6,707,512,496 | 6,707,510,576 | 0 | 0 | 0 | 9,603 | 7/7 | 97.5% | 100% |
-| `shaders.rpf` | 411,695,600 | 411,661,232 | 0 | 0 | 0 | 0 | 1/1 | 33.4% | 100% |
-| `movies.rpf` | 8,832,481,776 | 8,832,454,448 | 0 | 0 | 0 | 0 | 9/9 | 0.0% | 100% |
-| `script.rpf` | 4,358,960 | 4,358,352 | 0 | 0 | 0 | 0 | 1/1 | 59.2% | 100% |
-| `appdata0.rpf` | 8,880 | 8,016 | 0 | 0 | 0 | 0 | 1/1 | 0.0% | 100% |
+| `data.arc` | 481,544,304 | 481,474,576 | 0 | 0 | 0 | 15,768 | 1/1 | 87.9% | 100% |
+| `packs.arc` | 4,798,213,264 | 4,798,195,520 | 0 | 0 | 0 | 4,678 | 5/5 | 95.5% | 100% |
+| `common.arc` | 6,642,192 | 6,603,920 | 0 | 0 | 0 | 0 | 1/1 | 85.5% | 100% |
+| `textures.arc` | 192,585,024 | 192,583,088 | 0 | 0 | 0 | 0 | 1/1 | 97.8% | 100% |
+| `anim.arc` | 4,407,626,384 | 4,407,608,368 | 0 | 0 | 0 | 22,823 | 5/5 | 95.4% | 100% |
+| `navmeshes.arc` | 6,707,512,496 | 6,707,510,576 | 0 | 0 | 0 | 9,603 | 7/7 | 97.5% | 100% |
+| `shaders.arc` | 411,695,600 | 411,661,232 | 0 | 0 | 0 | 0 | 1/1 | 33.4% | 100% |
+| `movies.arc` | 8,832,481,776 | 8,832,454,448 | 0 | 0 | 0 | 0 | 9/9 | 0.0% | 100% |
+| `script.arc` | 4,358,960 | 4,358,352 | 0 | 0 | 0 | 0 | 1/1 | 59.2% | 100% |
+| `appdata0.arc` | 8,880 | 8,016 | 0 | 0 | 0 | 0 | 1/1 | 0.0% | 100% |
 | **Total** | **25,842,668,880** | **25,842,458,096** | **0** | **0** | **0** | **52,872** | **32/32** | **62.2%** | **100%** |
 
-Outside `levels.rpf`, **no `0x7a` resource has a `CMapData` root: 0 placement maps / 0
+Outside `levels.arc`, **no `0x7a` resource has a `CMapData` root: 0 placement maps / 0
 entities**. The 52,872 metadata rows describe other `0x7a` resources. `tools/world_index.py`
-independently parsed the ten archives and also returned 0 maps / 0 entities. `audio.rpf` (radio) was
+independently parsed the ten archives and also returned 0 maps / 0 entities. `audio.arc` (radio) was
 not scanned.
 
-`movies.rpf` and `appdata0.rpf` have 0% stream coverage because their data areas contain no complete
-zlib streams; `movies.rpf` holds Bink video (`KB2` at file offset `0x7000`) and `appdata0.rpf` is an
+`movies.arc` and `appdata0.arc` have 0% stream coverage because their data areas contain no complete
+zlib streams; `movies.arc` holds Bink video (`KB2` at file offset `0x7000`) and `appdata0.arc` is an
 8,016-byte data area. Their negative result rests on the whole-gap audit, which looked for a raw
-`0DRP` + `0x7a` header and for an unaligned zlib stream hiding one. `shaders.rpf` (33.4%) and the
+`0DRP` + `0x7a` header and for an unaligned zlib stream hiding one. `shaders.arc` (33.4%) and the
 unread remainders of `data`, `packs`, `anim` and `navmeshes` are non-zlib payload. Across the ten
 archives the gap audit found **63** `0DRP` + `0x7a` signatures in unread ranges, but none resolved to
 a map or metadata resource (`gap_0drp_other = 63`), and no unaligned zlib stream inflated to a
 `0DRP` header (`missed_zlib_meta = 0`). All ten are valid `9FPR` archives with complete shards.
-`movies.rpf` and `appdata0.rpf` are not supported by the zlib stream walk, so their negative result
+`movies.arc` and `appdata0.arc` are not supported by the zlib stream walk, so their negative result
 is a signature audit of the data area rather than a full stream census; neither archive is malformed.
 The other eight have stream censuses with 33–98% accepted payload and audited gaps.
 
 Adding these archives does not change the measured total: **23,535 maps / 1,670,442 entities**, all
-in `levels.rpf`. SixNG publishes 30,785 map files / 2,249,490 entities, leaving 7,250 maps / 579,048
-entities. The difference is not explained by maps outside `levels.rpf` (zero found here) or by
+in `levels.arc`. SixNG publishes 30,785 map files / 2,249,490 entities, leaving 7,250 maps / 579,048
+entities. The difference is not explained by maps outside `levels.arc` (zero found here) or by
 duplicates (the levels census reports zero byte-identical map payloads and zero duplicate map-name
-hashes). `levels.rpf` also contains 138,839 `CMapData`-only metadata resources and 26,075 other `0x7a`
+hashes). `levels.arc` also contains 138,839 `CMapData`-only metadata resources and 26,075 other `0x7a`
 metadata resources.
 
 ### The SixNG difference, map by map
@@ -153,7 +153,7 @@ published gap. The 580,287 extra entities have no world position of their own: a
 or another placement has to supply the transform.
 
 The census's own join already tracks each continuation's real end (`out["end"] = nxt + mused`), so it
-does not have the padding miss that #1084 fixes in `world_index.scan_rpf`; the census numbers above
+does not have the padding miss that #1084 fixes in `world_index.scan_arc`; the census numbers above
 do not depend on that fix.
 
 ## Exactness condition
@@ -191,8 +191,8 @@ older-format and mismatched shards. `--merge-only` reports their ranges as missi
 Use `--resume` to refresh format 4 shards in place, since their stream totals can include warm-up streams twice.
 
 ```powershell
-python -I tools\world_census.py <levels.rpf> --out work\world\census --shard-size 2147483648 --jobs 12
-python -I tools\world_census.py <levels.rpf> --out work\world\census --merge-only
+python -I tools\world_census.py <levels.arc> --out work\world\census --shard-size 2147483648 --jobs 12
+python -I tools\world_census.py <levels.arc> --out work\world\census --merge-only
 python -I tests\test_world_census.py
 ```
 
@@ -202,7 +202,7 @@ instead of a process pool, which is useful for small synthetic archives and test
 
 ## Limits
 
-- The census counts resources, not names. It does not decrypt the RPF9 TOC, so it cannot say which
+- The census counts resources, not names. It does not decrypt the ARC9 TOC, so it cannot say which
   archive entry owns a map; `docs/world.md` correlates the measured bands with the placement files
   it could carve.
 - Only `0x7a` resources are validated. Other resource types contribute to stream and byte counts but

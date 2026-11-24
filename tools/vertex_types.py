@@ -11,7 +11,7 @@ the same way as tools/meshlet_page.py), and each candidate interpretation is sco
 Block header (same slot-word layout as the `63 30 00 00` blocks, measured in docs/story.md):
     +0x00..+0x58  23 slot words: low byte = tag, (word >> 8) * 2 = stream offset from the block start
     +0x5C         u32 flags
-    +0x60         float3 position bias      (rpf9-explorer RageModelDecoder reads these two for tag 0x42)
+    +0x60         float3 position bias      (arc9-explorer RageModelDecoder reads these two for tag 0x42)
     +0x6C         u32
     +0x70         float3 position scale
     +0x80         slot 0 stream
@@ -31,7 +31,7 @@ Checks per tag (each one a count over vertices or triangle edges; no value leave
                   the octahedral normal of normal_0x21 (the mesh shaders' decode, chosen by bit 31).
 
 Usage:
-    python -I tools/vertex_types.py <archive.rpf|dir> [...] [--limit N] [--json out.json]
+    python -I tools/vertex_types.py <archive.arc|dir> [...] [--limit N] [--json out.json]
 """
 import argparse
 import json
@@ -497,7 +497,7 @@ def measure_block(data, at, T, rng, found=None):
     # gives the same counts); the edge, wrap and per-byte counts above and below stay exhaustive
     stris = tris if len(tris) <= TRI_SAMPLE else rng.sample(tris, TRI_SAMPLE)
     pos_areas = [tri_area(pos[a], pos[b], pos[c]) for a, b, c in stris]
-    # +0x6C = which model axis the 16-bit slot holds (CodeX GTA6 viewer: k=2 x,y,z; k=1 (y,z,x); k=0 (z,y,x));
+    # +0x6C = which model axis the 16-bit slot holds (CodeX the target title viewer: k=2 x,y,z; k=1 (y,z,x); k=0 (z,y,x));
     # normals are compared in model space
     k = struct.unpack_from("<I", data, at + 0x6C)[0]
     mpos = [(p[1], p[2], p[0]) if k == 1 else (p[2], p[1], p[0]) if k == 0 else p for p in pos]
@@ -600,22 +600,22 @@ def measure_block(data, at, T, rng, found=None):
 
 
 def iter_blocks(path, limit):
-    """Yield (archive, stream offset, inflated bytes) for zlib streams in an RPF9 data area starting 42 40 00 00.
+    """Yield (archive, stream offset, inflated bytes) for zlib streams in an ARC9 data area starting 42 40 00 00.
 
-    The RPF9 archive contract matches rpf9_names.scan_archive: at least 8 bytes, magic b'RPF9' or b'9FPR', and
+    The ARC9 archive contract matches arc9_names.scan_archive: at least 8 bytes, magic b'ARC9' or b'9FPR', and
     8 <= data_start <= size (an empty but valid header-only archive stays valid)."""
     found = 0
     with open(path, "rb") as fh:
         if os.fstat(fh.fileno()).st_size < 8:
-            raise ValueError("not an RPF9 archive")
+            raise ValueError("not an ARC9 archive")
         m = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ)
         try:
             size = len(m)
-            if m[:4] not in (b"RPF9", b"9FPR"):
-                raise ValueError("not an RPF9 archive")
+            if m[:4] not in (b"ARC9", b"9FPR"):
+                raise ValueError("not an ARC9 archive")
             data_start = struct.unpack_from("<I", m, 4)[0]
             if not 8 <= data_start <= size:
-                raise ValueError("RPF9 data start is outside the archive")
+                raise ValueError("ARC9 data start is outside the archive")
             pos = data_start
             while pos < size:
                 match = ZHDR.search(m, pos)
@@ -696,7 +696,7 @@ def _walk_error(exc: OSError):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("inputs", nargs="+", help=".rpf archives or folders; overlapping paths are counted once")
+    ap.add_argument("inputs", nargs="+", help=".arc archives or folders; overlapping paths are counted once")
     ap.add_argument("--limit", type=int, default=0, help="stop after this many 42 40 00 00 streams per archive")
     ap.add_argument("--json", help="write the totals here")
     ap.add_argument("--seed", type=int, default=1)
@@ -714,7 +714,7 @@ def main(argv=None):
                 for root, directories, files in os.walk(p, onerror=_walk_error):
                     directories.sort()
                     for name in sorted(files):
-                        if name.lower().endswith(".rpf"):
+                        if name.lower().endswith(".arc"):
                             path = os.path.join(root, name)
                             archives.setdefault(path_key(path), path)
             except OSError as exc:

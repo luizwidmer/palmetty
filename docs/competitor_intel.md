@@ -60,7 +60,7 @@ benchmark for ours.
 
 | Their variable | What it does | Our equivalent |
 |---|---|---|
-| `VICTORY_WATCH=<rva>,...` | logs a title u32 when it changes | `LEONIDA_WATCH_GLOBAL` (have) |
+| `VICTORY_WATCH=<rva>,...` | logs a title u32 when it changes | `PALMETTO_WATCH_GLOBAL` (have) |
 | `VICTORY_CRASH_SAVE=<rva>:<len>` | saves title memory at the crash | **none — adopt** |
 | `VICTORY_STACKS=<s>,<s>` | every thread's stack at those seconds | **none — adopt (at the fault is enough)** |
 | `VICTORY_SKIP_PIPELINES=<hash>` | omit draws/dispatches by shader hash | none (we refuse pipelines instead) |
@@ -96,7 +96,7 @@ licence, but the processes above are better re-implemented than copied.
 in the Wine/Proton sense: the title's x64 code runs natively, console system libraries are reimplemented, and console
 RDNA2 GPU code is recompiled to **HLSL and then DXIL** - the same destination as VIctory, reached through HLSL.
 
-Its README reports four other Xbox Series titles fully playable (Minecraft Preview, Unicorn Overlord, Fortnite,
+Its README reports four other target console titles fully playable (Minecraft Preview, Unicorn Overlord, Fortnite,
 XDefiant) and, for the newer retail title we are on: **starts in ~4 s, a steady 30 fps without a crash, menus, and past
 the first menu to its settings**, with gameplay not reached and "its minimap mesh pipelines are refused". It also
 reports 26,698 / 26,698 shader programs translated and 909 / 912 console textures reproducing byte for byte.

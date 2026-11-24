@@ -38,7 +38,7 @@ lines that name the program's kind-6 key (last boot with the 42 refusals).
 
 **Requested programs without a translation: 0 of the 29 above; none of them is requested at all.** All 42 refusals
 (39 distinct kind-6 keys; the 11 untranslated programs above are not among them) are the title's own precompiled
-compute pipelines deserialized from the pipeline library in `shaders.rpf`: 31 of the 39 keys are byte-identical to
+compute pipelines deserialized from the pipeline library in `shaders.arc`: 31 of the 39 keys are byte-identical to
 that library's first 31 compute programs, and the 11 remaining calls match its compute records 31-41 by program size
 and layout-blob size
 (not by bytes), so none of them is a FidelityFX program of this set, and none of the 39 has a translation in the

@@ -12,7 +12,7 @@ Counts, RVAs, format codes and the project's own wording only; no package bytes,
 ## 1. The measured surface
 
 The retail executable imports two functions from `xg_xs.dll`. Both call-site sets were re-read statically and then
-counted at run time through the shim (`LEONIDA_XG_TRACE=1`):
+counted at run time through the shim (`PALMETTO_XG_TRACE=1`):
 
 | Entry / method | Call sites (game RVAs) | Measured calls, 150 s refusal boot |
 |---|---|---:|
@@ -50,11 +50,11 @@ commands and zero compute dispatches in both boots. `docs/page_content.md` secti
 ## 2. The A/B: what answering the family changes
 
 Two clean 150 s boots, same tree, same package, harness only (`tools/boot_report.py`), standard environment
-(`LEONIDA_SHADERS=F:\leonida-work\shaders\spirv`, `LEONIDA_D3D12=vulkan`, `LEONIDA_SKIP_INT3=1`,
-`LEONIDA_SEED_GLOBAL=75DF268:D8`), `LEONIDA_XG_TRACE=1` on both. Boot 2 also has capture on
-(`LEONIDA_CAPTURE`) and the one-shot target readback (`LEONIDA_READBACK_AT_DRAW=1`).
+(`PALMETTO_SHADERS=F:\palmetto-work\shaders\spirv`, `PALMETTO_D3D12=vulkan`, `PALMETTO_SKIP_INT3=1`,
+`PALMETTO_SEED_GLOBAL=75DF268:D8`), `PALMETTO_XG_TRACE=1` on both. Boot 2 also has capture on
+(`PALMETTO_CAPTURE`) and the one-shot target readback (`PALMETTO_READBACK_AT_DRAW=1`).
 
-| | boot 1: family refuses (default) | boot 2: `LEONIDA_XG_LAYOUT=linear` |
+| | boot 1: family refuses (default) | boot 2: `PALMETTO_XG_LAYOUT=linear` |
 |---|---:|---:|
 | Run | ALIVE 150.2 s, 0 exceptions, 0 device-lost | ALIVE 150.2 s, 0 exceptions, 0 device-lost |
 | `XGSuggestSwizzleMode` calls | 15 | **44** |
@@ -95,11 +95,11 @@ title does with each answer:
 
 ## 3. What is implemented, and what still refuses
 
-Default (`LEONIDA_XG_LAYOUT` unset or `refuse`) is bit-identical to the previous shim: both exports refuse with
+Default (`PALMETTO_XG_LAYOUT` unset or `refuse`) is bit-identical to the previous shim: both exports refuse with
 `E_NOTIMPL`, `XGSuggestSwizzleMode` writes nothing, `XGCreateTextureComputer` still stores a computer (two measured
 callers use it without checking), and every computer slot writes nothing.
 
-`LEONIDA_XG_LAYOUT=linear` (measured here) serves what the backend can actually represent - ordinary row-major
+`PALMETTO_XG_LAYOUT=linear` (measured here) serves what the backend can actually represent - ordinary row-major
 images:
 
 - `XGSuggestSwizzleMode` returns `S_OK` and writes **`0x100`**, the value the title's own description helper writes for
@@ -116,7 +116,7 @@ images:
   `S_OK`, and then only through the layout cache), so the linear answer is complete for the upload measurement.
 
 Implementation: `runtime/shims/xg_xs.cpp`; the call shapes, both modes and the copy bounds are pinned by
-`runtime/test/xg_xs_test.cpp` (17 checks in the default mode, 21 with `LEONIDA_XG_LAYOUT=linear`).
+`runtime/test/xg_xs_test.cpp` (17 checks in the default mode, 21 with `PALMETTO_XG_LAYOUT=linear`).
 
 ## 4. Why the frame is still black, and what this rules out
 
@@ -152,13 +152,13 @@ The default boot keeps the layout-cache path closed, exactly as measured before 
 
 ```
 # refusal baseline (default) - writes nothing, frame stays black
-python -I tools\\boot_report.py --exe runtime\\build\\gta6rt.exe --image <title> --game-dir <package>
-    --overlay F:\\leonida-overlay --timeout 150 --out <out-dir>
-    --env LEONIDA_SHADERS=F:\\leonida-work\\shaders\\spirv --env LEONIDA_D3D12=vulkan
-    --env LEONIDA_SKIP_INT3=1 --env LEONIDA_SEED_GLOBAL=75DF268:D8 --env LEONIDA_XG_TRACE=1
+python -I tools\\boot_report.py --exe runtime\\build\\palmetto.exe --image <title> --game-dir <package>
+    --overlay F:\\palmetto-overlay --timeout 150 --out <out-dir>
+    --env PALMETTO_SHADERS=F:\\palmetto-work\\shaders\\spirv --env PALMETTO_D3D12=vulkan
+    --env PALMETTO_SKIP_INT3=1 --env PALMETTO_SEED_GLOBAL=75DF268:D8 --env PALMETTO_XG_TRACE=1
 
 # linear answers (the A/B above)
-... --env LEONIDA_XG_LAYOUT=linear --env LEONIDA_CAPTURE=<capture-dir> --env LEONIDA_READBACK_AT_DRAW=1
+... --env PALMETTO_XG_LAYOUT=linear --env PALMETTO_CAPTURE=<capture-dir> --env PALMETTO_READBACK_AT_DRAW=1
 ```
 
 The counters (`[rt] xg_xs counters (...)`) and the first calls with their description words and slot-8 arguments are

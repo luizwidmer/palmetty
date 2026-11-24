@@ -375,7 +375,7 @@ def _rows(source):
         unnamed = []
         for name in sorted(os.listdir(source)):
             full = os.path.join(source, name)
-            # rpf9_carve.py's index.json and any .csv/.json report sit next to the streams; they are not payloads.
+            # arc9_carve.py's index.json and any .csv/.json report sit next to the streams; they are not payloads.
             if not os.path.isfile(full) or name.lower().endswith((".json", ".csv")):
                 continue
             with open(full, "rb") as f:

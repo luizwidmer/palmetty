@@ -1,6 +1,6 @@
 // Console Xbox CreateDescriptorHeap (issue #313 comment 7107265058) passes a 16-byte PC
 // D3D12_DESCRIPTOR_HEAP_DESC followed by address at +0x10 and size at +0x18. The title asserts
-// GetCPUDescriptorHandleForHeapStart() == address. This tests the explicit Leonida console-heap
+// GetCPUDescriptorHandleForHeapStart() == address. This tests the explicit Palmetto console-heap
 // creation path used by the Xbox device proxy slot 14. It does not cover title-memory aliasing /
 // section 3.3 backing.
 #include "vk_test_device.h"

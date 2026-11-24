@@ -2,7 +2,7 @@
 
     python -I tests/test_anim_rigs.py
 
-Every byte here is built by the test: a fake RPF9 data area with two rig dictionaries and one clip dictionary
+Every byte here is built by the test: a fake ARC9 data area with two rig dictionaries and one clip dictionary
 (the builders of tests/test_anim_clips.py), and a small rig-set JSON in the shape `anim_index.py --rigs` writes.
 No game file or game asset name is used.
 """
@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import anim_rigs  # noqa: E402
 from anim_index import joaat32  # noqa: E402
-from test_anim_clips import Page, two_sequence_dictionary, write_rpf  # noqa: E402
+from test_anim_clips import Page, two_sequence_dictionary, write_arc  # noqa: E402
 
 KIND_A, KIND_B = joaat32("kind_a"), joaat32("kind_b")
 
@@ -76,18 +76,18 @@ RIGSETS = {"rbf0": {"rigsets": [
 class RigDictionaryTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.rpf = os.path.join(self.tmp.name, "synthetic.rpf")
+        self.arc = os.path.join(self.tmp.name, "synthetic.arc")
         self.rigs = os.path.join(self.tmp.name, "rigs.json")
         with open(self.rigs, "w", encoding="utf-8") as f:
             json.dump(RIGSETS, f)
         streams = [rig_dictionary(name, rigs) for name, rigs in RIGS.items()] + [two_sequence_dictionary()]
-        self.offsets = write_rpf(self.rpf, streams)
+        self.offsets = write_arc(self.arc, streams)
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def test_scan_reads_only_rig_dictionaries(self):
-        dicts, summary = anim_rigs.scan(self.rpf)
+        dicts, summary = anim_rigs.scan(self.arc)
         self.assertEqual([d["name"] for d in dicts], ["src@one", "src@two"])
         self.assertEqual([d["offset"] for d in dicts], self.offsets[:2])
         c = summary["counts"]
@@ -97,13 +97,13 @@ class RigDictionaryTest(unittest.TestCase):
         self.assertEqual((c[f"table_items:0x{KIND_A:08x}"], c[f"table_items:0x{KIND_B:08x}"]), (5, 4))
 
     def test_entry_keys_and_tables(self):
-        dicts, _ = anim_rigs.scan(self.rpf)
+        dicts, _ = anim_rigs.scan(self.arc)
         one = {e["key"]: e["tables"] for e in dicts[0]["entries"]}
         self.assertEqual(one, {joaat32("anim/rig/x/a"): [(KIND_A, 3)],
                                joaat32("anim/rig/x/b"): [(KIND_A, 1), (KIND_B, 2)]})
 
     def test_join_rbf0(self):
-        dicts, _ = anim_rigs.scan(self.rpf)
+        dicts, _ = anim_rigs.scan(self.arc)
         self.assertEqual(anim_rigs.join_rbf0(dicts, RIGSETS), {
             "distinct_rigs": 6, "in_another_dictionary": 1, "key_missing": 1, "keys": 4,
             "keys_named_by_an_entry": 3, "no_dictionary_named_source": 1, "resolved": 3})
@@ -112,12 +112,12 @@ class RigDictionaryTest(unittest.TestCase):
         source = "src@one"
         first, second = RIGS[source].items()
         shared = {"anim/rig/x/shared": [(KIND_A, [10])]}
-        write_rpf(self.rpf, [
+        write_arc(self.arc, [
             rig_dictionary(source, dict([first]) | shared),
             rig_dictionary(source, dict([second]) | shared),
             rig_dictionary("src@two", RIGS["src@two"]),
         ])
-        dicts, _ = anim_rigs.scan(self.rpf)
+        dicts, _ = anim_rigs.scan(self.arc)
         self.assertEqual([d["name"] for d in dicts], [source, source, "src@two"])
 
         for dictionaries in (dicts, dicts[::-1]):
@@ -131,9 +131,9 @@ class RigDictionaryTest(unittest.TestCase):
         page = bytearray(rig_dictionary("src@bad", {"anim/rig/b": [(KIND_A, [1])]}))
         at = page.rfind(b"RIG\x02")
         page[at:at + 3] = b"XYZ"
-        rpf = os.path.join(self.tmp.name, "bad.rpf")
-        write_rpf(rpf, [bytes(page)])
-        dicts, summary = anim_rigs.scan(rpf)
+        arc = os.path.join(self.tmp.name, "bad.arc")
+        write_arc(arc, [bytes(page)])
+        dicts, summary = anim_rigs.scan(arc)
         self.assertEqual(summary["counts"]["rig_dictionaries_unparsed"], 1)
         self.assertIn("no RIG block", dicts[0]["error"])
 
@@ -150,15 +150,15 @@ class RigDictionaryTest(unittest.TestCase):
         at = len(p.b)
         p.b += b"RIG"  # ends immediately after b"RIG", before the version byte
         p.ptr(value + 0x20, at)
-        rpf = os.path.join(self.tmp.name, "trunc.rpf")
-        write_rpf(rpf, [bytes(p.b)])
-        dicts, summary = anim_rigs.scan(rpf)
+        arc = os.path.join(self.tmp.name, "trunc.arc")
+        write_arc(arc, [bytes(p.b)])
+        dicts, summary = anim_rigs.scan(arc)
         self.assertEqual(summary["counts"]["rig_dictionaries_unparsed"], 1)
         self.assertIn("truncated RIG block", dicts[0]["error"])
 
     def test_cli_writes_counts_only(self):
         out = os.path.join(self.tmp.name, "out.json")
-        r = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--rigs", self.rigs],
+        r = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--rigs", self.rigs],
                            capture_output=True, text=True, errors="replace")
         self.assertEqual(r.returncode, 0, r.stderr)
         with open(out, encoding="utf-8") as f:
@@ -174,30 +174,30 @@ class ReportPathTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.rpf = os.path.join(self.tmp.name, "synthetic.rpf")
+        self.arc = os.path.join(self.tmp.name, "synthetic.arc")
         self.rigs = os.path.join(self.tmp.name, "rigs.json")
         with open(self.rigs, "w", encoding="utf-8") as f:
             json.dump(RIGSETS, f)
         streams = [rig_dictionary(name, rigs) for name, rigs in RIGS.items()] + [two_sequence_dictionary()]
-        write_rpf(self.rpf, streams)
+        write_arc(self.arc, streams)
 
     def run_tool(self, *args):
         return subprocess.run([sys.executable, "-I", TOOL, *args], capture_output=True, text=True, errors="replace")
 
     def test_out_must_not_overwrite_the_archive(self):
-        with open(self.rpf, "rb") as f:
+        with open(self.arc, "rb") as f:
             before = f.read()
-        r = self.run_tool(self.rpf, self.rpf)
+        r = self.run_tool(self.arc, self.arc)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("would overwrite the input archive", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
-        with open(self.rpf, "rb") as f:
+        with open(self.arc, "rb") as f:
             self.assertEqual(f.read(), before)
 
     def test_out_must_not_overwrite_the_rigs_input(self):
         with open(self.rigs, encoding="utf-8") as f:
             before = f.read()
-        r = self.run_tool(self.rpf, self.rigs, "--rigs", self.rigs)
+        r = self.run_tool(self.arc, self.rigs, "--rigs", self.rigs)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("would overwrite the --rigs input", r.stderr)
         with open(self.rigs, encoding="utf-8") as f:
@@ -209,7 +209,7 @@ class ReportPathTests(unittest.TestCase):
             with self.subTest(report=report):
                 with open(self.rigs, "w", encoding="utf-8", newline="\n") as f:
                     json.dump(report, f)
-                result = self.run_tool(self.rpf, out, "--rigs", self.rigs)
+                result = self.run_tool(self.arc, out, "--rigs", self.rigs)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn(self.rigs, result.stderr)
                 self.assertIn("invalid rig report", result.stderr)
@@ -219,13 +219,13 @@ class ReportPathTests(unittest.TestCase):
     def test_out_must_be_a_file(self):
         folder = os.path.join(self.tmp.name, "out")
         os.makedirs(folder)
-        r = self.run_tool(self.rpf, folder)
+        r = self.run_tool(self.arc, folder)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("is a folder, not a file", r.stderr)
 
     def test_missing_report_folder_is_created(self):
         out = os.path.join(self.tmp.name, "reports", "deeper", "out.json")
-        r = self.run_tool(self.rpf, out)
+        r = self.run_tool(self.arc, out)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         with open(out, encoding="utf-8") as f:
             self.assertIn("rig_dictionaries", json.load(f))
@@ -235,7 +235,7 @@ class ReportPathTests(unittest.TestCase):
         with open(blocker, "wb") as f:
             f.write(b"keep me")
         out = os.path.join(blocker, "out.json")
-        r = self.run_tool(self.rpf, out)
+        r = self.run_tool(self.arc, out)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("ERROR: cannot write", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
@@ -247,7 +247,7 @@ class ReportPathTests(unittest.TestCase):
         out = os.path.join(self.tmp.name, "out_bom.json")
         with open(rigs_path, "w", encoding="utf-8-sig", newline="\n") as f:
             json.dump({"rbf0": {"rigsets": []}}, f)
-        r = self.run_tool(self.rpf, out, "--rigs", rigs_path)
+        r = self.run_tool(self.arc, out, "--rigs", rigs_path)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         with open(out, encoding="utf-8") as f:
             data = json.load(f)
@@ -258,7 +258,7 @@ class ReportPathTests(unittest.TestCase):
         out = os.path.join(self.tmp.name, "out_bad_bom.json")
         with open(rigs_path, "w", encoding="utf-8-sig", newline="\n") as f:
             f.write("{not valid json")
-        r = self.run_tool(self.rpf, out, "--rigs", rigs_path)
+        r = self.run_tool(self.arc, out, "--rigs", rigs_path)
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("invalid rig report", r.stderr)
         self.assertNotIn("Traceback", r.stderr)

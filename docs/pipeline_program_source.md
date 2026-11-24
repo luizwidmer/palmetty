@@ -2,7 +2,7 @@
 
 **Status: measured, negative result.** The eight captured dumps are not programs from any other container. They are
 zero and partially-zero reads of the title's own pipeline library: compute records 31 to 41 of the library in
-`shaders.rpf` ([shader_library.md](shader_library.md)), which is also the package's PSO/shader cache
+`shaders.arc` ([shader_library.md](shader_library.md)), which is also the package's PSO/shader cache
 ([pso_cache.md](pso_cache.md)). The cause was the DirectStorage shim refusing a request's zlib stage, so the title was
 handed zero pages; [boot_frontier.md](boot_frontier.md) records the boot measurement once that stage inflates. No game
 bytes, hashes or package addresses are reproduced here, only counts, offsets, field names and structure names.
@@ -35,7 +35,7 @@ artifact: zero pages and a truncated prefix compared against real programs of th
 
 ## What was ruled out
 
-* **A second container.** A raw scan of `shaders.rpf`, `data.rpf`, `common.rpf`, `packs.rpf` and the title executable
+* **A second container.** A raw scan of `shaders.arc`, `data.arc`, `common.arc`, `packs.arc` and the title executable
   finds no second library header and no second copy of its tables (a scan of compressed archives can only find
   uncompressed bytes, but the title executable has the library's build ID in build metadata and no copy of the
   library). A re-extraction with `--stages all` writes all 21,522 program table entries, every one of them assigned a
@@ -81,7 +81,7 @@ of "Consequence for a fresh build" no longer applies.
 graphics pipeline records that reference only **1,266 distinct native programs (947 PS, 319 VS)**. Each is identified
 by the SHA-256 of its bytes as passed, which is the index's `fspx_code_sha256` key - the same key
 `create_compute` resolves compute programs with. The hash list is data: it stays outside the repository (a file named
-by `LEONIDA_GRAPHICS_PROGRAMS`, else `<work>/graphics_programs.json`) and is never committed or quoted.
+by `PALMETTO_GRAPHICS_PROGRAMS`, else `<work>/graphics_programs.json`) and is never committed or quoted.
 
 `tools/shader_library.py --wanted LIST.json` adds the programs whose stored bytes have those hashes to the
 extraction (whatever `--stages` selects; the extraction records the outcome in `<out>/wanted.json`). The new
@@ -104,5 +104,5 @@ Publishing runs in the shaders stage, so the supported way to republish a work f
 python -I make_game.py --game "<package>" --work "<work>" --stages shaders
 ```
 
-The list is read from `<work>/graphics_programs.json` in that case; set `LEONIDA_GRAPHICS_PROGRAMS` to name another
+The list is read from `<work>/graphics_programs.json` in that case; set `PALMETTO_GRAPHICS_PROGRAMS` to name another
 file. No hash or program byte of this selection is in the repository.

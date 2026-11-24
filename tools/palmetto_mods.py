@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Install and manage Leonida mods (docs/modding.md).
+"""Install and manage Palmetto mods (docs/modding.md).
 
-A mod is a folder containing `mod.json`; `gta6rt` reads those folders from `mods/` next to itself. This tool manages
+A mod is a folder containing `mod.json`; `palmetto` reads those folders from `mods/` next to itself. This tool manages
 that folder without touching the game package or the generated work files. It can create a manifest, install a mod
-folder or a ZIP/`.leonidamod` package, enable or disable installed mods, pack one for sharing, and start `gta6rt`
+folder or a ZIP/`.palmettomod` package, enable or disable installed mods, pack one for sharing, and start `palmetto`
 with the managed `--mods` folder.
 
 Standard library only. On Windows, `Mods.bat` opens the Tkinter GUI; the same actions stay available from the CLI:
 
-    python -I tools/leonida_mods.py gui
-    python -I tools/leonida_mods.py --port "D:\\Games\\Leonida" list
-    python -I tools/leonida_mods.py --port "D:\\Games\\Leonida" install mandy.zip
-    python -I tools/leonida_mods.py --port "D:\\Games\\Leonida" new lucia_to_mandy \
+    python -I tools/palmetto_mods.py gui
+    python -I tools/palmetto_mods.py --port "D:\\Games\\Palmetto" list
+    python -I tools/palmetto_mods.py --port "D:\\Games\\Palmetto" install mandy.zip
+    python -I tools/palmetto_mods.py --port "D:\\Games\\Palmetto" new lucia_to_mandy \
         --name "Mandy" --game-version 1.0.2.1 --swap player_story000_00=cs_mandy
-    python -I tools/leonida_mods.py --port "D:\\Games\\Leonida" run --archetype-lookup 1A2B3C0
+    python -I tools/palmetto_mods.py --port "D:\\Games\\Palmetto" run --archetype-lookup 1A2B3C0
 
-`--port` is the built port folder (the one with `gta6rt.exe` and `game_path.txt`). `--dir` names a mods folder
+`--port` is the built port folder (the one with `palmetto.exe` and `game_path.txt`). `--dir` names a mods folder
 directly, which is useful for the repository's `mods/` examples or tests. With neither, the current folder and the
-usual `Documents/Leonida` and `~/Leonida` build outputs are tried.
+usual `Documents/Palmetto` and `~/Palmetto` build outputs are tried.
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from types import SimpleNamespace
 
-EXPECTED_EXE = "game_scarlett_master.exe"
+EXPECTED_EXE = "game.exe"
 MANIFEST = "mod.json"
 WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
                     *(f"LPT{i}" for i in range(1, 10))}
@@ -107,7 +107,7 @@ def validate_manifest(data: object, folder: str, path: str = "") -> ModInfo:
     if isinstance(version, str):
         mod.game_version = version
     elif version is not None:
-        mod.warnings.append('"game_version" is not a string; gta6rt ignores it')
+        mod.warnings.append('"game_version" is not a string; palmetto ignores it')
     enabled = data.get("enabled", True)
     if not isinstance(enabled, bool):
         raise ModsError(f'{folder}: "enabled" must be true or false')
@@ -190,13 +190,13 @@ def active_swaps(mods: list[ModInfo]) -> dict[int, Swap]:
 
 def default_port() -> str:
     candidates = [os.getcwd(),
-                  os.path.join(os.path.expanduser("~"), "Documents", "Leonida"),
-                  os.path.join(os.path.expanduser("~"), "Leonida")]
+                  os.path.join(os.path.expanduser("~"), "Documents", "Palmetto"),
+                  os.path.join(os.path.expanduser("~"), "Palmetto")]
     for candidate in candidates:
         if any(os.path.isfile(os.path.join(candidate, name))
-               for name in ("gta6rt.exe", "gta6rt.sh", "game_path.txt")):
+               for name in ("palmetto.exe", "palmetto.sh", "game_path.txt")):
             return candidate
-    raise ModsError("no built port found: pass --port <folder with gta6rt.exe> or --dir <mods folder>")
+    raise ModsError("no built port found: pass --port <folder with palmetto.exe> or --dir <mods folder>")
 
 
 def mods_dir_for(args: argparse.Namespace) -> str:
@@ -217,7 +217,7 @@ def port_for(args: argparse.Namespace) -> str:
         parent = os.path.dirname(os.path.abspath(args.mods_dir))
         if os.path.basename(os.path.abspath(args.mods_dir)).lower() == "mods" and \
                 any(os.path.isfile(os.path.join(parent, name))
-                    for name in ("gta6rt.exe", "gta6rt.sh", "game_path.txt")):
+                    for name in ("palmetto.exe", "palmetto.sh", "game_path.txt")):
             return parent
         raise ModsError("--dir does not name a built port's mods folder; pass --port for run")
     return os.path.abspath(default_port())
@@ -363,7 +363,7 @@ def stage_source(source: str, work: str) -> tuple[str, str, str]:
             os.path.abspath(unpacked) else os.path.basename(root)
         reject_symlinks(root)
     elif os.path.isfile(source):
-        raise ModsError(f"{source} is not a mod folder or ZIP/.leonidamod package")
+        raise ModsError(f"{source} is not a mod folder or ZIP/.palmettomod package")
     else:
         raise ModsError(f"{source} does not exist")
     try:
@@ -376,7 +376,7 @@ def stage_source(source: str, work: str) -> tuple[str, str, str]:
 def install_mod(source: str, mods_dir: str, name: str | None = None, force: bool = False,
                 enabled: bool | None = None) -> tuple[ModInfo, str]:
     os.makedirs(mods_dir, exist_ok=True)
-    work = tempfile.mkdtemp(prefix=".leonida-install-", dir=mods_dir)
+    work = tempfile.mkdtemp(prefix=".palmetto-install-", dir=mods_dir)
     try:
         staged, root, package_label = stage_source(source, work)
         if is_within(root, mods_dir) and not is_within(root, work):
@@ -413,7 +413,7 @@ def create_mod(folder: str, mods_dir: str, display_name: str | None, game_versio
         data["game_version"] = game_version
     mod = validate_manifest(data, label)
     os.makedirs(mods_dir, exist_ok=True)
-    work = tempfile.mkdtemp(prefix=".leonida-new-", dir=mods_dir)
+    work = tempfile.mkdtemp(prefix=".palmetto-new-", dir=mods_dir)
     try:
         staged = os.path.join(work, "mod")
         os.makedirs(staged)
@@ -487,12 +487,12 @@ def pack_mod(mods_dir: str, selector: str, output: str, force: bool) -> str:
 
 
 def runtime_executable(port: str) -> str:
-    names = ("gta6rt.exe",) if os.name == "nt" else ("gta6rt.sh", "gta6rt.exe")
+    names = ("palmetto.exe",) if os.name == "nt" else ("palmetto.sh", "palmetto.exe")
     for name in names:
         path = os.path.join(port, name)
         if os.path.isfile(path):
             return path
-    raise ModsError(f"{port} has no gta6rt executable; build the runtime stage first")
+    raise ModsError(f"{port} has no palmetto executable; build the runtime stage first")
 
 
 def runtime_command(args: argparse.Namespace, mods_dir: str) -> list[str]:
@@ -540,7 +540,7 @@ def port_from_mods_dir(mods_dir: str | None) -> str | None:
         return None
     parent = os.path.dirname(path)
     if any(os.path.isfile(os.path.join(parent, name))
-           for name in ("gta6rt.exe", "gta6rt.sh", "game_path.txt")):
+           for name in ("palmetto.exe", "palmetto.sh", "game_path.txt")):
         return parent
     return None
 
@@ -621,7 +621,7 @@ def run_gui(args: argparse.Namespace, initial_mods_dir: str | None) -> int:
             if self.mods_var.get():
                 self.refresh()
             else:
-                self.status("Choose the built Leonida port folder")
+                self.status("Choose the built Palmetto port folder")
 
         def read_game_path(self, port):
             if not port:
@@ -633,7 +633,7 @@ def run_gui(args: argparse.Namespace, initial_mods_dir: str | None) -> int:
                 return ""
 
         def build_layout(self):
-            self.root.title("Leonida Mod Manager")
+            self.root.title("Palmetto Mod Manager")
             self.root.minsize(860, 620)
             self.root.columnconfigure(0, weight=1)
             self.root.rowconfigure(0, weight=1)
@@ -758,7 +758,7 @@ def run_gui(args: argparse.Namespace, initial_mods_dir: str | None) -> int:
                 fn(*argv)
             except Exception as exc:
                 self.log(f"ERROR: {exc}")
-                messagebox.showerror("Leonida Mod Manager", str(exc))
+                messagebox.showerror("Palmetto Mod Manager", str(exc))
 
         def mods_dir(self):
             path = self.mods_var.get().strip()
@@ -767,7 +767,7 @@ def run_gui(args: argparse.Namespace, initial_mods_dir: str | None) -> int:
             return os.path.abspath(path)
 
         def choose_port(self):
-            folder = filedialog.askdirectory(title="Choose the built Leonida port folder")
+            folder = filedialog.askdirectory(title="Choose the built Palmetto port folder")
             if folder:
                 self.port_var.set(folder)
                 self.mods_var.set(os.path.join(folder, "mods"))
@@ -800,7 +800,7 @@ def run_gui(args: argparse.Namespace, initial_mods_dir: str | None) -> int:
             self.tree.delete(*self.tree.get_children())
             self.mods = {}
             if not path:
-                self.status("Choose the built Leonida port folder")
+                self.status("Choose the built Palmetto port folder")
                 return
             self.mods_list, self.errors = load_mods(path)
             for mod in self.mods_list:
@@ -848,7 +848,7 @@ def run_gui(args: argparse.Namespace, initial_mods_dir: str | None) -> int:
         def install_package(self):
             source = filedialog.askopenfilename(
                 title="Install a mod package",
-                filetypes=(("Leonida mod packages", "*.leonidamod *.zip"), ("All files", "*.*")))
+                filetypes=(("Palmetto mod packages", "*.palmettomod *.zip"), ("All files", "*.*")))
             if source:
                 self.install_source(source)
 
@@ -885,8 +885,8 @@ def run_gui(args: argparse.Namespace, initial_mods_dir: str | None) -> int:
         def pack_selected(self):
             mod = self.selected()
             output = filedialog.asksaveasfilename(
-                title="Pack mod", defaultextension=".leonidamod", initialfile=mod.folder + ".leonidamod",
-                filetypes=(("Leonida mod package", "*.leonidamod"), ("ZIP", "*.zip"), ("All files", "*.*")))
+                title="Pack mod", defaultextension=".palmettomod", initialfile=mod.folder + ".palmettomod",
+                filetypes=(("Palmetto mod package", "*.palmettomod"), ("ZIP", "*.zip"), ("All files", "*.*")))
             if output:
                 replace = os.path.exists(output)
                 if replace and not messagebox.askyesno("Replace package?", f"{output} exists. Replace it?"):
@@ -934,7 +934,7 @@ def run_gui(args: argparse.Namespace, initial_mods_dir: str | None) -> int:
 
 def add_target_args(parser: argparse.ArgumentParser) -> None:
     target = parser.add_mutually_exclusive_group()
-    target.add_argument("--port", help="built port folder containing gta6rt (its mods/ folder is managed)")
+    target.add_argument("--port", help="built port folder containing palmetto (its mods/ folder is managed)")
     target.add_argument("--dir", dest="mods_dir", help="manage this mods folder directly")
 
 
@@ -952,7 +952,7 @@ def build_parser() -> argparse.ArgumentParser:
     check = commands.add_parser("check", help="validate installed manifests")
     check.add_argument("--json", action="store_true", help="print machine-readable JSON")
 
-    install = commands.add_parser("install", help="install a mod folder or ZIP/.leonidamod package")
+    install = commands.add_parser("install", help="install a mod folder or ZIP/.palmettomod package")
     install.add_argument("source")
     install.add_argument("--name", help="installed folder name")
     install.add_argument("--force", action="store_true", help="replace an installed mod with the same folder")
@@ -982,10 +982,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     pack = commands.add_parser("pack", help="write an installed mod as a ZIP package")
     pack.add_argument("mod")
-    pack.add_argument("--out", required=True, help="output .zip or .leonidamod file")
+    pack.add_argument("--out", required=True, help="output .zip or .palmettomod file")
     pack.add_argument("--force", action="store_true", help="replace the output file")
 
-    run = commands.add_parser("run", help="start gta6rt with this mods folder")
+    run = commands.add_parser("run", help="start palmetto with this mods folder")
     mode = run.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="map the image without running game code")
     mode.add_argument("--init", action="store_true", help="run module initialisation but not the entry point")

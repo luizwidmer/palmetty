@@ -1,8 +1,8 @@
-"""Decode the MHIU and PAMH (HMAP) heightmaps in a carved RPF9 archive.
+"""Decode the MHIU and PAMH (HMAP) heightmaps in a carved ARC9 archive.
 
 Both payloads start with a 44-byte header and then use a row table plus packed
-u8 heights. The layouts were measured on the Xbox Series 1.0.2.1 package and
-match the published GTA V `heightmap.dat` (`HMAP`) layout:
+u8 heights. The layouts were measured on the target console 1.0.2.1 package and
+match the published TARGET V `heightmap.dat` (`HMAP`) layout:
 
 `MHIU`
     0x00  "MHIU"
@@ -24,10 +24,10 @@ match the published GTA V `heightmap.dat` (`HMAP`) layout:
 
 `PAMH` (`HMAP` read little-endian)
     0x00  "PAMH"             (the `HMAP` magic stored little-endian)
-    0x04  u8 version major, u8 version minor  (1.2 in `common.rpf`)
-    0x05  start of the coordinate label in the `levels.rpf` tiles (see below)
+    0x04  u8 version major, u8 version minor  (1.2 in `common.arc`)
+    0x05  start of the coordinate label in the `levels.arc` tiles (see below)
     0x06  u16 pad
-    0x08  u32 at GTA V's `compressed` offset. In level tiles bit 0 is set.
+    0x08  u32 at TARGET V's `compressed` offset. In level tiles bit 0 is set.
     0x0C  u16 width
     0x0E  u16 height
     0x10  six f32 bounds     (min xyz, max xyz)
@@ -41,7 +41,7 @@ In the 1,476 level tiles, derive column and row from the 512 m bounding boxes.
 Write their one-based ASCII `column_row` and NUL over the right-aligned `height`
 tail at 0x05..0x0B, then set bit 0 at 0x08. All seven bytes match on every tile.
 Only 819 match before setting the bit. The stored label can represent two
-different coordinates. The `common.rpf` payload holds 0x1BBC8CED at 0x08.
+different coordinates. The `common.arc` payload holds 0x1BBC8CED at 0x08.
 
 Both formats scale a u8 value into the header's Z box:
 
@@ -49,7 +49,7 @@ Both formats scale a u8 value into the header's Z box:
 
     python -I gamedata_maps.py <carve_dir> [--json FILE]
 
-<carve_dir> is an rpf9_carve.py output directory (index.json plus <offset>.bin
+<carve_dir> is an arc9_carve.py output directory (index.json plus <offset>.bin
 files). Only header fields, dimensions, row counts and value ranges are
 printed or written; the height bytes are not. Standard library only.
 Usage: `python -I tools/gamedata_maps.py --help` lists the options.
@@ -248,7 +248,7 @@ def pamh_census(payloads: list[dict]) -> list[dict]:
     """Group decoded PAMH payloads by grid size and count what varies inside a group.
 
     The 0x08 word overlaps the coordinate label in level tiles. Byte 0x05 holds the HMAP
-    version minor in the common.rpf payload and the first digit of the column in the tiles.
+    version minor in the common.arc payload and the first digit of the column in the tiles.
     The census counts the 0x05 values and distinct 0x08 words within each grid size."""
     groups = {}
     for p in payloads:
@@ -503,7 +503,7 @@ def _make_parent(path: str) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("carve_dir", help="rpf9_carve.py output directory")
+    ap.add_argument("carve_dir", help="arc9_carve.py output directory")
     ap.add_argument("--json", help="write the decoded header and grid summary to this JSON")
     a = ap.parse_args()
     if not os.path.exists(a.carve_dir):
@@ -512,7 +512,7 @@ def main() -> int:
     if not os.path.isfile(os.path.join(a.carve_dir, "index.json")):
         # A file, or a folder without the carve's index, otherwise fails below as a raw
         # FileNotFoundError naming "<source>\index.json", which the user never typed.
-        print(f"ERROR: {a.carve_dir}: not an rpf9_carve.py folder (no index.json)", file=sys.stderr)
+        print(f"ERROR: {a.carve_dir}: not an arc9_carve.py folder (no index.json)", file=sys.stderr)
         return 2
 
     try:

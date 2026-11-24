@@ -21,7 +21,7 @@ TOOL = os.path.join(ROOT, "tools", "navmesh_links.py")
 BASE = nd.BASE
 
 
-def make_rpf(path, streams, pad_between=16):
+def make_arc(path, streams, pad_between=16):
     body = bytearray()
     for s in streams:
         body.extend(zlib.compress(s))
@@ -223,8 +223,8 @@ class NavmeshLinksTest(unittest.TestCase):
         struct.pack_into("<I", bad, polygons[0][0] + 44 + 4, 3)  # overlapping span
 
         with tempfile.TemporaryDirectory() as tmp:
-            archive = os.path.join(tmp, "tiles.rpf")
-            make_rpf(archive, first + second + [bad])
+            archive = os.path.join(tmp, "tiles.arc")
+            make_arc(archive, first + second + [bad])
             default = nl.scan(archive)
             result = subprocess.run([sys.executable, "-I", TOOL, archive, "--reciprocity"],
                                     check=True, capture_output=True, text=True)
@@ -271,8 +271,8 @@ class NavmeshLinksTest(unittest.TestCase):
         offset = nd.split_array(bad_index, 0x80, 2, 6)[0][0]
         struct.pack_into("<H", bad_index, offset, 6)
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "tiles.rpf")
-            make_rpf(path, samples + [bad, bad_index])
+            path = os.path.join(tmp, "tiles.arc")
+            make_arc(path, samples + [bad, bad_index])
             base = nl.scan(path, reciprocity=True)
             proc = subprocess.run([sys.executable, "-I", TOOL, path, "--reciprocity",
                                    "--endpoint-agreement"], capture_output=True, check=True)
@@ -307,8 +307,8 @@ class NavmeshLinksTest(unittest.TestCase):
             return blob
 
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "tiles.rpf")
-            make_rpf(path, [pair([a, b, below]), pair([a, b, above]),
+            path = os.path.join(tmp, "tiles.arc")
+            make_arc(path, [pair([a, b, below]), pair([a, b, above]),
                             pair([b, a, below]), pair([b, a, above]),
                             pair([a, b, (3, 2)]), pair([b, a, above], extent=0)])
             baseline = nl.scan(path, endpoint_agreement=True)
@@ -343,8 +343,8 @@ class NavmeshLinksTest(unittest.TestCase):
             struct.pack_into("<3f", tile, 0x60, *extents)
             tiles.append(tile)
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "pairs.rpf")
-            make_rpf(path, tiles)
+            path = os.path.join(tmp, "pairs.arc")
+            make_arc(path, tiles)
             baseline = nl.scan(path, relative_winding=True)
             proc = subprocess.run([sys.executable, "-I", TOOL, path, "--coplanar-winding"],
                                   capture_output=True, check=True)
@@ -367,17 +367,17 @@ class NavmeshLinksTest(unittest.TestCase):
             with self.subTest(ring=ring):
                 self.assertEqual(nl._xy_winding(ring), 0)
 
-    def test_valid_rpf_and_carved_dir(self):
+    def test_valid_arc_and_carved_dir(self):
         s1 = build_tile(flags=3)
         s2 = build_tile(flags=1, sector=(260 << 9) | 251, two_streams=True)
         streams = s1 + s2
 
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "navmeshes.rpf")
-            make_rpf(rpf, streams)
+            arc = os.path.join(tmp, "navmeshes.arc")
+            make_arc(arc, streams)
             out_json = os.path.join(tmp, "out.json")
             proc = subprocess.run(
-                [sys.executable, "-I", TOOL, rpf, "--out", out_json, "--quiet"],
+                [sys.executable, "-I", TOOL, arc, "--out", out_json, "--quiet"],
                 capture_output=True,
                 text=True,
             )
@@ -449,29 +449,29 @@ class NavmeshLinksTest(unittest.TestCase):
 
     def test_cli_validation_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "nav.rpf")
-            make_rpf(rpf, build_tile())
-            rpf_upper = os.path.join(tmp, "NAV.RPF")
+            arc = os.path.join(tmp, "nav.arc")
+            make_arc(arc, build_tile())
+            arc_upper = os.path.join(tmp, "NAV.ARC")
             carved_bin = os.path.join(tmp, "0000.bin")
             with open(carved_bin, "wb") as fh:
                 fh.write(build_tile()[0])
-            missing = os.path.join(tmp, "no_such.rpf")
+            missing = os.path.join(tmp, "no_such.arc")
             for argv in (
                 [missing],
-                [rpf, "--start", "-1"],
-                [rpf, "--limit", "0"],
+                [arc, "--start", "-1"],
+                [arc, "--limit", "0"],
                 [tmp, "--start", "16"],
                 [tmp, "--limit", "64"],
-                [rpf, "--out", tmp],
-                [rpf, "--out", rpf],
+                [arc, "--out", tmp],
+                [arc, "--out", arc],
                 [tmp, "--out", carved_bin],
             ):
                 rc = nl.main(argv)
                 self.assertEqual(rc, 2, f"expected exit code 2 for {argv}")
             self.assertEqual(os.path.getsize(carved_bin), len(build_tile()[0]))
             if os.name == "nt" or sys.platform == "darwin":
-                self.assertEqual(nl.main([rpf, "--out", rpf_upper]), 2)
-                with open(rpf, "rb") as fh:
+                self.assertEqual(nl.main([arc, "--out", arc_upper]), 2)
+                with open(arc, "rb") as fh:
                     self.assertEqual(fh.read(4), b"9FPR")
 
 

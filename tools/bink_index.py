@@ -1,4 +1,4 @@
-"""Index Bink 2 streams in an RPF archive or a directory without extracting them.
+"""Index Bink 2 streams in an ARC archive or a directory without extracting them.
 
 A Bink 2 stream starts with ``KB2`` and a lowercase revision letter. The first
 44 (0x2C) bytes are the fixed header; audio-track metadata and the frame index
@@ -7,23 +7,23 @@ tool reads only the fixed header plus the audio descriptors, so a malformed
 stream cannot make it read past the stored size.
 
 Usage:
-    python -I bink_index.py <movies.rpf | dir> [--out index.csv|.json]
+    python -I bink_index.py <movies.arc | dir> [--out index.csv|.json]
                             [--format csv|json] [--probe]
 
 With ``--probe`` each stream is written to a temporary file and passed to
 ``ffprobe``; the extra columns say only whether that ffprobe build can decode
 the stream. A missing ffprobe leaves the base columns unchanged.
-A single named file that is neither a Bink 2 stream nor an RPF archive is an
+A single named file that is neither a Bink 2 stream nor an ARC archive is an
 error (exit 2), not an empty index; a directory scan still reports 0 streams
 when nothing matches.
 
-A single named file has to start with ``KB2`` or an RPF header; anything else
+A single named file has to start with ``KB2`` or an ARC header; anything else
 (an empty file, a text file, a carved chunk) cannot hold a stream and is one
 error line with exit 2, which is how a wrong path shows up.
 
-In an RPF9 archive the last ``u32 +12`` bytes of the file are a block of their own
-(``docs/rpf.md``), so when the gap after the last stream reaches EOF and is at least
-that long, those bytes are counted as ``rpf_trailer`` and only the rest of the gap is
+In an ARC9 archive the last ``u32 +12`` bytes of the file are a block of their own
+(``docs/arc.md``), so when the gap after the last stream reaches EOF and is at least
+that long, those bytes are counted as ``arc_trailer`` and only the rest of the gap is
 split into zero padding and unread bytes.
 Usage: `python -I tools/bink_index.py --help` lists the options.
 """
@@ -155,7 +155,7 @@ def scan_file(path, source):
     size = os.path.getsize(path)
     if size == 0:
         return rows, {"files_scanned": 1, "streams": 0, "bytes": 0, "zero_padding": 0,
-                      "rpf_trailer": 0, "unread_bytes": 0, "span": 0}
+                      "arc_trailer": 0, "unread_bytes": 0, "span": 0}
     with open(path, "rb") as fh:
         with mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as data:
             start = trailer_size = 0
@@ -163,8 +163,8 @@ def scan_file(path, source):
                 hint, trailer_size = struct.unpack_from("<I4xI", data, 4)
                 if HDR <= hint < size:
                     start = hint
-                # +12 as the trailer size is measured on RPF9 only, where it is always a multiple of 16
-                # (docs/rpf.md, "The trailer at EOF"); any other value leaves the tail to the zero/unread split.
+                # +12 as the trailer size is measured on ARC9 only, where it is always a multiple of 16
+                # (docs/arc.md, "The trailer at EOF"); any other value leaves the tail to the zero/unread split.
                 if bytes(data[0:1]) != b"9" or trailer_size % 16:
                     trailer_size = 0
             pos = start
@@ -193,7 +193,7 @@ def scan_file(path, source):
             span = len(data) - start
     stats = {"files_scanned": 1, "streams": len(rows),
              "bytes": sum(r["size"] for r in rows), "zero_padding": zero,
-             "rpf_trailer": trailer, "unread_bytes": unread, "span": span}
+             "arc_trailer": trailer, "unread_bytes": unread, "span": span}
     return rows, stats
 
 
@@ -205,7 +205,7 @@ def scan_target(target, skip_report=None):
     repeat invocation does not count the previous report's bytes.
     """
     rows, total = [], {"files_scanned": 0, "streams": 0, "bytes": 0,
-                       "zero_padding": 0, "rpf_trailer": 0, "unread_bytes": 0, "span": 0}
+                       "zero_padding": 0, "arc_trailer": 0, "unread_bytes": 0, "span": 0}
     if os.path.isdir(target):
         base = target
         paths = []
@@ -357,8 +357,8 @@ def write_json(path, target, rows, summary, probe):
     _publish_text(path, write_body, newline="\n", prefix=".bink_index-")
 
 
-def is_rpf_archive(path):
-    """True when *path* starts with an RPF header (``?FPR``)."""
+def is_arc_archive(path):
+    """True when *path* starts with an ARC header (``?FPR``)."""
     try:
         with open(path, "rb") as fh:
             header = fh.read(16)
@@ -381,20 +381,20 @@ def target_problem(path):
     """None when a single named file is something this tool indexes, else a one-line reason.
 
     The scan only searches the bytes for `KB2` headers, so a wrong path or a mislabelled file came back as a
-    successful scan of 0 streams. An RPF archive may hold no stream and is a real answer.
+    successful scan of 0 streams. An ARC archive may hold no stream and is a real answer.
     """
     with open(path, "rb") as fh:
         head = fh.read(4)
     if not head:
         return "empty file"
     if head[1:4] != b"FPR" and not SIG.match(head):
-        return "not a Bink 2 stream (KB2) or an RPF archive"
+        return "not a Bink 2 stream (KB2) or an ARC archive"
     return None
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("target", help="an .rpf archive, a .bk2 file, or a directory")
+    ap.add_argument("target", help="an .arc archive, a .bk2 file, or a directory")
     ap.add_argument("--out", help="index.csv or index.json; default is stdout")
     ap.add_argument("--format", choices=["csv", "json"], help="inferred from --out if omitted")
     ap.add_argument("--probe", action="store_true", help="run ffprobe on each stream")
@@ -437,10 +437,10 @@ def main(argv=None):
         path = error.filename or a.target
         print(f"bink_index: error: cannot read {path}: {error.strerror or error}", file=sys.stderr)
         return 2
-    if not rows and not os.path.isdir(a.target) and not is_rpf_archive(a.target):
-        # A named file with no Bink 2 stream and no RPF header is a wrong path or
+    if not rows and not os.path.isdir(a.target) and not is_arc_archive(a.target):
+        # A named file with no Bink 2 stream and no ARC header is a wrong path or
         # format, not an empty index; a directory scan still reports 0 streams.
-        print(f"bink_index: error: {a.target}: not a Bink 2 stream or an RPF archive", file=sys.stderr)
+        print(f"bink_index: error: {a.target}: not a Bink 2 stream or an ARC archive", file=sys.stderr)
         return 2
     probe = False
     if a.probe:
@@ -464,7 +464,7 @@ def main(argv=None):
             return 2
         print(f"{len(rows)} Bink 2 streams, {summary['bytes']} bytes, "
               f"{summary['unread_bytes']} unread, {summary['zero_padding']} zero padding, "
-              f"{summary['rpf_trailer']} RPF trailer")
+              f"{summary['arc_trailer']} ARC trailer")
     else:
         if fmt == "json":
             fields = BASE_FIELDS + (PROBE_FIELDS if probe else [])
@@ -480,7 +480,7 @@ def main(argv=None):
                 writer.writerow(_flat(row, fields))
         print(f"{len(rows)} Bink 2 streams, {summary['bytes']} bytes, "
               f"{summary['unread_bytes']} unread, {summary['zero_padding']} zero padding, "
-              f"{summary['rpf_trailer']} RPF trailer",
+              f"{summary['arc_trailer']} ARC trailer",
               file=sys.stderr)
     return 0
 

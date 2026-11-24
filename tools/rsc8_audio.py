@@ -1,8 +1,8 @@
 """Decode RSC8 (version 8001) facial/lip-sync animation clips embedded in AWC (ADAT) speech banks.
 
 `docs/story.md` and #716 flagged `RSC8` (version 8001) as the remaining undecoded mission-side
-container in the story/minigame archives (`story000.rpf`, `shared_minigame000.rpf`,
-`story000_restofworld.rpf`). Full-corpus decoding shows that `RSC8` v8001 is not a standalone
+container in the story/minigame archives (`story000.arc`, `shared_minigame000.arc`,
+`story000_restofworld.arc`). Full-corpus decoding shows that `RSC8` v8001 is not a standalone
 audio codec or audio container: every validated `RSC8` v8001 resource sits inside a standard
 little-endian `ADAT` (AWC) bank as chunk tag `0x5c`, attached to a spoken dialogue stream whose
 audio lives in sibling tag `0x55` (48 kHz mono Opus, codec `0x0b`, format tag `0x76`).
@@ -20,7 +20,7 @@ strings or raw resource payloads to stdout, JSON, or CSV. Only structural offset
 counts, hashes, string storage/lengths, frame counts, durations and track types are reported.
 
 Usage:
-    python -I tools/rsc8_audio.py <archive.rpf | bank.awc | clip.rsc8 | dir> [out.json|out.csv]
+    python -I tools/rsc8_audio.py <archive.arc | bank.awc | clip.rsc8 | dir> [out.json|out.csv]
         [--start N] [--limit BYTES] [--max-banks N] [--no-deep] [--curves] [--summary-only] [--quiet]
 
 `--curves` also decodes every clip's keyframes (the blocks are the sequence layout of
@@ -68,7 +68,7 @@ TAG_LOUDNESS = 0xB2
 TAG_MARKER = 0xBD
 TAG_INDEXRUN = 0xD9  # undocumented grouped index runs into the 0x5a entries; decode_index_runs()
 # The most common cue-name hash of a `0xbd` record, not a magic: it is the first word of 88,082 of the
-# 420,168 `0xbd` tags in `audio.rpf` (decode_marker_records()). The old name is kept for callers.
+# 420,168 `0xbd` tags in `audio.arc` (decode_marker_records()). The old name is kept for callers.
 MARKER_NAME_COMMON = 0xE5C74063
 MARKER_MAGIC = MARKER_NAME_COMMON
 MARKER_RECORD_BYTES = 16
@@ -770,7 +770,7 @@ def parse_adat_header_bytes(hb, bank_offset, file_size):
 
     Returns a bank descriptor dict or `None` if malformed or out of bounds. A zero-stream bank
     (`count == 0`) is valid when the flag-selected tables end exactly at the declared header size;
-    the package's `audio.rpf` carries two such 20-byte banks that the encrypted TOC lists as
+    the package's `audio.arc` carries two such 20-byte banks that the encrypted TOC lists as
     `.awc` entries.
     """
     if bank_offset < 0 or len(hb) < 16 or hb[:4] != ADAT_MAGIC:
@@ -871,7 +871,7 @@ MAX_INDEXRUN_GROUPS = 1 << 20
 def decode_grid20_table(blob):
     """Structurally decode the undocumented ``0x5a`` companion table.
 
-    Measured on every one of the 1,185 ``audio.rpf`` streams that carry the tag (ASSET-256, framing
+    Measured on every one of the 1,185 ``audio.arc`` streams that carry the tag (ASSET-256, framing
     from @kotorvr's finding in #3232): a u32 ``12345678`` marker, ``N`` 20-byte entries, then an f32
     trailer, so ``size == 8 + 20 * N``::
 
@@ -929,7 +929,7 @@ def decode_grid20_table(blob):
 def decode_index_runs(blob, grid_entries=None):
     """Structurally decode the undocumented ``0xd9`` companion table.
 
-    Measured on all 804 ``audio.rpf`` streams that carry the tag: a u32 group count ``K``, then
+    Measured on all 804 ``audio.arc`` streams that carry the tag: a u32 group count ``K``, then
     ``K`` groups of ``{u32 2; u32 len; u32 hash; len u32s}``. The values ascend strictly inside a
     group, exactly one distinct ``hash`` appears per stream, and every value is smaller than the
     sibling ``0x5a`` table's entry count, so they index ``0x5a`` entries.
@@ -996,7 +996,7 @@ def decode_index_runs(blob, grid_entries=None):
 def decode_marker_records(blob, sample_count=None):
     """Structurally decode a ``0xbd`` (``markers``) tag: a list of 16-byte cue records.
 
-    Measured on all 420,168 ``0xbd`` tags of ``audio.rpf`` (781,350 records): the size is always a
+    Measured on all 420,168 ``0xbd`` tags of ``audio.arc`` (781,350 records): the size is always a
     multiple of 16, there is no header, and every record is::
 
         +0  u32  name    joaat of the cue name (167 distinct values)
@@ -1381,7 +1381,7 @@ def _new_grid_tally():
         "grid20_streams": 0,
         "grid20_entries": 0,
         "grid20_invalid": 0,
-        # Streams with a 0x76 sample count whose last position is not below it (0 over audio.rpf, ASSET-256).
+        # Streams with a 0x76 sample count whose last position is not below it (0 over audio.arc, ASSET-256).
         "grid20_position_past_samples": 0,
         "indexrun_streams": 0,
         "indexrun_groups": 0,
@@ -1412,7 +1412,7 @@ def _merge_grid_tally(dst, src):
 def _tally_undocumented_tables(read_slice, bank_base, tmap, tally, stream_id=None):
     """Decode the ``0x5a``/``0xd9`` tables and the ``0xbd`` cue list on one stream into a running tally.
 
-    A stream counts as invalid when one of the layout invariants measured over the whole ``audio.rpf``
+    A stream counts as invalid when one of the layout invariants measured over the whole ``audio.arc``
     population fails, so the tally doubles as a package-wide validator. The region cues of a valid
     ``0xbd`` tag are matched into start/end pairs (`marker_regions`); `stream_id` only labels the
     exceptions listed there.
@@ -1688,9 +1688,9 @@ def _bank_covering(fh, start, file_size):
     return None
 
 
-def scan_rpf(path, *, start=0, limit=None, max_banks=None, deep=True, collect_records=True, progress=None,
+def scan_arc(path, *, start=0, limit=None, max_banks=None, deep=True, collect_records=True, progress=None,
              curves=False):
-    """Scan an RPF9 archive sequentially for `ADAT` banks and `RSC8` v8001 resources.
+    """Scan an ARC9 archive sequentially for `ADAT` banks and `RSC8` v8001 resources.
 
     With a window (`start`/`limit`), `adat_bytes` counts the window's bytes that belong to a bank, so it never
     exceeds `span` and adjacent windows add up to the whole archive. A bank that starts inside the window is
@@ -1704,7 +1704,7 @@ def scan_rpf(path, *, start=0, limit=None, max_banks=None, deep=True, collect_re
         raise ValueError("start offset is outside the archive")
     scan_end = min(sz, start + limit) if limit is not None else sz
 
-    summary = _new_summary("rpf9", path)
+    summary = _new_summary("arc9", path)
     summary["span"] = scan_end - start
     records = []
     adat_ranges = []
@@ -1902,7 +1902,7 @@ def scan_dir(path, *, max_banks=None, deep=True, collect_records=True, curves=Fa
 
 def scan_single_file(path, *, start=0, limit=None, max_banks=None, deep=True, collect_records=True, progress=None,
                      curves=False):
-    """Inspect a single `.rsc8`, `.awc`, or `.rpf` file."""
+    """Inspect a single `.rsc8`, `.awc`, or `.arc` file."""
     fsize = os.path.getsize(path)
     with open(path, "rb") as f:
         head = f.read(4)
@@ -1934,7 +1934,7 @@ def scan_single_file(path, *, start=0, limit=None, max_banks=None, deep=True, co
             _accumulate_record(summary, rec, in_adat=True, has_audio=rec.get("has_audio_data"))
         _finish_summary(summary, t0)
         return (bank_res["records"] if collect_records else []), summary
-    return scan_rpf(
+    return scan_arc(
         path,
         start=start,
         limit=limit,
@@ -2023,7 +2023,7 @@ def _parse_pos_int(text):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("source", help="an .rpf archive, .awc bank, .rsc8 file, or directory of .awc/.rsc8 files")
+    ap.add_argument("source", help="an .arc archive, .awc bank, .rsc8 file, or directory of .awc/.rsc8 files")
     ap.add_argument("out", nargs="?", help="optional output report path (.json or .csv)")
     ap.add_argument("--start", type=_parse_nonneg_int, default=None, help="start byte offset (single archive only)")
     ap.add_argument("--limit", type=_parse_pos_int, default=None, help="maximum bytes to scan (single archive only)")

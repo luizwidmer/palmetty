@@ -2,7 +2,7 @@
 
 Compiled ped and wardrobe appearance catalogues share one schema rooted at struct `0x8dcb4cf5`, stored in two container framings:
 
-1. **Resource-packed `0DRP` v122 containers** inside `packs.rpf` (per-archetype ped catalogues).
+1. **Resource-packed `0DRP` v122 containers** inside `packs.arc` (per-archetype ped catalogues).
 2. **Standalone `PSIN` containers** (e.g. the player/wardrobe catalogue, whose multi-megabyte body mixes deflate and raw 64 KiB chunks inside the archive and is read once extracted as a `.pso` file).
 
 Both framings expose a 1-based block table and use the same internal 64-bit pointer encoding:
@@ -48,7 +48,7 @@ Uses the standard `PSIN` header, `0xaa`-filled 16-byte block table, `0x70` table
 
 ## Schema and record layouts
 
-All offsets below were read directly from `LSCH` and verified across every `0x8dcb4cf5` catalogue in `packs.rpf`.
+All offsets below were read directly from `LSCH` and verified across every `0x8dcb4cf5` catalogue in `packs.arc`.
 
 ### Root catalogue — `0x8dcb4cf5` (192 bytes)
 
@@ -81,7 +81,7 @@ Each slot in the `0x12f85293` tag map is **24 bytes** inside a synthetic anonymo
 +0x10  u64 value_ptr  (internal pointer into a type-0x4a block of u32 hashes)
 ```
 
-Synthetic block IDs (`0x100..0x1ff`) depend on per-file schema emission order. Across `packs.rpf`, `0x12f85293` uses `0x100` in 1,685 `0DRP` catalogues and `0x101` in 1,030 catalogues; hardcoding `0x100` drops 37.9% of catalogues.
+Synthetic block IDs (`0x100..0x1ff`) depend on per-file schema emission order. Across `packs.arc`, `0x12f85293` uses `0x100` in 1,685 `0DRP` catalogues and `0x101` in 1,030 catalogues; hardcoding `0x100` drops 37.9% of catalogues.
 
 ### Drawable / texture state record — `0x37e52277` (184 bytes)
 
@@ -107,7 +107,7 @@ Synthetic block IDs (`0x100..0x1ff`) depend on per-file schema emission order. A
 
 ### `cull_drawable` chain (`0x147fdab5` -> `0xb70a22c1` -> `0x46e1a048` -> `0x3d780b74`)
 
-Each slot in the `0xb70a22c1` extension map is **16 bytes** inside a synthetic anonymous block (`0x100..0x1ff` — measured across `0x100`, `0x101`, `0x102`, `0x103` in `packs.rpf`):
+Each slot in the `0xb70a22c1` extension map is **16 bytes** inside a synthetic anonymous block (`0x100..0x1ff` — measured across `0x100`, `0x101`, `0x102`, `0x103` in `packs.arc`):
 
 ```text
 +0x00  u32 key         (extension key hash; 0x46e1a048 == joaat("cull_drawable"))
@@ -138,11 +138,11 @@ Within a single catalogue, `0xf795e8ba` presets form a forest keyed by `preset_i
 
 ---
 
-## Verified corpus counts (Xbox package `1.0.2.1`, `packs.rpf`)
+## Verified corpus counts (Xbox package `1.0.2.1`, `packs.arc`)
 
 Measured read-only with `tools/ped_catalogues.py` (0 parse errors, 0 warnings):
 
-| Metric | Resource-packed `0DRP` (`packs.rpf`) | Standalone `PSIN` (`00011ccb2000.pso`) | Combined |
+| Metric | Resource-packed `0DRP` (`packs.arc`) | Standalone `PSIN` (`00011ccb2000.pso`) | Combined |
 |---|---:|---:|---:|
 | `0x8dcb4cf5` catalogues | 2,715 | 1 | 2,716 |
 | `0xf795e8ba` presets | 612,950 | 19,828 | 632,778 |
@@ -166,7 +166,7 @@ Measured read-only with `tools/ped_catalogues.py` (0 parse errors, 0 warnings):
 ## CLI usage
 
 ```powershell
-python -I tools/ped_catalogues.py census  <file|dir|archive.rpf> --json
+python -I tools/ped_catalogues.py census  <file|dir|archive.arc> --json
 python -I tools/ped_catalogues.py inspect <catalogue.pso|catalogue.0drp> --limit 10
-python -I tools/ped_catalogues.py resolve <file|dir|archive.rpf> --name <drawable_name> --cull-only --json
+python -I tools/ped_catalogues.py resolve <file|dir|archive.arc> --name <drawable_name> --cull-only --json
 ```

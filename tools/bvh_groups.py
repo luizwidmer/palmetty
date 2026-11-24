@@ -1,4 +1,4 @@
-"""Decode the `0x5000xxxx` descriptor streams of a `*_bvh4.rpf` archive and tie them to their BVH buffers.
+"""Decode the `0x5000xxxx` descriptor streams of a `*_bvh4.arc` archive and tie them to their BVH buffers.
 
 docs/bvh.md §3.2 has the layouts this checks. Every descriptor stream starts with a zero u64 and a `0x5000xxxx` word at
 0x08 that points at a 32-byte block whose u32 at +8 (the "page word") is 0x101 or 0x1. Two templates exist:
@@ -17,7 +17,7 @@ instance descriptor against the stream that follows it, and prints counts. It wr
 values: rows hold offsets, sizes, counts and check results.
 
 Usage:
-    python -I tools/bvh_groups.py <archive.rpf> [--json report.json] [--start N] [--limit BYTES]
+    python -I tools/bvh_groups.py <archive.arc> [--json report.json] [--start N] [--limit BYTES]
 
 Exit status: 0 after a scan (whatever it found), 2 for a bad argument or an unreadable archive.
 """
@@ -172,7 +172,7 @@ def check_buffer(desc, payload):
 
 
 def scan(path, start=None, limit=None, max_inflate=1 << 28):
-    """Walk an RPF9 archive and return (rows, summary)."""
+    """Walk an ARC9 archive and return (rows, summary)."""
     rows = []
     with open(path, "rb") as fh:
         if os.fstat(fh.fileno()).st_size == 0:

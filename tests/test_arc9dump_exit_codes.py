@@ -1,4 +1,4 @@
-"""Exit codes of a built rpf9dump. Set RPF9DUMP_DLL to its Release DLL to run it."""
+"""Exit codes of a built arc9dump. Set ARC9DUMP_DLL to its Release DLL to run it."""
 
 import json
 import os
@@ -10,7 +10,7 @@ import unittest
 import zlib
 
 
-def awc_rpf(path):
+def awc_arc(path):
     # "9FPR" archive holding one AWC bank: one nonstreamed XMA2 (codec 5) mono stream, id 0x1234, 64 data bytes.
     hlen = 16 + 4 + 2 * 8
     tag = lambda t, size, rel: struct.pack("<Q", (t << 56) | (size << 28) | rel)
@@ -23,7 +23,7 @@ def awc_rpf(path):
     path.write_bytes(b"9FPR" + bytes(0x1000 - 4) + bank + bytes(0x1000))
 
 
-def texture_dictionary_rpf(path):
+def texture_dictionary_arc(path):
     # "9FPR" archive holding one recoverable texture dictionary: a zlib system block at 0x1010 (16 zero
     # bytes into a 4 KiB page, where the recovery scan looks) inflating to a 1-texture dictionary
     # (R8_UNORM 4x4, one mip, inline name "probe"), then zero padding to the next 16-byte boundary and a
@@ -60,17 +60,17 @@ def texture_dictionary_rpf(path):
 
 
 def run(*args):
-    return subprocess.run(["dotnet", os.environ["RPF9DUMP_DLL"], *map(str, args)], capture_output=True, text=True)
+    return subprocess.run(["dotnet", os.environ["ARC9DUMP_DLL"], *map(str, args)], capture_output=True, text=True)
 
 
-@unittest.skipUnless(os.environ.get("RPF9DUMP_DLL"), "requires a built rpf9dump")
-class Rpf9dumpExitCodeTest(unittest.TestCase):
+@unittest.skipUnless(os.environ.get("ARC9DUMP_DLL"), "requires a built arc9dump")
+class Arc9dumpExitCodeTest(unittest.TestCase):
     def test_missing_or_directory_source_exits_2_before_the_output_folder_is_created(self):
         # A mistyped source used to create <out>/<name> and then die with an unhandled FileNotFoundException
         # from FileInfo.Length. Both mistakes are usage errors (exit 2) and must leave the output alone.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for label, src in (("missing", root / "missing.rpf"), ("directory", root)):
+            for label, src in (("missing", root / "missing.arc"), ("directory", root)):
                 with self.subTest(source=label):
                     out = root / f"out-{label}"
                     done = run("ttpf", src, out)
@@ -82,8 +82,8 @@ class Rpf9dumpExitCodeTest(unittest.TestCase):
     def test_failed_xma_write_exits_nonzero_and_rerun_completes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            src = root / "audio.rpf"
-            awc_rpf(src)
+            src = root / "audio.arc"
+            awc_arc(src)
             wav = root / "out" / "audio" / "xma" / "audio_0001_at_0000000000001000" / "00001234.xma.wav"
             blocker = Path(str(wav) + ".partial")
             blocker.mkdir(parents=True)          # the write of this one stream fails
@@ -102,8 +102,8 @@ class Rpf9dumpExitCodeTest(unittest.TestCase):
         # failed DDS write would mark the stage finished with the file missing forever.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            src = root / "textures.rpf"
-            texture_dictionary_rpf(src)
+            src = root / "textures.arc"
+            texture_dictionary_arc(src)
             sub = root / "out" / "textures" / "textures"
             dds = sub / "dictionary_at_0000000000001010" / "000_probe.dds"
             blocker = Path(str(dds) + ".partial")
@@ -122,7 +122,7 @@ class Rpf9dumpExitCodeTest(unittest.TestCase):
     def test_unknown_mode_exits_nonzero_before_the_source_or_output_is_touched(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            src = root / "package.rpf"     # never created: the mode is rejected before the source is opened
+            src = root / "package.arc"     # never created: the mode is rejected before the source is opened
             out = root / "out"
             bad = run("invalidmode", src, out)
             self.assertNotEqual(bad.returncode, 0, bad.stdout + bad.stderr)
@@ -134,14 +134,14 @@ class Rpf9dumpExitCodeTest(unittest.TestCase):
     def test_usage_lists_every_mode(self):
         short = run()
         self.assertEqual(short.returncode, 2, short.stdout + short.stderr)
-        self.assertIn("usage: rpf9dump", short.stdout)
+        self.assertIn("usage: arc9dump", short.stdout)
         for mode in ("ttpf", "models", "textures", "audio", "xma"):
             self.assertIn(mode, short.stdout, f"usage does not list {mode}")
 
     def test_start_past_eof_exits_2_before_creating_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            src = root / "tiny.rpf"
+            src = root / "tiny.arc"
             src.write_bytes(bytes(16))
             for mode in ("models", "textures"):
                 with self.subTest(mode=mode):
@@ -155,7 +155,7 @@ class Rpf9dumpExitCodeTest(unittest.TestCase):
     def test_start_plus_length_overflow_is_clamped_and_does_not_crash(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            src = root / "tiny.rpf"
+            src = root / "tiny.arc"
             src.write_bytes(bytes(16))
             for mode in ("models", "textures"):
                 with self.subTest(mode=mode):
@@ -172,7 +172,7 @@ class Rpf9dumpExitCodeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for size in (0, 16):
-                src = root / f"tiny_{size}.rpf"
+                src = root / f"tiny_{size}.arc"
                 src.write_bytes(bytes(size))
                 for mode in ("models", "textures"):
                     with self.subTest(size=size, mode=mode):

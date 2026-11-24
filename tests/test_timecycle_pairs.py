@@ -158,7 +158,7 @@ class TimecyclePairsTests(unittest.TestCase):
                 tp.main([in_xml, "--out", tmp])
             self.assertEqual(cm.exception.code, 2)
             with self.assertRaises(SystemExit) as cm:
-                tp.main([os.path.join(tmp, "missing.rpf")])
+                tp.main([os.path.join(tmp, "missing.arc")])
             self.assertEqual(cm.exception.code, 2)
 
 

@@ -60,7 +60,7 @@ viewer_serve = _load_viewer_serve()
 # ---------------------------------------------------------------------------
 
 def make_bgra8_dds(width: int, height: int, rgba_pixels: bytes) -> bytes:
-    """Build a legacy 32-bit BGRA8 DDS matching tools/rpf9dump/Program.cs Util.BgraDds."""
+    """Build a legacy 32-bit BGRA8 DDS matching tools/arc9dump/Program.cs Util.BgraDds."""
     assert len(rgba_pixels) == width * height * 4
     bgra = bytearray(len(rgba_pixels))
     for i in range(0, len(rgba_pixels), 4):
@@ -1035,7 +1035,7 @@ def _cube_obj(cx: float, cy: float, cz: float, half: float = 1.0, groups: int = 
 
 
 def _write_synthetic_assets(assets_dir: str, *, origin_overlap: bool = False) -> dict:
-    """Create a 100% synthetic <assets_dir> tree matching rpf9dump's layout."""
+    """Create a 100% synthetic <assets_dir> tree matching arc9dump's layout."""
     models_dir = os.path.join(assets_dir, "arch_a", "models")
     os.makedirs(models_dir, exist_ok=True)
     ttpf_dir = os.path.join(assets_dir, "ttpf", "pool_a")
@@ -1153,7 +1153,7 @@ def _write_synthetic_assets(assets_dir: str, *, origin_overlap: bool = False) ->
         })
 
     models_manifest = {
-        "src": "synthetic_arch_a.rpf",
+        "src": "synthetic_arch_a.arc",
         "Count": 2,
         "Items": [
             {
@@ -1781,7 +1781,7 @@ class WorldBuildTest(unittest.TestCase):
             assets_dir = os.path.join(tmp, "assets")
             info = _write_synthetic_assets(assets_dir)
 
-            # Add an rpf9dump textures/manifest.json that must NOT be picked up as a model manifest.
+            # Add an arc9dump textures/manifest.json that must NOT be picked up as a model manifest.
             tex_dir = os.path.join(assets_dir, "arch_a", "textures")
             os.makedirs(tex_dir, exist_ok=True)
             with open(os.path.join(tex_dir, "manifest.json"), "w", encoding="utf-8") as f:

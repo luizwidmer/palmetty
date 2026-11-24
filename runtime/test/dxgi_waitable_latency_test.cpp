@@ -1,9 +1,9 @@
 // Host-parity test for DXGI waitable swap chain frame-latency semaphore behavior
 // (IDXGISwapChain2::SetMaximumFrameLatency, GetMaximumFrameLatency, GetFrameLatencyWaitableObject,
 // Present, Present(DXGI_PRESENT_TEST), ResizeBuffers).
-// Compares Leonida's Vulkan-backed DXGI shim directly against live Windows host d3d12.dll / dxgi.dll
+// Compares Palmetto's Vulkan-backed DXGI shim directly against live Windows host d3d12.dll / dxgi.dll
 // when available, and validates all contracts independently.
-// Set LEONIDA_VK_VALIDATION=1 to run under VK_LAYER_KHRONOS_validation (Core + Synchronization Validation).
+// Set PALMETTO_VK_VALIDATION=1 to run under VK_LAYER_KHRONOS_validation (Core + Synchronization Validation).
 #ifndef VK_USE_PLATFORM_WIN32_KHR
 #define VK_USE_PLATFORM_WIN32_KHR
 #endif
@@ -51,11 +51,11 @@ HWND create_test_window() {
         WNDCLASSW wc{};
         wc.lpfnWndProc = wnd_proc;
         wc.hInstance = GetModuleHandleW(nullptr);
-        wc.lpszClassName = L"LeonidaDxgiWaitableLatencyTestWnd";
+        wc.lpszClassName = L"PalmettoDxgiWaitableLatencyTestWnd";
         RegisterClassW(&wc);
         registered = true;
     }
-    return CreateWindowExW(0, L"LeonidaDxgiWaitableLatencyTestWnd", L"Leonida Waitable Latency Test",
+    return CreateWindowExW(0, L"PalmettoDxgiWaitableLatencyTestWnd", L"Palmetto Waitable Latency Test",
                            WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 128, 128, nullptr, nullptr,
                            GetModuleHandleW(nullptr), nullptr);
 }
@@ -627,7 +627,7 @@ int main() {
 #pragma warning(push)
 #pragma warning(disable : 4996)
 #endif
-    const char* env_val = std::getenv("LEONIDA_VK_VALIDATION");
+    const char* env_val = std::getenv("PALMETTO_VK_VALIDATION");
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
@@ -642,7 +642,7 @@ int main() {
         for (const auto& l : layers) {
             if (!std::strcmp(l.layerName, val_layer)) val_active = true;
         }
-        if (!val_active) return fail("LEONIDA_VK_VALIDATION is set but VK_LAYER_KHRONOS_validation is not installed");
+        if (!val_active) return fail("PALMETTO_VK_VALIDATION is set but VK_LAYER_KHRONOS_validation is not installed");
     }
 
     std::vector<const char*> inst_exts = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
@@ -708,14 +708,14 @@ int main() {
     for (auto cand : physicals) {
         VkPhysicalDeviceProperties props{};
         get_props(cand, &props);
-        if (props.apiVersion < VK_API_VERSION_1_3 || !leonida::vulkan_device_wanted(props.deviceName)) continue;
+        if (props.apiVersion < VK_API_VERSION_1_3 || !palmetto::vulkan_device_wanted(props.deviceName)) continue;
         std::uint32_t fcnt = 0;
         get_qf(cand, &fcnt, nullptr);
         std::vector<VkQueueFamilyProperties> fams(fcnt);
         get_qf(cand, &fcnt, fams.data());
         for (std::uint32_t i = 0; i < fcnt; ++i) {
             if (!(fams[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)) continue;
-            if (const int rank = leonida::vulkan_device_rank(static_cast<int>(props.deviceType), props.vendorID);
+            if (const int rank = palmetto::vulkan_device_rank(static_cast<int>(props.deviceType), props.vendorID);
                 rank > best_rank) {
                 best_rank = rank;
                 physical = cand;
@@ -726,9 +726,9 @@ int main() {
         }
     }
     if (!physical) {
-        const std::string filter = leonida::vulkan_device_filter();
+        const std::string filter = palmetto::vulkan_device_filter();
         if (filter.empty()) std::printf("SKIP: no Vulkan 1.3 GPU found\n");
-        else std::fprintf(stderr, "LEONIDA_VK_DEVICE=%s: no Vulkan 1.3 GPU matches\n", filter.c_str());
+        else std::fprintf(stderr, "PALMETTO_VK_DEVICE=%s: no Vulkan 1.3 GPU matches\n", filter.c_str());
         if (messenger && destroy_dbg) destroy_dbg(instance, messenger, nullptr);
         destroy_inst(instance, nullptr);
         return filter.empty() ? 77 : 1;
@@ -780,7 +780,7 @@ int main() {
     if (FAILED(dev->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue))) || !queue) return fail("CreateCommandQueue");
 
     LatencyResults ours{};
-    if (!run_suite(factory, queue, false, ours)) return fail("Leonida waitable latency suite failed");
+    if (!run_suite(factory, queue, false, ours)) return fail("Palmetto waitable latency suite failed");
     int failures = check_expected(ours);
 
     // Compare directly against live Windows host d3d12.dll + dxgi.dll when available.

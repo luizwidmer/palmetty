@@ -2,7 +2,7 @@
 
 Covers world_index.py --entities-out and world_build.py --placements: the entity row format, the transform
 (the conjugate of the stored quaternion, non-uniform scale, normals, mirroring, RAGE Z-up to glTF Y-up), the
-name/key match against rpf9dump manifests, and the placement counts in world.json. Every model, entity and
+name/key match against arc9dump manifests, and the placement counts in world.json. Every model, entity and
 resource is synthetic.
 
     python -I tests/test_world_place.py

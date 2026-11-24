@@ -1,4 +1,4 @@
-"""Measure the cell grid the local-space navmeshes of ``navmeshes.rpf`` were built on (ASSET-332, docs/navmesh.md).
+"""Measure the cell grid the local-space navmeshes of ``navmeshes.arc`` were built on (ASSET-332, docs/navmesh.md).
 
 For every non-grid navmesh tile (``flags & 4``) with ``flags == 7``, the ``u16[3]`` vertices of the split array at
 ``+0x70`` are dequantised over the tile's ``+0x60`` extents (step ``extent / 65535``). An x or y coordinate is on a
@@ -7,7 +7,7 @@ grid of cell size ``c`` when it is within 1.5 steps of a multiple of ``c``. A me
 share of all 65,536 quantisation levels of its own step that land on the grid. ``--static-every N`` measures
 every Nth static 128 m tile the same way, as a control.
 
-With ``--common`` (a ``tools/rpf9_carve.py`` carve of ``common.rpf``), the ``CVehiclePoints`` documents'
+With ``--common`` (a ``tools/arc9_carve.py`` carve of ``common.arc``), the ``CVehiclePoints`` documents'
 ``fNavOverrideRecastCellSize`` values are counted, and every non-grid mesh is searched at every byte offset for the
 ``joaat`` of each document's ``ModelName`` (as written, lower-cased, and with ``.yft``).
 
@@ -15,7 +15,7 @@ Only aggregates are printed and written: counts, cell sizes, extents and fractio
 file name.
 
 Usage:
-    python -I navmesh_cell_fit.py <navmeshes.rpf> [--common CARVE_DIR] [--static-every N] [--out FILE]
+    python -I navmesh_cell_fit.py <navmeshes.arc> [--common CARVE_DIR] [--static-every N] [--out FILE]
                                   [--min-fraction F]
 """
 import argparse
@@ -77,7 +77,7 @@ def vertices(b):
 
 
 def vehicle_documents(carve):
-    """(cell-size Counter, set of ModelName values) of the CVehiclePoints documents in a carve of common.rpf."""
+    """(cell-size Counter, set of ModelName values) of the CVehiclePoints documents in a carve of common.arc."""
     cells, names = Counter(), set()
     for p in sorted(glob.glob(os.path.join(carve, "*.bin"))):
         with open(p, "rb") as f:
@@ -178,8 +178,8 @@ def summarise(meshes, min_fraction=0.9):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("archive", help="navmeshes.rpf")
-    ap.add_argument("--common", help="a tools/rpf9_carve.py carve of common.rpf (CVehiclePoints counts, hash search)")
+    ap.add_argument("archive", help="navmeshes.arc")
+    ap.add_argument("--common", help="a tools/arc9_carve.py carve of common.arc (CVehiclePoints counts, hash search)")
     ap.add_argument("--out", help="write the summary as JSON here")
     ap.add_argument("--min-fraction", type=float, default=0.9)
     ap.add_argument("--static-every", type=int, default=0, help="also measure every Nth static tile as a control")

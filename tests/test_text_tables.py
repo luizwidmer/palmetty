@@ -170,7 +170,7 @@ class TestTables(unittest.TestCase):
 
 class TestChains(unittest.TestCase):
     def carve(self, tmp, streams):
-        """rpf9_carve.py layout: index.json plus one <offset>.bin per inflated stream."""
+        """arc9_carve.py layout: index.json plus one <offset>.bin per inflated stream."""
         files, off = [], 0x1000
         for data in streams:
             write(os.path.join(tmp, f"{off:012x}.bin"), data)
@@ -191,7 +191,7 @@ class TestChains(unittest.TestCase):
         self.assertEqual(scan.tables[0][1], 0x1000)
 
     def test_resource_across_a_128k_first_stream(self):
-        # A resource's first stream can be any whole number of 64 KiB blocks (docs/page_directory.md): 41 data.rpf
+        # A resource's first stream can be any whole number of 64 KiB blocks (docs/page_directory.md): 41 data.arc
         # resources start with a 128 or 192 KiB stream whose descriptors end in the next stream.
         res = make_resource(EN, pad=2 * T.BLOCK)        # tables start past the first 128 KiB
         streams = [res[:2 * T.BLOCK], res[2 * T.BLOCK:], make_resource(DE), CONV]
@@ -449,22 +449,22 @@ class TestCli(unittest.TestCase):
 UNDECIDED = {"ZZ_CODE_1": "qqq zzz", "ZZ_CODE_2": "xkcd 42"}        # no script, letter or word decides: xx
 
 
-def rpf9_header(data_off=0x800):
+def arc9_header(data_off=0x800):
     return b"9FPR" + struct.pack("<I", data_off)
 
 
 class TestNestedArchiveLanguage(unittest.TestCase):
-    """A table inside a nested RPF9 archive takes the language most of that archive's tables share."""
+    """A table inside a nested ARC9 archive takes the language most of that archive's tables share."""
 
     def test_nested_archives_are_aligned_headers_with_a_sane_data_offset(self):
         data = bytearray(0x5000)
-        data[0:8] = rpf9_header(0x100)                    # the archive itself: not nested
-        data[0x1000:0x1008] = rpf9_header()               # nested
-        data[0x2010:0x2018] = rpf9_header()               # not 4 KiB-aligned
-        data[0x3000:0x3008] = rpf9_header(0x7FFFFFFF)     # data offset past the end of the file
-        data[0x4000:0x4008] = rpf9_header(4)              # data offset inside its own header
+        data[0:8] = arc9_header(0x100)                    # the archive itself: not nested
+        data[0x1000:0x1008] = arc9_header()               # nested
+        data[0x2010:0x2018] = arc9_header()               # not 4 KiB-aligned
+        data[0x3000:0x3008] = arc9_header(0x7FFFFFFF)     # data offset past the end of the file
+        data[0x4000:0x4008] = arc9_header(4)              # data offset inside its own header
         with tempfile.TemporaryDirectory() as tmp:
-            path = write(os.path.join(tmp, "a.rpf"), bytes(data))
+            path = write(os.path.join(tmp, "a.arc"), bytes(data))
             self.assertEqual(T.nested_archives(path), [0x1000])
         self.assertEqual(T.archive_of([0x1000, 0x3000], 0x0FFF), None)
         self.assertEqual(T.archive_of([0x1000, 0x3000], 0x2000), 0x1000)
@@ -492,13 +492,13 @@ class TestNestedArchiveLanguage(unittest.TestCase):
         self.assertEqual([lang for _s, _o, lang, _t in scan.tables], ["en", "de", "xx"])
 
     def test_carve_directory_finds_the_archive_from_its_index(self):
-        """End to end: an rpf9_carve.py directory whose index.json names the archive on disk."""
+        """End to end: an arc9_carve.py directory whose index.json names the archive on disk."""
         with tempfile.TemporaryDirectory() as tmp:
             arc = bytearray(0x4000)
-            arc[0:8] = rpf9_header(0x40)
-            arc[0x1000:0x1008] = rpf9_header()
-            arc[0x2000:0x2008] = rpf9_header()
-            arc_path = write(os.path.join(tmp, "pack.rpf"), bytes(arc))
+            arc[0:8] = arc9_header(0x40)
+            arc[0x1000:0x1008] = arc9_header()
+            arc[0x2000:0x2008] = arc9_header()
+            arc_path = write(os.path.join(tmp, "pack.arc"), bytes(arc))
             carve = os.path.join(tmp, "carve")
             os.mkdir(carve)
             rows = []
@@ -555,7 +555,7 @@ class TestVideoBoundaries(unittest.TestCase):
             return guarded
 
         with tempfile.TemporaryDirectory() as tmp:
-            archive = os.path.join(tmp, "sample.rpf")
+            archive = os.path.join(tmp, "sample.arc")
             write(archive, header + compressed + video + zlib.compress(second))
             for off, data in expected:
                 write(os.path.join(tmp, f"{off:012x}.bin"), data)

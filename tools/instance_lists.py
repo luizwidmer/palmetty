@@ -1,7 +1,7 @@
 """Count and check the instanced props and grass in map resources (CMapData instancedData).
 
 Map resources (docs/world.md) can hold two more list structs besides CEntityDef. Their names are the
-case-sensitive joaat of the GTA V class names, and the resource's own schema gives every member offset:
+case-sensitive joaat of the TARGET V class names, and the resource's own schema gives every member offset:
 
     0xBA049770 rage__fwPropInstanceListDef               (0x170): CEntityDef members, InstanceList @0x90,
                                                           BatchAABB @0xA0, ScaleRange @0x160, InstanceLodDist @0x168
@@ -24,7 +24,7 @@ first v and next p zlib streams of the resource, with v and p in the block map (
 Only counts and aggregate checks are written. No position, matrix, name or other value leaves the tool.
 
 Usage:
-    python -I tools/instance_lists.py <archive.rpf> [...] [--start N] [--limit BYTES] [--json out.json]
+    python -I tools/instance_lists.py <archive.arc> [...] [--start N] [--limit BYTES] [--json out.json]
 """
 import argparse
 import json
@@ -285,14 +285,14 @@ def resource_buffers(m, s, size):
 def scan(path, T, start=None, limit=None):
     with open(path, "rb") as f:
         if os.fstat(f.fileno()).st_size < 8:
-            raise ValueError(f"{path}: not an RPF9 archive")
+            raise ValueError(f"{path}: not an ARC9 archive")
         with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
             size = len(m)
-            if m[:4] not in (b"RPF9", b"9FPR"):
-                raise ValueError(f"{path}: not an RPF9 archive")
+            if m[:4] not in (b"ARC9", b"9FPR"):
+                raise ValueError(f"{path}: not an ARC9 archive")
             data_start = wi._u32(m[:8], 4)
             if not 8 <= data_start <= size:
-                raise ValueError(f"{path}: RPF9 data start is outside the archive")
+                raise ValueError(f"{path}: ARC9 data start is outside the archive")
             if start is not None and not data_start <= start < size:
                 raise ValueError(f"--start 0x{start:x} is outside the data area of {path}")
             pos = start if start is not None else data_start
@@ -345,7 +345,7 @@ def _int_arg(text):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("inputs", nargs="+", help=".rpf archives")
+    ap.add_argument("inputs", nargs="+", help=".arc archives")
     ap.add_argument("--start", type=_int_arg)
     ap.add_argument("--limit", type=_int_arg)
     ap.add_argument("--json")

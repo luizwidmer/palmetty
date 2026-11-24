@@ -1,5 +1,5 @@
-// Helpers shared by rpf9dump's exporters (linked into tests/Rpf9DumpDiagnostics too).
-using RpfPreview.Core;
+// Helpers shared by arc9dump's exporters (linked into tests/Arc9DumpDiagnostics too).
+using ArcPreview.Core;
 
 public static class Util
 {

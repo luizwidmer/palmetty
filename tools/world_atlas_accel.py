@@ -21,7 +21,7 @@ def _load():
         name = "libworld_atlas_native.so"
     path = Path(__file__).resolve().parent / "world_atlas_native" / "target" / "release" / name
     try:
-        kernel = ctypes.CDLL(str(path)).leonida_atlas_match_v1
+        kernel = ctypes.CDLL(str(path)).palmetto_atlas_match_v1
     except (OSError, AttributeError):
         return None
     kernel.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t,
@@ -42,7 +42,7 @@ def match(np, tiles, cells, order, margin):
     The native kernel sees cells in text order. A tied best overlap cannot
     be a clear anchor, so the reordering does not affect anchor selection.
     """
-    if (os.environ.get("LEONIDA_WORLD_ATLAS_NATIVE") == "0" or tiles.ndim != 3 or not tiles.size
+    if (os.environ.get("PALMETTO_WORLD_ATLAS_NATIVE") == "0" or tiles.ndim != 3 or not tiles.size
             or not len(cells) or tiles.shape[1:] != cells.shape[1:]):
         return None
     kernel = _load()

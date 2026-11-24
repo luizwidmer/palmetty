@@ -24,7 +24,7 @@
 //     the time since it (present_timing), and ImmediateThresholdPercent decides whether that lateness is shown at once
 //     (decide_present_sync).
 //
-// Uncapped (set_uncapped; LEONIDA_PRESENT_UNCAP in the shim): the registration calls keep working and waits keep
+// Uncapped (set_uncapped; PALMETTO_PRESENT_UNCAP in the shim): the registration calls keep working and waits keep
 // handing out one token each, but a wait never blocks — no vblank grid, no latency throttle — and a presented
 // frame counts as shown at once. The frame rate is then the title's own; the error surface (nothing registered,
 // suspended) is unchanged.
@@ -39,7 +39,7 @@
 #include <limits>
 #include <mutex>
 
-namespace leonida {
+namespace palmetto {
 
 // HRESULT values as plain numbers, so this header stands alone.
 namespace pacer_hr {
@@ -368,7 +368,7 @@ public:
     std::uint32_t period_us() const { std::lock_guard guard(mutex_); return period_us_; }
     bool registered() const { std::lock_guard guard(mutex_); return interval_set_ && armed_; }
 
-    // The fps cap off (LEONIDA_PRESENT_UNCAP; see the top comment): waits never block and presents count as shown
+    // The fps cap off (PALMETTO_PRESENT_UNCAP; see the top comment): waits never block and presents count as shown
     // at once. Registration and suspension keep meaning what they did; the flag survives suspend/resume.
     void set_uncapped(bool on) { std::lock_guard guard(mutex_); uncapped_ = on; }
     bool uncapped() const { std::lock_guard guard(mutex_); return uncapped_; }
@@ -464,4 +464,4 @@ private:
     std::deque<Record> records_;
 };
 
-}  // namespace leonida
+}  // namespace palmetto

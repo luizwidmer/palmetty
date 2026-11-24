@@ -1,9 +1,9 @@
-// Native PE mapper for Xbox Series (x86-64) images.
+// Native PE mapper for target console (x86-64) images.
 // Maps an image, applies relocations, binds every import through the shim registry, registers its unwind table and
 // installs static TLS for the calling thread.
 // Mapping never runs code from the image. Loader::initialise() delivers process attach to TLS callbacks and DllMain;
 // ~Loader() delivers process detach before unmapping initialised modules. The TLS slot and template are set up by load().
-// gta6rt_tls_host.dll must sit next to the executable; the loader reuses the module TLS index the OS assigns it.
+// palmetto_tls_host.dll must sit next to the executable; the loader reuses the module TLS index the OS assigns it.
 #pragma once
 #include <cstdint>
 #include <filesystem>
@@ -53,7 +53,7 @@ struct Module {
     // Static TLS (IMAGE_DIRECTORY_ENTRY_TLS). load() installs tls_block in the calling thread and writes tls_index to
     // the image's _tls_index. tls_index names TEB->ThreadLocalStoragePointer[tls_index], the array
     // __declspec(thread) reads; it is not a TlsAlloc slot. The loader reserves distinct indices by loading
-    // gta6rt_tls_host.dll (and cloning it on demand for additional simultaneous TLS modules, up to 16 at a time).
+    // palmetto_tls_host.dll (and cloning it on demand for additional simultaneous TLS modules, up to 16 at a time).
     // Every thread started after load() gets its own copy through the helper's DLL_THREAD_ATTACH, and gives it back
     // at DLL_THREAD_DETACH. A thread that was already running gets its copy from load() itself, as it would from
     // Windows for a DLL Windows loads: a block, no DLL_THREAD_ATTACH, and DLL_THREAD_DETACH when it ends.
@@ -67,7 +67,7 @@ struct Module {
     uint32_t tls_raw_size = 0;
     uint32_t tls_zero_fill = 0;
     // An EXE built with /GA reads its own TLS as ThreadLocalStoragePointer[0] without _tls_index: the process EXE
-    // always has index 0. Mapped into gta6rt, index 0 belongs to gta6rt.exe, so load() rewrites each such read
+    // always has index 0. Mapped into palmetto, index 0 belongs to palmetto.exe, so load() rewrites each such read
     // (`mov r64, gs:[58h]`) to `mov r64, gs:[1480h + 8 * tls_ga_slot]`, a TlsAlloc slot (TEB->TlsSlots) whose value in
     // each thread is a small array with this image's block at [0] and at [tls_index]. kNoTlsIndex when not patched.
     uint32_t tls_ga_slot = kNoTlsIndex;
@@ -77,7 +77,7 @@ struct Module {
 class Loader {
 public:
     // Also registers the module list with the shim registry, so an unimplemented import called under
-    // LEONIDA_UNIMPLEMENTED=stop can name the module and RVA of its caller.
+    // PALMETTO_UNIMPLEMENTED=stop can name the module and RVA of its caller.
     explicit Loader(std::filesystem::path game_dir);
     Loader(const Loader&) = delete;
     Loader& operator=(const Loader&) = delete;
@@ -156,7 +156,7 @@ private:
 
     mutable std::recursive_mutex mutex_;
     std::filesystem::path game_dir_;
-    // LEONIDA_COMPAT_DIR, read when the Loader is made; empty = no compat step. Drop-in DLLs named like console
+    // PALMETTO_COMPAT_DIR, read when the Loader is made; empty = no compat step. Drop-in DLLs named like console
     // modules (runtime/README.md, "Compat modules"), loaded by Windows from there and kept for the process lifetime.
     std::filesystem::path compat_dir_;
     std::map<std::string, void*> compat_modules_;  // lower-case DLL name -> HMODULE

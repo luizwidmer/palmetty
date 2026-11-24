@@ -421,8 +421,8 @@ def make_bink2():
     return bytes(buf)
 
 
-def pack_synthetic_rpf(entries):
-    """Pack top-level entries at 4 KiB + 0x10 boundaries into a synthetic RPF9 byte image.
+def pack_synthetic_arc(entries):
+    """Pack top-level entries at 4 KiB + 0x10 boundaries into a synthetic ARC9 byte image.
 
     Each entry in `entries` is a list of stream payloads (`bytes`); Bink2 entries start
     with `KB2` and are stored raw, while resource streams are zlib-compressed and
@@ -485,12 +485,12 @@ class ModelJoinTests(unittest.TestCase):
         _write_page_map(first, 65536 - 64, sys_pages=2, gfx_pages=1)
         struct.pack_into("<Q", first, 168, SYS_BASE + 65536 + 8)
         last = b"\0" * 8 + b"synth_tail\0".ljust(40, b"\0")
-        archive, recorded = pack_synthetic_rpf([[b"unrelated".ljust(48, b"\0")], [bytes(first), last, *graphics]])
-        rpf = os.path.join(self.root, "short_system.rpf")
-        with open(rpf, "wb") as fh:
+        archive, recorded = pack_synthetic_arc([[b"unrelated".ljust(48, b"\0")], [bytes(first), last, *graphics]])
+        arc = os.path.join(self.root, "short_system.arc")
+        with open(arc, "wb") as fh:
             fh.write(archive)
 
-        resources, summary = joiner.scan_rpf(rpf)
+        resources, summary = joiner.scan_arc(arc)
         self.assertEqual(summary["joined_resources"], 1)
         self.assertEqual(summary["zlib_streams"], 3)
         self.assertEqual([s["offset"] for s in resources[0]["system_streams"]], recorded[1][0][:2])
@@ -499,18 +499,18 @@ class ModelJoinTests(unittest.TestCase):
         invalid = bytearray(archive)
         checksum_end = recorded[1][0][1] + len(zlib.compress(last))
         invalid[checksum_end - 1] ^= 1
-        with open(rpf, "wb") as fh:
+        with open(arc, "wb") as fh:
             fh.write(invalid)
-        _, rejected = joiner.scan_rpf(rpf)
+        _, rejected = joiner.scan_arc(arc)
         self.assertEqual(rejected["joined_resources"], 0)
 
-    def test_joins_1x1_drawable_1x2_dict_and_2x2_fragment_in_rpf(self):
-        archive_bytes, recorded = pack_synthetic_rpf(self._build_full_corpus_entries())
-        rpf_path = os.path.join(self.root, "models.rpf")
-        with open(rpf_path, "wb") as fh:
+    def test_joins_1x1_drawable_1x2_dict_and_2x2_fragment_in_arc(self):
+        archive_bytes, recorded = pack_synthetic_arc(self._build_full_corpus_entries())
+        arc_path = os.path.join(self.root, "models.arc")
+        with open(arc_path, "wb") as fh:
             fh.write(archive_bytes)
 
-        resources, summary = joiner.scan_rpf(rpf_path)
+        resources, summary = joiner.scan_arc(arc_path)
         self.assertEqual(summary["bink2_files"], 1)
         self.assertEqual(summary["zlib_streams"], 12)
         self.assertEqual(summary["model_candidates"], 3)
@@ -540,14 +540,14 @@ class ModelJoinTests(unittest.TestCase):
         out_json = os.path.join(self.root, "joined.json")
         out_csv = os.path.join(self.root, "joined.csv")
         rc_json = subprocess.run(
-            [sys.executable, "-I", TOOL, rpf_path, out_json, "--quiet"],
+            [sys.executable, "-I", TOOL, arc_path, out_json, "--quiet"],
             capture_output=True,
             text=True,
             check=False,
         )
         self.assertEqual(rc_json.returncode, 0, rc_json.stderr)
         rc_csv = subprocess.run(
-            [sys.executable, "-I", TOOL, rpf_path, out_csv, "--quiet"],
+            [sys.executable, "-I", TOOL, arc_path, out_csv, "--quiet"],
             capture_output=True,
             text=True,
             check=False,
@@ -572,11 +572,11 @@ class ModelJoinTests(unittest.TestCase):
         self.assertEqual([r["complete"] for r in rows], ["1", "1", "1"])
 
     def test_carved_directory_matches_archive_join(self):
-        archive_bytes, recorded = pack_synthetic_rpf(self._build_full_corpus_entries())
-        rpf_path = os.path.join(self.root, "source.rpf")
+        archive_bytes, recorded = pack_synthetic_arc(self._build_full_corpus_entries())
+        arc_path = os.path.join(self.root, "source.arc")
         carved_dir = os.path.join(self.root, "carved")
         os.makedirs(carved_dir)
-        with open(rpf_path, "wb") as fh:
+        with open(arc_path, "wb") as fh:
             fh.write(archive_bytes)
 
         for offsets, payloads in recorded:
@@ -585,7 +585,7 @@ class ModelJoinTests(unittest.TestCase):
                 with open(os.path.join(carved_dir, f"{off:08x}{ext}"), "wb") as fh:
                     fh.write(raw)
 
-        _, rpf_summary = joiner.scan_rpf(rpf_path)
+        _, arc_summary = joiner.scan_arc(arc_path)
         _, dir_summary = joiner.scan_dir(carved_dir)
         for key in (
             "joined_resources",
@@ -603,7 +603,7 @@ class ModelJoinTests(unittest.TestCase):
             "all_lod_triangles",
             "texture_dictionaries_skipped",
         ):
-            self.assertEqual(dir_summary[key], rpf_summary[key], key)
+            self.assertEqual(dir_summary[key], arc_summary[key], key)
 
     def test_empty_directory_writes_valid_json_and_csv(self):
         empty_dir = os.path.join(self.root, "empty")
@@ -622,32 +622,32 @@ class ModelJoinTests(unittest.TestCase):
         self.assertEqual(raw_csv.decode("utf-8").splitlines(), [",".join(joiner.COLUMNS)])
 
     def test_start_limit_and_max_inflate_windowing(self):
-        archive_bytes, recorded = pack_synthetic_rpf(self._build_full_corpus_entries())
-        rpf_path = os.path.join(self.root, "window.rpf")
-        with open(rpf_path, "wb") as fh:
+        archive_bytes, recorded = pack_synthetic_arc(self._build_full_corpus_entries())
+        arc_path = os.path.join(self.root, "window.arc")
+        with open(arc_path, "wb") as fh:
             fh.write(archive_bytes)
 
         # Restrict window to the standalone 1+1 drawable only.
         start = recorded[3][0][0]
         end = recorded[4][0][0] - 16
-        resources, summary = joiner.scan_rpf(rpf_path, start=start, limit=end - start)
+        resources, summary = joiner.scan_arc(arc_path, start=start, limit=end - start)
         self.assertEqual(summary["joined_resources"], 1)
         self.assertEqual(resources[0]["kind"], "drawable")
 
         # Restrict max_inflate below 64 KiB so the 64 KiB multi-page streams are skipped.
-        _, capped = joiner.scan_rpf(rpf_path, max_inflate=32768)
+        _, capped = joiner.scan_arc(arc_path, max_inflate=32768)
         self.assertGreater(capped["skipped_candidates"], 0)
         self.assertEqual(capped["joined_resources"], 1)
 
     def test_rejects_missing_graphics_stream_and_exits_nonzero(self):
         sys1, _gfx1 = make_standalone_drawable_1x1()
-        archive_bytes, _ = pack_synthetic_rpf([sys1])
-        rpf_path = os.path.join(self.root, "missing_gfx.rpf")
+        archive_bytes, _ = pack_synthetic_arc([sys1])
+        arc_path = os.path.join(self.root, "missing_gfx.arc")
         out_json = os.path.join(self.root, "missing_gfx.json")
-        with open(rpf_path, "wb") as fh:
+        with open(arc_path, "wb") as fh:
             fh.write(archive_bytes)
 
-        rc = joiner.main([rpf_path, out_json, "--quiet"])
+        rc = joiner.main([arc_path, out_json, "--quiet"])
         self.assertEqual(rc, 1)
         with open(out_json, "r", encoding="utf-8") as fh:
             report = json.load(fh)
@@ -657,9 +657,9 @@ class ModelJoinTests(unittest.TestCase):
         self.assertIn("missing declared graphics streams", report["resources"][0]["error"])
 
     def test_rejects_nonzero_internal_gap_unused_page_and_meshlet_mismatch(self):
-        # 1. Non-zero gap between system and graphics stream inside RPF9.
+        # 1. Non-zero gap between system and graphics stream inside ARC9.
         sys1, gfx1 = make_standalone_drawable_1x1()
-        archive_bytes, recorded = pack_synthetic_rpf([sys1 + gfx1])
+        archive_bytes, recorded = pack_synthetic_arc([sys1 + gfx1])
         mutated = bytearray(archive_bytes)
         gfx_off = recorded[0][0][1]
         # Insert a non-zero gap by placing an earlier stream end 4 bytes before gfx_off with 0xFF padding.
@@ -673,10 +673,10 @@ class ModelJoinTests(unittest.TestCase):
             head.extend(zlib.compress(gfx1[0]))
             head.extend(b"\x00" * 64)
             mutated = head
-        gap_rpf = os.path.join(self.root, "bad_gap.rpf")
-        with open(gap_rpf, "wb") as fh:
+        gap_arc = os.path.join(self.root, "bad_gap.arc")
+        with open(gap_arc, "wb") as fh:
             fh.write(mutated)
-        res_gap, sum_gap = joiner.scan_rpf(gap_rpf)
+        res_gap, sum_gap = joiner.scan_arc(gap_arc)
         self.assertEqual(sum_gap["joined_resources"], 0)
         self.assertEqual(sum_gap["unjoined_candidates"], 1)
         self.assertFalse(res_gap[0]["complete"])
@@ -686,20 +686,20 @@ class ModelJoinTests(unittest.TestCase):
         pm_off = struct.unpack_from("<Q", over_sys, 8)[0] - SYS_BASE
         _write_page_map(over_sys, pm_off, sys_pages=1, gfx_pages=2)
         gfx_64k = gfx1[0] + b"\x00" * (65536 - len(gfx1[0]))
-        unused_rpf_bytes, _ = pack_synthetic_rpf([[bytes(over_sys), gfx_64k, b"\x42\x40\x00\x00" + b"\x00" * 124]])
-        unused_rpf = os.path.join(self.root, "unused_page.rpf")
-        with open(unused_rpf, "wb") as fh:
-            fh.write(unused_rpf_bytes)
-        res_unused, sum_unused = joiner.scan_rpf(unused_rpf)
+        unused_arc_bytes, _ = pack_synthetic_arc([[bytes(over_sys), gfx_64k, b"\x42\x40\x00\x00" + b"\x00" * 124]])
+        unused_arc = os.path.join(self.root, "unused_page.arc")
+        with open(unused_arc, "wb") as fh:
+            fh.write(unused_arc_bytes)
+        res_unused, sum_unused = joiner.scan_arc(unused_arc)
         self.assertEqual(sum_unused["joined_resources"], 0)
         self.assertIn("final declared graphics page is not reached", res_unused[0]["error"])
 
         # 3. Non-64 KiB non-final graphics stream when gp=2.
-        non64_bytes, _ = pack_synthetic_rpf([[bytes(over_sys), gfx1[0], b"\x42\x40\x00\x00" + b"\x00" * 124]])
-        non64_rpf = os.path.join(self.root, "non64.rpf")
-        with open(non64_rpf, "wb") as fh:
+        non64_bytes, _ = pack_synthetic_arc([[bytes(over_sys), gfx1[0], b"\x42\x40\x00\x00" + b"\x00" * 124]])
+        non64_arc = os.path.join(self.root, "non64.arc")
+        with open(non64_arc, "wb") as fh:
             fh.write(non64_bytes)
-        res_non64, _ = joiner.scan_rpf(non64_rpf)
+        res_non64, _ = joiner.scan_arc(non64_arc)
         self.assertIn("non-64KiB non-final graphics stream", res_non64[0]["error"])
 
         # 4. Meshlet header triangle count disagrees with system descriptor.
@@ -714,7 +714,7 @@ class ModelJoinTests(unittest.TestCase):
             joiner.inspect_model_resource(sys1[0], bytes(bad_gfx), [len(bad_gfx)])
 
     def test_mmap_closed_on_invalid_archive(self):
-        bad_path = os.path.join(self.root, "not_rpf.bin")
+        bad_path = os.path.join(self.root, "not_arc.bin")
         with open(bad_path, "wb") as fh:
             fh.write(b"NOPE" + b"\x00" * 60)
 
@@ -738,12 +738,12 @@ class ModelJoinTests(unittest.TestCase):
 
         with unittest.mock.patch.object(joiner.mmap, "mmap", TrackingMmap):
             with self.assertRaises(ValueError):
-                joiner.scan_rpf(bad_path)
+                joiner.scan_arc(bad_path)
         self.assertEqual(closed, [True])
 
     def test_cli_argument_validation(self):
-        src_rpf = os.path.join(self.root, "in.rpf")
-        with open(src_rpf, "wb") as fh:
+        src_arc = os.path.join(self.root, "in.arc")
+        with open(src_arc, "wb") as fh:
             fh.write(b"9FPR\x10\x00\x00\x00" + b"\x00" * 64)
         carved_dir = os.path.join(self.root, "dir_src")
         os.makedirs(carved_dir)
@@ -753,15 +753,15 @@ class ModelJoinTests(unittest.TestCase):
         out_ok = os.path.join(self.root, "out.json")
 
         bad_invocations = [
-            [src_rpf, out_ok, "--start", "-1"],
-            [src_rpf, out_ok, "--limit", "0"],
-            [src_rpf, out_ok, "--max-inflate", "0"],
+            [src_arc, out_ok, "--start", "-1"],
+            [src_arc, out_ok, "--limit", "0"],
+            [src_arc, out_ok, "--max-inflate", "0"],
             [carved_dir, out_ok, "--start", "0"],
             [carved_dir, out_ok, "--limit", "64"],
-            [src_rpf, carved_dir],
-            [src_rpf, os.path.join(self.root, "out.txt")],
-            [src_rpf, os.path.join(self.root, "missing_dir", "out.json")],
-            [src_rpf, src_rpf],
+            [src_arc, carved_dir],
+            [src_arc, os.path.join(self.root, "out.txt")],
+            [src_arc, os.path.join(self.root, "missing_dir", "out.json")],
+            [src_arc, src_arc],
             [carved_dir, carved_bin],
         ]
         for argv in bad_invocations:

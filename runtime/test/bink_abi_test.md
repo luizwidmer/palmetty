@@ -1,8 +1,8 @@
-# Bink2Scarlett ABI over `movies.rpf`
+# Bink2Console ABI over `movies.arc`
 
-`bink_abi_test.cpp` is an optional Windows test. It maps the package's `Bink2Scarlett.dll` with `rt::Loader`, as
+`bink_abi_test.cpp` is an optional Windows test. It maps the package's `Bink2Console.dll` with `rt::Loader`, as
 [`bink_decode_test`](bink_decode_test.md) does, and opens every stream listed in a `tools/bink_index.py` CSV in place
-inside `movies.rpf`: `BinkSetFileOffset`, then `BinkOpen` with flag `0x20`. Nothing is extracted.
+inside `movies.arc`: `BinkSetFileOffset`, then `BinkOpen` with flag `0x20`. Nothing is extracted.
 
 For each stream, it:
 
@@ -20,10 +20,10 @@ Output is offsets, counts and return values only: the decoded frames stay in mem
 It runs only when both variables are set:
 
 ```sh
-python -I tools/bink_index.py C:\path\to\package\movies.rpf --out %TEMP%\movies.csv
-set LEONIDA_GAME_DIR=C:\path\to\package
-set LEONIDA_BINK_INDEX=%TEMP%\movies.csv
-set LEONIDA_BINK_LIMIT=8      # optional: only the first 8 streams
+python -I tools/bink_index.py C:\path\to\package\movies.arc --out %TEMP%\movies.csv
+set PALMETTO_GAME_DIR=C:\path\to\package
+set PALMETTO_BINK_INDEX=%TEMP%\movies.csv
+set PALMETTO_BINK_LIMIT=8      # optional: only the first 8 streams
 runtime\build\bink_abi_test.exe
 ```
 

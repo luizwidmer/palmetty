@@ -1,6 +1,6 @@
 # Mobile / arm64 port notes
 
-The PC port works because the Xbox Series CPU is x86-64, the same ISA a PC runs; `runtime/` maps the
+The PC port works because the target console CPU is x86-64, the same ISA a PC runs; `runtime/` maps the
 PE image and executes it natively. On Apple silicon that stops working for exactly one reason: the
 guest is x86-64 and the host is arm64. Everything else (PE loading, import shims, D3D12→graphics,
 assets) is a port of layers that already exist. This note records the design and the current state

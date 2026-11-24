@@ -38,7 +38,7 @@ def make_stream(width, height, frames, body=64):
     return bytes(header) + extra + bytes(4 * frames) + bytes(body)
 
 
-def stream(offset, width=1280, height=720, frames=100, source="a.rpf"):
+def stream(offset, width=1280, height=720, frames=100, source="a.arc"):
     return {"source": source, "offset": offset, "size": 0x100, "width": width, "height": height,
             "frames": frames}
 
@@ -76,7 +76,7 @@ class TestListOrder(unittest.TestCase):
             self.assertEqual(names_mod.read_mount_lists([tmp]), ["q/x.bk2"])
 
     def test_carve_list_split_across_streams(self):
-        # rpf9_carve.py layout: index.json plus one inflated <offset>.bin per zlib stream
+        # arc9_carve.py layout: index.json plus one inflated <offset>.bin per zlib stream
         doc = ('<?xml version="1.0" encoding="UTF-8"?>\n'
                + mount_xml(["s/a.bk2", "s/split_here.bk2", "s/z.bk2"]).split("?>", 1)[1]).encode()
         cut = doc.index(b"split_") + 3
@@ -242,15 +242,15 @@ class TestLoadPins(unittest.TestCase):
                 w = csv.DictWriter(fh, fieldnames=["offset", "path", "source"])
                 w.writeheader()
                 # same offset across two rows, different sources: each source accumulates independently
-                w.writerow({"offset": 0x10, "path": "f/a.bk2", "source": "a.rpf"})
-                w.writerow({"offset": 0x10, "path": "F/B.BK2", "source": "a.rpf"})
-                w.writerow({"offset": 0x10, "path": "f/c.bk2", "source": "b.rpf"})
+                w.writerow({"offset": 0x10, "path": "f/a.bk2", "source": "a.arc"})
+                w.writerow({"offset": 0x10, "path": "F/B.BK2", "source": "a.arc"})
+                w.writerow({"offset": 0x10, "path": "f/c.bk2", "source": "b.arc"})
                 # empty-source fallback stays separate and accumulates too
                 w.writerow({"offset": 0x20, "path": "g/x.bk2"})
                 w.writerow({"offset": 0x20, "path": "g/y.bk2"})
             pins = names_mod.load_pins(csv_path)
-        self.assertEqual(pins[("a.rpf", 0x10)], {"f/a.bk2", "f/b.bk2"})
-        self.assertEqual(pins[("b.rpf", 0x10)], {"f/c.bk2"})
+        self.assertEqual(pins[("a.arc", 0x10)], {"f/a.bk2", "f/b.bk2"})
+        self.assertEqual(pins[("b.arc", 0x10)], {"f/c.bk2"})
         self.assertEqual(pins[("", 0x20)], {"g/x.bk2", "g/y.bk2"})
 
     def test_single_pipe_row_and_split_rows_agree(self):
@@ -367,7 +367,7 @@ class TestCli(unittest.TestCase):
 
     def test_zero_max_skip_disallows_a_trailing_entry(self):
         with tempfile.TemporaryDirectory() as tmp:
-            archive = os.path.join(tmp, "test.rpf")
+            archive = os.path.join(tmp, "test.arc")
             with open(archive, "wb") as fh:
                 fh.write(make_stream(1280, 720, 5))
             xml = os.path.join(tmp, "list.xml")
@@ -390,7 +390,7 @@ class TestCli(unittest.TestCase):
                 blob += bytes((-len(blob)) % 0x1000)
                 offsets.append(len(blob))
                 blob += make_stream(*shape)
-            archive = os.path.join(tmp, "test.rpf")
+            archive = os.path.join(tmp, "test.arc")
             with open(archive, "wb") as fh:
                 fh.write(blob)
             xml = os.path.join(tmp, "list.xml")
@@ -405,7 +405,7 @@ class TestCli(unittest.TestCase):
             self.assertEqual([int(r["offset"]) for r in rows], offsets)
             # sorted list: a_720, b_720, c_1080, d; b_720 cannot sit on the 1080 stream, so it is the skip
             self.assertEqual([r["path"] for r in rows], ["b/a_720.bk2", "b/c_1080.bk2", "b/d.bk2"])
-            self.assertEqual(rows[0]["source"], "test.rpf")
+            self.assertEqual(rows[0]["source"], "test.arc")
 
             # a bink_index JSON as the source gives the same names
             index = os.path.join(tmp, "index.json")
@@ -422,7 +422,7 @@ class TestCli(unittest.TestCase):
 
     def test_missing_input(self):
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(names_mod.main(["/nonexistent.rpf", "--mount", "/nonexistent.xml"]), 2)
+            self.assertEqual(names_mod.main(["/nonexistent.arc", "--mount", "/nonexistent.xml"]), 2)
 
     def test_refuses_to_overwrite_input(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -441,7 +441,7 @@ class TestCli(unittest.TestCase):
             xml = os.path.join(tmp, "list.xml")
             with open(xml, "w", encoding="utf-8") as fh:
                 fh.write(mount_xml(["f/a.bk2", "f/b.bk2"]))
-            archive = os.path.join(tmp, "test.rpf")
+            archive = os.path.join(tmp, "test.arc")
             with open(archive, "wb") as fh:
                 fh.write(make_stream(1280, 720, 40))
             with open(pins, "rb") as fh:
@@ -568,15 +568,15 @@ class TestReportErrors(unittest.TestCase):
     def test_bad_sources_are_rejected(self):
         # (extension, contents, expected error fragment or None to only require the path)
         cases = [
-            ("index.json", '{"summary": {}, "target": "x.rpf"}', "streams"),
+            ("index.json", '{"summary": {}, "target": "x.arc"}', "streams"),
             ("index.json", '[]', "streams"),
             ("index.json", '{"streams": [null]}', "stream 1"),
             ("index.json", '{"streams": [{"source": "a", "offset": 0}]}', "stream 1"),
             ("index.json", '{"streams": [', None),
             ("index.csv", "source,offset,size,width,height\n", "frames"),
             ("index.csv", "source,offset,size,width,height,frames\n"
-                          "a.rpf,0,0x100,1280,720,100\n"
-                          "a.rpf,bogus,0x100,1280,720,100\n", "row 3"),
+                          "a.arc,0,0x100,1280,720,100\n"
+                          "a.arc,bogus,0x100,1280,720,100\n", "row 3"),
             ("index.csv", "", "frames"),
         ]
         with tempfile.TemporaryDirectory() as tmp:
@@ -593,7 +593,7 @@ class TestReportErrors(unittest.TestCase):
     def test_bad_pins_are_rejected(self):
         cases = [
             ("pins.csv", "", "offset, path"),
-            ("pins.csv", "offset,source\n0,a.rpf\n", "path"),
+            ("pins.csv", "offset,source\n0,a.arc\n", "path"),
             ("pins.csv", "offset,path\nbogus,f/a.bk2\n", "row 2"),
             ("pins.csv", "offset,path\n0\n", "row 2"),
         ]
@@ -654,7 +654,7 @@ class TestReportErrors(unittest.TestCase):
             self.assertFalse(os.path.exists(out))
 
     def test_rejects_invalid_stream_numbers_and_keeps_zero_offset(self):
-        base = {"source": "a.rpf", "offset": 0, "size": 1, "width": 1, "height": 1, "frames": 1}
+        base = {"source": "a.arc", "offset": 0, "size": 1, "width": 1, "height": 1, "frames": 1}
         with tempfile.TemporaryDirectory() as tmp:
             good_json = self.write(tmp, "good.json", json.dumps({"streams": [base]}))
             self.assertEqual(names_mod.load_streams(good_json), [base])
@@ -681,10 +681,10 @@ class TestReportErrors(unittest.TestCase):
                     self.assertFalse(os.path.exists(out))
 
             for csv_row in (
-                "a.rpf,-1,256,1280,720,100\n",
-                "a.rpf,0,0,1280,720,100\n",
-                "a.rpf,0,256,0,720,100\n",
-                "a.rpf,0,256,1280,720,1.5\n",
+                "a.arc,-1,256,1280,720,100\n",
+                "a.arc,0,0,1280,720,100\n",
+                "a.arc,0,256,0,720,100\n",
+                "a.arc,0,256,1280,720,1.5\n",
             ):
                 with self.subTest(csv_row=csv_row.strip()):
                     bad_csv = self.write(

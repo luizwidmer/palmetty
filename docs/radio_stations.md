@@ -4,11 +4,11 @@
 [audio_config.md](audio_config.md), which covers the 1,589 music/radio records. Here are the station
 descriptors and the content-id groups that reference those records.
 
-Both structures live in the same inflated audio config at the start of `audio.rpf`: 837 zlib streams,
+Both structures live in the same inflated audio config at the start of `audio.arc`: 837 zlib streams,
 54,143,493 bytes. They are plain config, not scripts and not AWC audio. The companion record table
 groups 1,589 music/radio records into contiguous station runs, with shared ad/DJ/jingle libraries
 interleaved. Offsets below are relative to one inflated 64 KiB stream. The stream is named by its
-`audio.rpf` stream offset, so `0x762160` means "the stream whose zlib record starts at archive offset
+`audio.arc` stream offset, so `0x762160` means "the stream whose zlib record starts at archive offset
 `0x762160`", not a position in the concatenated config. On this package's concatenation the same
 streams begin at `0x160B419` (`0x762160`) and `0x3C55D5` (`0xDAEB0`); those concatenation offsets
 change with the carve order.
@@ -302,7 +302,7 @@ Inferred:
 ## Reproduce
 
 ```powershell
-python -I tools/rpf9_carve.py audio.rpf <out> --until-adat
+python -I tools/arc9_carve.py audio.arc <out> --until-adat
 ```
 
 (`--until-adat` stops at the first AWC bank, `0x129B000` on the measured package; `--limit 0x129B000` gives the

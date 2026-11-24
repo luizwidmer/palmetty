@@ -1,11 +1,11 @@
-"""Census the child drawables of the fragments in an RPF9 archive (ASSET-261).
+"""Census the child drawables of the fragments in an ARC9 archive (ASSET-261).
 
-docs/character_models.md records that every one of the 2,865 `packs.rpf` fragments has a single drawable and
-no child arrays. This tool measures the same thing for any archive, `levels.rpf` included, from the raw
+docs/character_models.md records that every one of the 2,865 `packs.arc` fragments has a single drawable and
+no child arrays. This tool measures the same thing for any archive, `levels.arc` included, from the raw
 system pages: no manifest, no table of contents and no decoder is needed. Only archives whose resources are
 plain page-aligned zlib streams are read, the way tools/skin_streams.py reads them.
 
-A fragment is the resource shape rpf9-explorer's `RageModelDecoder` calls one: not a drawable, not a drawable
+A fragment is the resource shape arc9-explorer's `RageModelDecoder` calls one: not a drawable, not a drawable
 dictionary, and a header whose `+0x08`, `+0x18` and `+0xA8` fields are system pointers, whose `+0x10`, `+0x20`
 and `+0x28` fields are null or system pointers, and whose u16 fields at `+0x30..+0x36` read (a, b, c, d) with
 0 < a <= 4096, b <= 4096 and c <= d <= 4096. `+0x18` points at the fragment's main drawable.
@@ -30,7 +30,7 @@ Layout measured here (counts only; nothing the archive holds is written out):
 A fragment with no child drawable and no stray drawable has nothing the main-drawable export misses.
 
 Usage:
-    python -I tools/fragment_children.py <archive.rpf> [--jobs N] [--start BYTES] [--end BYTES]
+    python -I tools/fragment_children.py <archive.arc> [--jobs N] [--start BYTES] [--end BYTES]
                                          [--records out.jsonl] [--json out.json]
 
 `--start`/`--end` bound the byte range scanned (resume a long run, or split it); `--jobs` splits the range
@@ -371,7 +371,7 @@ def write_json_report(path, report):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("archive", help="RPF9 archive to scan")
+    ap.add_argument("archive", help="ARC9 archive to scan")
     ap.add_argument("--start", type=int, default=0, help="first byte offset to scan")
     ap.add_argument("--end", type=int, help="byte offset to stop at (default: end of file)")
     ap.add_argument("--jobs", type=int, default=1, help="worker processes (the range is split evenly)")

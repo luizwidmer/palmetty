@@ -3,7 +3,7 @@
     python -I tests/test_anim_glb.py
 
 Every byte is built here: a synthetic skeleton drawable, a synthetic skinned part drawable (system and graphics
-pages) and a synthetic anim.rpf from test_anim_clips' encoders. No game file, value or name is used.
+pages) and a synthetic anim.arc from test_anim_clips' encoders. No game file, value or name is used.
 """
 import json
 import math
@@ -409,12 +409,12 @@ class SamplerTimeTest(unittest.TestCase):
 class ExportTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.packs = os.path.join(self.tmp.name, "packs.rpf")
-        self.anim = os.path.join(self.tmp.name, "anim.rpf")
+        self.packs = os.path.join(self.tmp.name, "packs.arc")
+        self.anim = os.path.join(self.tmp.name, "anim.arc")
         palette = [joaat32("skel_c"), joaat32("skel_a")]
         skin = [[(0, 200), (1, 55)], [(1, 255)], [(0, 128), (1, 127)], [(1, 255)]]
         self.offsets = write_archive(self.packs, [[skeleton_resource()], list(part_resource(palette, "u8x4", skin))])
-        self.dict_offset = clips_fixture.write_rpf(self.anim, [clips_fixture.two_sequence_dictionary("first@dict")])[0]
+        self.dict_offset = clips_fixture.write_arc(self.anim, [clips_fixture.two_sequence_dictionary("first@dict")])[0]
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -472,7 +472,7 @@ class ExportTest(unittest.TestCase):
 
     def test_dictionary_lookup_stops_before_adjacent_resource(self):
         data = clips_fixture.two_sequence_dictionary()
-        _, selected, _ = clips_fixture.write_rpf(self.anim, [data] * 3)
+        _, selected, _ = clips_fixture.write_arc(self.anim, [data] * 3)
         with patch.object(anim_glb.anim_index, "classify", wraps=anim_glb.anim_index.classify) as classify:
             system, _dictionary = anim_glb.load_dictionary(self.anim, selected)
         self.assertEqual(system.d, data)
@@ -486,7 +486,7 @@ class ExportTest(unittest.TestCase):
         data[page_map + 8] = 6
         cuts = [0, 256, 512, 768, 1024, page_map, len(data)]
         pages = [data[a:b] for a, b in zip(cuts, cuts[1:])]
-        self.dict_offset = clips_fixture.write_rpf(self.anim, pages)[0]
+        self.dict_offset = clips_fixture.write_arc(self.anim, pages)[0]
 
         (gltf, binary), _report = self.export()
         (animation,) = gltf["animations"]
@@ -503,7 +503,7 @@ class ExportTest(unittest.TestCase):
         data = clips_fixture.two_sequence_dictionary("incomplete")
         first, _ = clips_fixture.split(data, len(data), move_map=False)
         other = clips_fixture.two_sequence_dictionary("neighbor")
-        selected, neighbor = clips_fixture.write_rpf(self.anim, [first, other])
+        selected, neighbor = clips_fixture.write_arc(self.anim, [first, other])
         with self.assertRaisesRegex(anim_glb.ExportError, "no clip dictionary"):
             anim_glb.load_dictionary(self.anim, selected)
         system, _ = anim_glb.load_dictionary(self.anim, neighbor)
@@ -517,7 +517,7 @@ class ExportTest(unittest.TestCase):
         first, _ = clips_fixture.split(data, len(data), move_map=False)
         tail = bytearray(first)
         tail[0x68] ^= 1  # Root prefix and valid name, but no matching dictionary hash.
-        selected, _ = clips_fixture.write_rpf(self.anim, [first, tail])
+        selected, _ = clips_fixture.write_arc(self.anim, [first, tail])
         system, _ = anim_glb.load_dictionary(self.anim, selected)
         self.assertEqual(system.d, first + tail)
 
@@ -526,7 +526,7 @@ class ExportTest(unittest.TestCase):
         refs = anim_clips.System(data).ptr(0x70)
         first, _ = clips_fixture.split(data, refs, move_map=False)
         other = clips_fixture.two_sequence_dictionary("neighbor")
-        selected, neighbor = clips_fixture.write_rpf(self.anim, [first, other])
+        selected, neighbor = clips_fixture.write_arc(self.anim, [first, other])
         with self.assertRaisesRegex(anim_glb.ExportError, "no clip dictionary"):
             anim_glb.load_dictionary(self.anim, selected)
         self.assertEqual(anim_glb.load_dictionary(self.anim, neighbor)[0].d, other)
@@ -548,7 +548,7 @@ class ExportTest(unittest.TestCase):
             pages = [data[a:b] for a, b in zip([0, *cuts], [*cuts, len(data)])]
             with self.subTest(ambiguous_cuts=cuts):
                 self.assertEqual(anim_clips.parse_dictionary(s)["packs"][0]["name"], "abc-0")
-                root, *_ = clips_fixture.write_rpf(self.anim, pages)
+                root, *_ = clips_fixture.write_arc(self.anim, pages)
                 with self.assertRaisesRegex(anim_glb.ExportError, "no clip dictionary"):
                     anim_glb.load_dictionary(self.anim, root)
                 rows, _ = anim_clips.scan(self.anim)
@@ -563,7 +563,7 @@ class ExportTest(unittest.TestCase):
             with self.subTest(cuts=cuts):
                 data[s.ptr(8) + 8] = len(cuts) + 1
                 pages = [data[a:b] for a, b in zip([0, *cuts], [*cuts, len(data)])]
-                root, *_ = clips_fixture.write_rpf(self.anim, pages)
+                root, *_ = clips_fixture.write_arc(self.anim, pages)
                 system, dictionary = anim_glb.load_dictionary(self.anim, root)
                 self.assertEqual(system.d, data)
                 self.assertEqual(dictionary["packs"][0]["name"], "abc-0")
@@ -588,7 +588,7 @@ class ExportTest(unittest.TestCase):
                     # The neighbor's own hash at +0x68 completes the false reference.
                     struct.pack_into("<Q", neighbor, table, SYSTEM + len(owner))
                     pages = [neighbor]
-                root, following, *_ = clips_fixture.write_rpf(self.anim, [owner, *pages])
+                root, following, *_ = clips_fixture.write_arc(self.anim, [owner, *pages])
                 with self.assertRaisesRegex(anim_glb.ExportError, "no clip dictionary"):
                     anim_glb.load_dictionary(self.anim, root)
                 self.assertEqual(anim_glb.load_dictionary(self.anim, following)[0].d, b"".join(pages))
@@ -605,7 +605,7 @@ class ExportTest(unittest.TestCase):
         data[page_map + 8] = 6
         cuts = [0, 256, 512, 768, 1024, page_map + 9, len(data)]
         pages = [data[a:b] for a, b in zip(cuts, cuts[1:])]
-        offsets = clips_fixture.write_rpf(self.anim, [neighbor, *pages, neighbor])
+        offsets = clips_fixture.write_arc(self.anim, [neighbor, *pages, neighbor])
         with patch.object(anim_glb.anim_index, "classify", wraps=anim_glb.anim_index.classify) as classify:
             system, _ = anim_glb.load_dictionary(self.anim, offsets[1])
         self.assertEqual(system.d, data)
@@ -746,7 +746,7 @@ class ExportTest(unittest.TestCase):
         self.assertTrue(r.stderr.startswith("ERROR:"), r.stderr)
 
     def test_a_missing_archive_prints_its_path_without_repr_escaping(self):
-        missing = os.path.join(self.tmp.name, "missing", "packs.rpf")
+        missing = os.path.join(self.tmp.name, "missing", "packs.arc")
         r = self.run_tool(missing, os.path.join(self.tmp.name, "x.glb"),
                           "--skeleton", "0x1000", "--part", "0x1000")
         self.assertEqual(r.returncode, 2)

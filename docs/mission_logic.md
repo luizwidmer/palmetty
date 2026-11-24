@@ -1,6 +1,6 @@
 # Mission state tables in the script archives
 
-`story000_script.rpf` and `script.rpf` are mostly not scripts in the sense of an instruction stream. The
+`story000_script.arc` and `script.arc` are mostly not scripts in the sense of an instruction stream. The
 containers that carry mission structure are **state machines**: arrays of 32-byte records keyed by a joaat
 hash of a state name, each record pointing at a pool element that carries world transforms and an
 archetype hash. This page records the layout, the vocabulary that resolved, and the shape of the flows.
@@ -115,16 +115,16 @@ a person, a name dictionary turns that name into a 32-bit hash, and the same has
 `linkHash` of pool elements in a state table.
 
 1. **Start from a name the mission text uses.** `COM_KBOS_NEIGHB` is the replay-table id for the mission
-   publicly catalogued as **Pipework** (Mandy's rent). The text table at `data.rpf` stream
+   publicly catalogued as **Pipework** (Mandy's rent). The text table at `data.arc` stream
    `0x19957A0` contains the line "You brought the cops to Mandy's house" and the line "Bert died".
    The stream carries no mission id; the id-to-text step rests on the public name and the cast, not an
    archive key.
-2. **Resolve the character and its schedule.** `common.rpf` stream `0x4C270` lists
+2. **Resolve the character and its schedule.** `common.arc` stream `0x4C270` lists
    `KeyLento/Perschars/Peds/Unique/Mandy` and `.../Bert` under the pack `PSP_KeyLento_perschars_peds`.
    SixNG's name dictionary, which is lower-case joaat, resolves the pack to `0x865F0DA9`, Mandy to
    `0x03A885E6` and Bert to `0xE34ACBC8`.
 3. **Scan the PSINs for the link hash.** In the 64-byte element above, `linkHash` is the dword at byte
-   `+0x34`, not the archetype dword. Inflating the five `story000_script.rpf` streams at `0x3FE4000`,
+   `+0x34`, not the archetype dword. Inflating the five `story000_script.arc` streams at `0x3FE4000`,
    `0x3FE8000`, `0x3FEB000`, `0x3FEE000` and `0x3FF0000` and searching for those two hashes finds 28
    elements: 15 Mandy and 13 Bert. A scan of all 2,309 PSIN streams finds those 28 hits in exactly these
    five files.

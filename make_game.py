@@ -4,31 +4,31 @@ r"""Build the PC port from your own copy of the game.
     python -I make_game.py                                      # same, from a terminal
     python -I make_game.py --find                               # list the copies found on this PC
     python -I make_game.py --pick                               # choose the game folder in a folder dialog
-    python -I make_game.py --game "D:\path\to\your\package" --out "D:\Games\Leonida"
+    python -I make_game.py --game "D:\path\to\your\package" --out "D:\Games\Palmetto"
     python -I make_game.py --game "..." --check                 # only check the copy, build nothing
     python -I make_game.py --stages shaders,assets              # only some stages
 
-The game folder is your own Xbox Series package, version 1.0.2.1, with its files already readable on disk
+The game folder is your own target console package, version 1.0.2.1, with its files already readable on disk
 (see game/xbox-1.0.2.1.json for the file list). It is found automatically in Downloads, Desktop, Documents
 (also where Windows keeps them, such as in OneDrive), Games, your home folder, the top of each drive on Windows
 and the usual mount points elsewhere (/mnt, /media, /run/media, /Volumes, and the per-user /media/<user> and
 /run/media/<user> where Linux desktops mount drives), two folder levels down. A share path
 (\\server\share\...) can't be listed, so give it to --game. This script never decrypts or works around anything:
 it reads plain files and writes
-everything it makes under --out. The only thing it downloads is the third_party/rpf9-explorer submodule, when
+everything it makes under --out. The only thing it downloads is the third_party/arc9-explorer submodule, when
 it is missing. Never share what it makes.
 
 Stages (each skips work that is already done, so a stopped build continues where it left off):
     check     always first: file names and sizes against game/<version>.json (add --full-check for SHA-256, slow)
-    shaders   carve shaders.rpf, unpack the native RDNA2 code, disassemble, translate to SPIR-V; then the same for the
+    shaders   carve shaders.arc, unpack the native RDNA2 code, disassemble, translate to SPIR-V; then the same for the
               compute programs inside amd_fidelityfx_upscaler_xbox.dll (after repairing the listings the console's
-              wider register file makes LLVM skip), the pipeline library inside shaders.rpf, and XboxBvhBuilder.dll.
-              A pipeline library graphics selection is translated too when LEONIDA_GRAPHICS_PROGRAMS names a list of
+              wider register file makes LLVM skip), the pipeline library inside shaders.arc, and XboxBvhBuilder.dll.
+              A pipeline library graphics selection is translated too when PALMETTO_GRAPHICS_PROGRAMS names a list of
               wanted program SHA-256 hashes (else nothing extra happens)
     assets    models (OBJ), texture dictionaries and texture pools (DDS), audio banks (AWC; --wav adds PCM WAV)
               BCPack uses strict decoding by default. For local calibration use <work>/bcpack-calibration.json.
     runtime   build the loader (needs the game's executable to run, not to build). On Linux it is cross-built with
-              clang-cl and an xwin SDK (docs/testing.md) and gta6rt.sh starts it with Wine; --runtime-build DIR
+              clang-cl and an xwin SDK (docs/testing.md) and palmetto.sh starts it with Wine; --runtime-build DIR
               takes a Windows build of runtime/ instead (the runtime-windows artifact of the Runtime workflow)
     pipelines create every translated shader on your GPU's driver as a pipeline, report anything the driver
               rejects or that has to be skipped, and save the pipeline cache next to the port (the runtime doesn't
@@ -38,12 +38,12 @@ shaders, assets and runtime do not depend on each other and run together after c
 translated shaders are ready and, when this run includes runtime, that stage has finished rebuilding
 vk_pipeline_check (a checker already on disk is enough only when runtime is not selected), so it can overlap
 the rest of assets. When shaders and assets share the machine, --jobs is split between them and passed to
-rpf9dump; a solo assets run still lets rpf9dump use every core.
+arc9dump; a solo assets run still lets arc9dump use every core.
 
 Long steps log percent and a rough ETA (shader translation shards, asset exports, XMA decode, and overall
 weighted stage completion while they overlap).
 
-On an interactive terminal, a LEONIDA setup screen asks for --jobs and whether to overlap stages, then a
+On an interactive terminal, a PALMETTO setup screen asks for --jobs and whether to overlap stages, then a
 key-switchable per-stage log view (1-4 / Tab) keeps parallel output demuxed; full logs land in <work>/logs/.
 Pass --no-tui (or redirect stdout) for the plain interleaved console.
 """
@@ -73,7 +73,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(ROOT, "tools")
 sys.path.insert(0, TOOLS)
 from mc_command import mc_command  # noqa: E402
-import leonida_tui  # noqa: E402
+import palmetto_tui  # noqa: E402
 from shader_stage_manifest import shader_stems  # noqa: E402
 from replace_retry import replace as replace_retry  # noqa: E402
 
@@ -84,29 +84,29 @@ CROSS_TOOLS = ("clang-cl", "lld-link", "llvm-lib", "llvm-rc", "llvm-mt")
 CROSS_VARS = {"C_COMPILER": "clang-cl", "CXX_COMPILER": "clang-cl", "LINKER": "lld-link", "AR": "llvm-lib",
               "RC_COMPILER": "llvm-rc", "MT": "llvm-mt"}   # the toolchain's CMAKE_<var> defaults
 XWIN_DEFAULT = os.path.join("~", ".local", "share", "xwin-sdk")
-RUNTIME_FILES = ("gta6rt.exe", "gta6rt_tls_host.dll")
+RUNTIME_FILES = ("palmetto.exe", "palmetto_tls_host.dll")
 # Archives scanned for models and texture dictionaries, small to large.
 MODEL_ARCHIVES = [
-    "common.rpf", "textures.rpf", "data.rpf",
-    "pack/story000_restofworld/story000_restofworld.rpf", "pack/shared_minigame000/shared_minigame000.rpf",
-    "pack/core_restofworld/core_restofworld.rpf", "pack/core_restofworld001/core_restofworld001.rpf",
-    "packs.rpf", "pack/story000/story000.rpf", "levels.rpf",
+    "common.arc", "textures.arc", "data.arc",
+    "pack/story000_restofworld/story000_restofworld.arc", "pack/shared_minigame000/shared_minigame000.arc",
+    "pack/core_restofworld/core_restofworld.arc", "pack/core_restofworld001/core_restofworld001.arc",
+    "packs.arc", "pack/story000/story000.arc", "levels.arc",
 ]
 
 
 def log(msg: str) -> None:
     line = f"{time.strftime('%H:%M:%S')}  {msg}"
-    board = leonida_tui.current_board()
+    board = palmetto_tui.current_board()
     if board is not None:
-        board.write(leonida_tui.current_stage(), line)
+        board.write(palmetto_tui.current_stage(), line)
         return
     print(line, flush=True)
 
 
 def fail(msg: str) -> "None":
-    board = leonida_tui.current_board()
+    board = palmetto_tui.current_board()
     if board is not None:
-        stage = leonida_tui.current_stage()
+        stage = palmetto_tui.current_stage()
         board.write(stage, f"ERROR: {msg}")
         if stage:
             board.set_status(stage, "failed")
@@ -190,7 +190,7 @@ class StageBoard:
             self._announce(f"build: 0% · waiting on {', '.join(self.weights)}")
 
     def _announce(self, text: str) -> None:
-        board = leonida_tui.current_board()
+        board = palmetto_tui.current_board()
         if board is not None:
             board.set_summary(text)
             board.note(text)
@@ -246,12 +246,12 @@ def below_normal() -> None:
 def run(args: list, hint: str = "", check: bool = True, **kw) -> int:
     """Run a command, logging it. A non-zero exit stops the build unless check is False; returns the exit code."""
     log("  " + " ".join(os.path.basename(str(a)) if i == 0 else str(a) for i, a in enumerate(args)))
-    board = leonida_tui.current_board()
-    # Capture into the stage pane when the LEONIDA board is up and the caller did not set its own pipes.
+    board = palmetto_tui.current_board()
+    # Capture into the stage pane when the PALMETTO board is up and the caller did not set its own pipes.
     if (board is not None and kw.get("stdout") is None and kw.get("stderr") is None
             and not kw.get("capture_output")):
         cmd = [str(a) for a in args]
-        capture = leonida_tui.capture_popen_kwargs()
+        capture = palmetto_tui.capture_popen_kwargs()
         # Caller flags (cwd, env, …) merge in; capture owns the stdio / console-detach bits.
         extra = {k: v for k, v in kw.items()
                  if k not in ("stdout", "stderr", "capture_output", "text",
@@ -259,7 +259,7 @@ def run(args: list, hint: str = "", check: bool = True, **kw) -> int:
         if "creationflags" in kw and os.name == "nt":
             capture["creationflags"] = capture.get("creationflags", 0) | int(kw["creationflags"])
         proc = subprocess.Popen(cmd, **capture, **extra)
-        code = leonida_tui.pump_process(proc, leonida_tui.current_stage(), board)
+        code = palmetto_tui.pump_process(proc, palmetto_tui.current_stage(), board)
         if check and code != 0:
             fail(f"{os.path.basename(str(args[0]))} exited with {code}" + (f". {hint}" if hint else ""))
         return code
@@ -287,7 +287,7 @@ def appdata_hint(cmd: str) -> str:
 
     `python` from the Python install manager (the app execution alias in WindowsApps) doesn't see folders that other
     programs create under %LOCALAPPDATA% or %APPDATA%; `py`, or the same python.exe started by its full path, does.
-    scripts\\build_llvm_mc.ps1 used to install llvm-mc.exe to %LOCALAPPDATA%\\Leonida\\llvm-mc."""
+    scripts\\build_llvm_mc.ps1 used to install llvm-mc.exe to %LOCALAPPDATA%\\Palmetto\\llvm-mc."""
     if os.name != "nt":
         return ""
     path = ntpath.normcase(cmd.strip().strip('"'))
@@ -296,7 +296,7 @@ def appdata_hint(cmd: str) -> str:
         if base and path.startswith(ntpath.normcase(ntpath.join(base, ""))):
             return (f" LLVM_MC points into %{var}%, which `python` from the Python install manager can't see: copy "
                     "llvm-mc.exe out of AppData (scripts\\build_llvm_mc.ps1 now installs it to "
-                    "%USERPROFILE%\\.leonida\\llvm-mc), set LLVM_MC to the new path and reopen the terminal, or start "
+                    "%USERPROFILE%\\.palmetto\\llvm-mc), set LLVM_MC to the new path and reopen the terminal, or start "
                     "make_game.py with `py`.")
     return ""
 
@@ -318,7 +318,7 @@ def versions() -> list:
 
 
 # Small files checked by size to recognise a version without reading anything large.
-PROBES = ("MicrosoftGame.Config", "Catalog000.bin", "appdata0.rpf")
+PROBES = ("MicrosoftGame.Config", "Catalog000.bin", "appdata0.arc")
 
 
 def probe_mismatches(game: str, version: dict) -> list[str]:
@@ -361,7 +361,7 @@ def load_version(game: str) -> dict:
         reports.append(f"  {version['title']} {version['version']}\n    " + "\n    ".join(mismatches))
     notes = "".join(f"\n{container_message(p, h)}" for p, h in containers_in(game))
     fail("This doesn't look like a supported version of the game. Point --game at the folder that holds "
-         "MicrosoftGame.Config and the .rpf archives.\nSupported:\n"
+         "MicrosoftGame.Config and the .arc archives.\nSupported:\n"
          + "\n".join(reports or ["  No version manifests found."]) + notes)
 
 
@@ -382,7 +382,7 @@ USER_MOUNT_ROOTS = ("/media", "/run/media")
 
 def volume_roots() -> list:
     """POSIX mount points find_dumps() starts from: VOLUME_ROOTS, then /media/<user> and /run/media/<user>, so a copy
-    in a folder on a udisks2-mounted drive (/media/<user>/<label>/GTA VI) is two levels down, as D:\\Games\\GTA VI
+    in a folder on a udisks2-mounted drive (/media/<user>/<label>/the target title) is two levels down, as D:\\Games\\the target title
     is on Windows."""
     roots = list(VOLUME_ROOTS)
     try:
@@ -419,7 +419,7 @@ def container_message(path: str, h: dict) -> str:
     state = "Its files are encrypted inside it" if h["encrypted"] else "Its files are packed inside it"
     return (f"{path} is a packaged {h['kind']} container (package version {h['version']}), not a game folder. "
             f"{state}, and this project doesn't read keys, decrypt or unpack containers, so the build can't use "
-            "it. Give --game the folder that holds MicrosoftGame.Config and the .rpf archives.")
+            "it. Give --game the folder that holds MicrosoftGame.Config and the .arc archives.")
 
 
 def containers_in(folder: str) -> list:
@@ -546,7 +546,7 @@ def find_dumps(containers: list | None = None) -> list:
 
 PICK_TITLE = "Choose the folder that holds MicrosoftGame.Config"
 PICK_UNSUPPORTED = ("That folder isn't a supported version of the game. Choose the folder that holds "
-                    "MicrosoftGame.Config and the .rpf archives.")
+                    "MicrosoftGame.Config and the .arc archives.")
 
 
 def native_picker():
@@ -569,7 +569,7 @@ def native_picker():
 def native_ask(tool: str, exe: str, start: str) -> str:
     """One folder dialog from `tool`: the chosen folder, or "" on cancel. OSError when the tool itself fails."""
     if tool == "kdialog":
-        cmd = [exe, "--title", "Leonida", "--getexistingdirectory", start]
+        cmd = [exe, "--title", "Palmetto", "--getexistingdirectory", start]
     else:
         cmd = [exe, "--file-selection", "--directory", "--title=" + PICK_TITLE,
                "--filename=" + os.path.join(start, "")]
@@ -582,8 +582,8 @@ def native_ask(tool: str, exe: str, start: str) -> str:
 
 
 def native_warn(tool: str, exe: str, msg: str) -> None:
-    cmd = ([exe, "--title", "Leonida", "--sorry", msg] if tool == "kdialog"
-           else [exe, "--warning", "--title=Leonida", "--text=" + msg])
+    cmd = ([exe, "--title", "Palmetto", "--sorry", msg] if tool == "kdialog"
+           else [exe, "--warning", "--title=Palmetto", "--text=" + msg])
     subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -627,7 +627,7 @@ def pick_game() -> str:
                 log(f"chose {v['title']} {v['version']} in {d}")
                 return d
             notes = "".join(f"\n\n{container_message(p, h)}" for p, h in containers_in(d))
-            messagebox.showwarning("Leonida", PICK_UNSUPPORTED + notes, parent=root)
+            messagebox.showwarning("Palmetto", PICK_UNSUPPORTED + notes, parent=root)
     finally:
         root.destroy()
 
@@ -657,7 +657,7 @@ def choose_game() -> str:
     if not interactive:
         fail("Your game files weren't found. Give the folder with --game." + notes)
     print("Your game files weren't found automatically. Paste the folder that holds MicrosoftGame.Config "
-          "and the .rpf archives." + notes)
+          "and the .arc archives." + notes)
     while True:
         try:
             d = input("Game folder: ").strip().strip('"')
@@ -681,18 +681,18 @@ def icloud_documents() -> bool:
 
 
 def default_out() -> str:
-    """Documents/Leonida, except on a Mac whose Documents iCloud syncs: the port and its work folder (hundreds of
-    GB made from the game) must stay on this computer, so they go to ~/Leonida there."""
+    """Documents/Palmetto, except on a Mac whose Documents iCloud syncs: the port and its work folder (hundreds of
+    GB made from the game) must stay on this computer, so they go to ~/Palmetto there."""
     if icloud_documents():
-        return os.path.join(os.path.expanduser("~"), "Leonida")
-    return os.path.join(os.path.expanduser("~"), "Documents", "Leonida")
+        return os.path.join(os.path.expanduser("~"), "Palmetto")
+    return os.path.join(os.path.expanduser("~"), "Documents", "Palmetto")
 
 
 def icloud_default_notes() -> list:
     """The log lines when default_out() left iCloud-synced Documents: why, and where a build made before this change
     is, so its resumable work folder isn't silently left behind."""
-    notes = ["iCloud syncs Documents on this Mac: building into ~/Leonida instead, so the game's files stay off iCloud"]
-    earlier = os.path.join(os.path.expanduser("~"), "Documents", "Leonida")
+    notes = ["iCloud syncs Documents on this Mac: building into ~/Palmetto instead, so the game's files stay off iCloud"]
+    earlier = os.path.join(os.path.expanduser("~"), "Documents", "Palmetto")
     if os.path.isdir(earlier):
         notes.append(f"an earlier build is in {earlier}: move it to {default_out()} to resume it there, "
                      f'or pass --out "{earlier}" to keep using it')
@@ -713,7 +713,7 @@ def assets_exported(work: str) -> bool:
     Models, textures and pools made by another decoder (DECODER_RECORD) don't change the answer: assets() removes each
     such folder before it exports it again, so the new export goes into the space the old one held."""
     audio = os.path.join(work, "assets", "audio")
-    for name, what in (("ogg.done", "awc_opus.py"), ("xma.done", "rpf9dump xma")):
+    for name, what in (("ogg.done", "awc_opus.py"), ("xma.done", "arc9dump xma")):
         try:
             with open(os.path.join(audio, name), encoding="utf-8") as f:
                 if f.read().strip() != f"{what} finished":
@@ -776,7 +776,7 @@ def _finished_pool_dirs(top: str) -> list:
 def assets_bytes_on_disk(work: str) -> int:
     """Bytes a stopped assets stage has already written and a rerun will keep, so they are not needed free again.
     A model or texture folder counts, finished or not, when its decoder.sha256 matches the current decoder:
-    assets() deletes a folder with another or no fingerprint and exports it again, but for a matching one rpf9dump
+    assets() deletes a folder with another or no fingerprint and exports it again, but for a matching one arc9dump
     skips every output that already exists (Util.WriteAtomic only renames complete files into place; a leftover
     *.partial is deleted and written again, so it is not counted). Pools, audio and the other steps count only when
     finished (a pool whose manifest ttpf_manifest() accepts, audio_manifest.json, ogg.done, xma.done); the unfinished
@@ -850,7 +850,7 @@ def preflight(stages: list, work: str, wav: bool = False, runtime_build: str | N
                 missing.append(f"{t}: install the Vulkan SDK, https://vulkan.lunarg.com/ (then reopen the terminal)")
     if "assets" in stages:
         if not dotnet_sdk_ok():
-            missing.append(".NET 8 SDK (the .NET runtime alone can't build rpf9dump): "
+            missing.append(".NET 8 SDK (the .NET runtime alone can't build arc9dump): "
                            "https://dotnet.microsoft.com/download/dotnet/8.0")
     if os.name == "nt" and "runtime" in stages and not runtime_build and not visual_cpp_tools_ok():
         missing.append("Visual Studio 2022 with 'Desktop development with C++'")
@@ -1030,30 +1030,30 @@ def dotnet_sdk_ok() -> bool:
 
 
 def submodule_ready() -> bool:
-    """Whether third_party/rpf9-explorer is checked out (a non-empty Core): what ensure_submodule() requires and
+    """Whether third_party/arc9-explorer is checked out (a non-empty Core): what ensure_submodule() requires and
     what decoder_digest() is only meaningful after."""
-    core = os.path.join(ROOT, "third_party", "rpf9-explorer", "Core")
+    core = os.path.join(ROOT, "third_party", "arc9-explorer", "Core")
     return os.path.isdir(core) and bool(os.listdir(core))
 
 
 def ensure_submodule() -> None:
-    core = os.path.join(ROOT, "third_party", "rpf9-explorer", "Core")
+    core = os.path.join(ROOT, "third_party", "arc9-explorer", "Core")
     if submodule_ready():
         return
-    clone = "git clone --recursive https://github.com/ItsNotRexed/Leonida"
+    clone = "git clone --recursive https://github.com/the original project"
     git = shutil.which("git")
     if not git:
-        fail("third_party/rpf9-explorer is missing (a \"Download ZIP\" from GitHub leaves it out). Install Git "
+        fail("third_party/arc9-explorer is missing (a \"Download ZIP\" from GitHub leaves it out). Install Git "
              f"(https://git-scm.com/downloads) and download the project with: {clone}")
     if subprocess.run([git, "-C", ROOT, "rev-parse", "--resolve-git-dir", ".git"],
                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 0:
-        fail("third_party/rpf9-explorer is missing (a \"Download ZIP\" from GitHub leaves it out). "
+        fail("third_party/arc9-explorer is missing (a \"Download ZIP\" from GitHub leaves it out). "
              f"Download the project with: {clone}")
-    log("fetching third_party/rpf9-explorer")
+    log("fetching third_party/arc9-explorer")
     r = subprocess.run([git, "-C", ROOT, "submodule", "update", "--init", "--recursive"])
     if r.returncode == 0 and os.path.isdir(core):
         return
-    fail("fetching third_party/rpf9-explorer failed. Check your network connection, then run "
+    fail("fetching third_party/arc9-explorer failed. Check your network connection, then run "
          "\"git submodule update --init --recursive\" in this folder and build again.")
 
 
@@ -1212,7 +1212,7 @@ def translated_index_is_empty(index: str) -> bool:
 
 def shaders(game: str, work: str, jobs: int, emulate: bool = False, keep_emulated: bool = False,
             fallbacks: tuple[str, ...] = ()) -> None:
-    src = os.path.join(game, "shaders.rpf")
+    src = os.path.join(game, "shaders.arc")
     sh = os.path.join(work, "shaders")
     dxbc = os.path.join(sh, "dxbc")
     spirv = os.path.join(sh, "spirv")
@@ -1226,7 +1226,7 @@ def shaders(game: str, work: str, jobs: int, emulate: bool = False, keep_emulate
     shard_plan = os.path.join(spirv, SHARD_PLAN)          # lets translate() keep finished shards; see there
     signature = llvm_mc_signature()
     if not os.path.isfile(carved):
-        log("shaders: carving shaders.rpf")
+        log("shaders: carving shaders.arc")
         drop(translated, shard_plan, disassembled, disassembly_started, unpacked)
         py("shader_carve.py", src, dxbc)
     if unpacked_shader_stems(dxbc) is None:
@@ -1580,7 +1580,7 @@ def bvh_shaders(game: str, work: str, mc_signature: str, jobs: int = 1, emulate:
                 fallbacks: tuple[str, ...] = ()) -> None:
     """XboxBvhBuilder.dll's compute programs (docs/embedded_shaders.md): pe_shader_containers.py extracts the DLL's
     DXBC containers into <work>/shaders/bvh, fssm_unpack.py and shader_disasm.py unpack and disassemble their FSSM
-    programs there, as for a shader from shaders.rpf, and rdna2spirv.py translates them into
+    programs there, as for a shader from shaders.arc, and rdna2spirv.py translates them into
     <work>/shaders/spirv/bvh, where the runtime's shader library finds them by fssm_sha256, the key of the game's
     own shaders. Those neither feed nor depend on this step.
 
@@ -1618,7 +1618,7 @@ def bvh_shaders(game: str, work: str, mc_signature: str, jobs: int = 1, emulate:
     py("pe_shader_containers.py", dll, "--extract", unpacked)
     py("fssm_unpack.py", unpacked, "--carve-index", extracted)
     # rdna2spirv.py reads each program's stage from index.json and its FSSM blob from fssm/, both in the parent of
-    # the listings' folder, so the disassembly sits inside the extraction folder as it does for shaders.rpf.
+    # the listings' folder, so the disassembly sits inside the extraction folder as it does for shaders.arc.
     disasm = os.path.join(unpacked, "disasm")
     py("shader_disasm.py", os.path.join(unpacked, "fssm"), "--unpack-index", unpack_index, "--out", disasm,
        "--mcpu", "gfx1013", "--jobs", jobs)
@@ -1634,7 +1634,7 @@ def bvh_shaders(game: str, work: str, mc_signature: str, jobs: int = 1, emulate:
         f.write(settings + "\n")
 
 
-LIBRARY_RPF = "shaders.rpf"
+LIBRARY_ARC = "shaders.arc"
 LIBRARY_STAGES = "cs"     # the compute programs are the ones the title deserializes (docs/shader_library.md)
 # The published entry-name prefixes the compute library step owns in the FSPX index. It must not be wider than that:
 # merge_library_corpus() drops an entry of an owned prefix the staged index no longer names, and a later run of this
@@ -1797,7 +1797,7 @@ def merge_library_corpus(staged: str, fspx: str, owned: "tuple[str, ...]" = ("li
 
 def library_shaders(game: str, work: str, mc_signature: str, jobs: int = 1, emulate: bool = False,
                     fallbacks: tuple[str, ...] = ()) -> None:
-    """The pipeline library inside shaders.rpf (docs/shader_library.md): tools/shader_library.py extracts its compute
+    """The pipeline library inside shaders.arc (docs/shader_library.md): tools/shader_library.py extracts its compute
     programs into <work>/shaders/pipeline_library (fspx/<name>.code, <name>.json and <name>.state sidecars, the
     source container, and disasm/<name>.s), and rdna2spirv.py translates them into
     <work>/shaders/spirv/pipeline_library. The entries and modules are then published beside the FSPX ones
@@ -1808,18 +1808,18 @@ def library_shaders(game: str, work: str, mc_signature: str, jobs: int = 1, emul
     again; one stopped during the translation keeps the extraction and translates again. Reuse requires the staged
     translation, its modules, the published entries and a matching pipeline_library_build.json (library_settings).
     Programs the translator cannot translate are reported, never dropped quietly."""
-    rpf = os.path.join(game, LIBRARY_RPF)
+    arc = os.path.join(game, LIBRARY_ARC)
     extracted = os.path.join(work, "shaders", "pipeline_library")
     staged = os.path.join(work, "shaders", "spirv", "pipeline_library")
     fspx = os.path.join(work, "shaders", "spirv", "fspx")
     carve = os.path.join(work, "shaders", "dxbc")
     translated = os.path.join(staged, "index.json")
     settings_file = os.path.join(staged, LIBRARY_BUILD_RECORD)
-    if not os.path.isfile(rpf):
-        log(f"shaders: no {LIBRARY_RPF} in the game folder, so no pipeline library programs to translate")
+    if not os.path.isfile(arc):
+        log(f"shaders: no {LIBRARY_ARC} in the game folder, so no pipeline library programs to translate")
         drop(translated, settings_file)   # a stale published index must not outlive the package it came from
         return
-    package = file_sha256(rpf)
+    package = file_sha256(arc)
     extraction_settings = library_extraction_settings(package, mc_signature)
     settings = library_settings(package, mc_signature, emulate, fallbacks)
     index = library_translation_reusable(staged, settings)
@@ -1841,7 +1841,7 @@ def library_shaders(game: str, work: str, mc_signature: str, jobs: int = 1, emul
         drop(os.path.join(extracted, LIBRARY_EXTRACTED_RECORD))
         if os.path.isdir(extracted):
             shutil.rmtree(extracted)
-        py("shader_library.py", rpf, "--out", extracted, "--stages", LIBRARY_STAGES, "--disasm", "--carve", carve,
+        py("shader_library.py", arc, "--out", extracted, "--stages", LIBRARY_STAGES, "--disasm", "--carve", carve,
            "--jobs", jobs)
         names = library_extraction_complete(extracted)
         if not names:
@@ -1862,8 +1862,8 @@ def library_shaders(game: str, work: str, mc_signature: str, jobs: int = 1, emul
         f.write(settings + "\n")
 
 
-GRAPHICS_PROGRAMS_ENV = "LEONIDA_GRAPHICS_PROGRAMS"
-# The wanted graphics program list is data, not repository content: a file named by LEONIDA_GRAPHICS_PROGRAMS, or
+GRAPHICS_PROGRAMS_ENV = "PALMETTO_GRAPHICS_PROGRAMS"
+# The wanted graphics program list is data, not repository content: a file named by PALMETTO_GRAPHICS_PROGRAMS, or
 # <work>/graphics_programs.json when that is not set. A build without one does not run the step at all.
 GRAPHICS_PROGRAMS_FILE = "graphics_programs.json"
 GRAPHICS_STAGES = "ps,vs"
@@ -1874,7 +1874,7 @@ GRAPHICS_OWNED = ("lib_ps_", "lib_vs_")
 
 
 def graphics_programs_path(work: str) -> str:
-    """Where the wanted graphics program list is read from: LEONIDA_GRAPHICS_PROGRAMS, else <work>/graphics_programs.json."""
+    """Where the wanted graphics program list is read from: PALMETTO_GRAPHICS_PROGRAMS, else <work>/graphics_programs.json."""
     named = os.environ.get(GRAPHICS_PROGRAMS_ENV, "").strip()
     return os.path.abspath(named) if named else os.path.join(work, GRAPHICS_PROGRAMS_FILE)
 
@@ -1992,7 +1992,7 @@ def graphics_shaders(game: str, work: str, mc_signature: str, jobs: int = 1, emu
     A retail boot at the slot-57 stop deserializes 9,943 graphics pipeline records that reference 1,266 distinct
     native programs (947 PS, 319 VS). Each is identified by the SHA-256 of its bytes as passed, the same
     fspx_code_sha256 key the index carries and create_compute resolves compute programs with. The list of those 1,266
-    hashes is data and stays outside the repository (LEONIDA_GRAPHICS_PROGRAMS, else <work>/graphics_programs.json).
+    hashes is data and stays outside the repository (PALMETTO_GRAPHICS_PROGRAMS, else <work>/graphics_programs.json).
     Without it this step does nothing, so a fresh build behaves exactly as before.
 
     tools/shader_library.py selects the library programs whose bytes have those hashes, writes their fspx/ sidecars,
@@ -2008,9 +2008,9 @@ def graphics_shaders(game: str, work: str, mc_signature: str, jobs: int = 1, emu
         log(f"shaders: no pipeline graphics program list at {wanted} (set {GRAPHICS_PROGRAMS_ENV} to a JSON list of "
             "ps/vs SHA-256 hashes), so the step does nothing")
         return
-    rpf = os.path.join(game, LIBRARY_RPF)
-    if not os.path.isfile(rpf):
-        log(f"shaders: no {LIBRARY_RPF} in the game folder, so no pipeline graphics programs to translate")
+    arc = os.path.join(game, LIBRARY_ARC)
+    if not os.path.isfile(arc):
+        log(f"shaders: no {LIBRARY_ARC} in the game folder, so no pipeline graphics programs to translate")
         return
     # This step publishes only its own <work>/shaders/pipeline_graphics and <work>/shaders/spirv/pipeline_graphics
     # folders and an additive merge into <work>/shaders/spirv/fspx. It never opens, moves, replaces or deletes
@@ -2022,7 +2022,7 @@ def graphics_shaders(game: str, work: str, mc_signature: str, jobs: int = 1, emu
         fail(f"shaders: {main_index} is missing (the main shader corpus was not merged), so the pipeline graphics "
              "programs are not published over an incomplete corpus. Run the shaders stage again to finish the "
              "corpus translation first.")
-    package = file_sha256(rpf)
+    package = file_sha256(arc)
     extraction_settings = graphics_extraction_settings(package, mc_signature, wanted)
     settings = graphics_settings(package, mc_signature, emulate, fallbacks, wanted)
     extracted = os.path.join(work, "shaders", "pipeline_graphics")
@@ -2049,13 +2049,13 @@ def graphics_shaders(game: str, work: str, mc_signature: str, jobs: int = 1, emu
         if os.path.isdir(extracted):
             shutil.rmtree(extracted)
         # --stages none: the wanted list alone selects the programs, nothing by stage.
-        py("shader_library.py", rpf, "--out", extracted, "--stages", "none", "--disasm", "--carve", carve,
+        py("shader_library.py", arc, "--out", extracted, "--stages", "none", "--disasm", "--carve", carve,
            "--wanted", wanted, "--jobs", jobs)
         names = graphics_extraction_complete(extracted)
         if not names:
             total = graphics_wanted_counts(extracted)[0]
             if total:
-                fail(f"shaders: none of the {total} hashes in {wanted} name a program in {LIBRARY_RPF}'s program "
+                fail(f"shaders: none of the {total} hashes in {wanted} name a program in {LIBRARY_ARC}'s program "
                      "table, so there is nothing to publish. Check that the list belongs to this package.")
             fail(f"shaders: the pipeline graphics extraction in {extracted} is incomplete (no readable index.json or "
                  "wanted.json, or a program's sidecars or listing are missing). Run the shaders stage again; the tool "
@@ -2220,8 +2220,8 @@ def runtime_gpu_barycentric_fallback():
 
 
 def barycentric_fallback_override():
-    """LEONIDA_BARY_FALLBACK=1/0 forces the same barycentric path as the GPU test runner; None leaves it automatic."""
-    v = (os.environ.get("LEONIDA_BARY_FALLBACK") or "").strip().lower()
+    """PALMETTO_BARY_FALLBACK=1/0 forces the same barycentric path as the GPU test runner; None leaves it automatic."""
+    v = (os.environ.get("PALMETTO_BARY_FALLBACK") or "").strip().lower()
     if v in ("1", "true", "yes", "on"):
         return True
     if v in ("0", "false", "no", "off"):
@@ -2376,9 +2376,9 @@ def translate(disasm: str, spirv: str, jobs: int, emulate: bool = False,
         which = f"0..{jobs - 1}" if len(todo) == jobs else ",".join(str(i) for i in todo)
         log(f"  rdna2spirv.py {disasm} --out {spirv} --shard {which}/{jobs}" + "".join(" " + e for e in extra))
     # --no-asm: keep only the .spv modules; the .spvasm text would add ~35 GB for the corpus
-    board = leonida_tui.current_board()
-    stage = leonida_tui.current_stage()
-    popen_kw = leonida_tui.capture_popen_kwargs() if board is not None else {}
+    board = palmetto_tui.current_board()
+    stage = palmetto_tui.current_stage()
+    popen_kw = palmetto_tui.capture_popen_kwargs() if board is not None else {}
     procs: dict[int, object] = {}
     pumps: dict[int, threading.Thread] = {}
     bad = []
@@ -2389,7 +2389,7 @@ def translate(disasm: str, spirv: str, jobs: int, emulate: bool = False,
                  "--no-asm", *extra], **popen_kw)
         if board is not None:
             for i, p in procs.items():
-                t = threading.Thread(target=leonida_tui.pump_process, args=(p, stage, board), daemon=True)
+                t = threading.Thread(target=palmetto_tui.pump_process, args=(p, stage, board), daemon=True)
                 pumps[i] = t
                 t.start()
         progress = Progress("shaders: translate", jobs, every_s=10.0)
@@ -2468,13 +2468,13 @@ DECODER_RECORD = "decoder.sha256"
 
 
 def compute_decoder_digest() -> str:
-    """SHA-256 over the checked-out third_party/rpf9-explorer commit and the name and exact bytes of each
-    tools/rpf9dump source file: what the model and texture exports come from."""
-    sub = os.path.join(ROOT, "third_party", "rpf9-explorer")
+    """SHA-256 over the checked-out third_party/arc9-explorer commit and the name and exact bytes of each
+    tools/arc9dump source file: what the model and texture exports come from."""
+    sub = os.path.join(ROOT, "third_party", "arc9-explorer")
     pin = ""
     # Asked only inside the submodule's own checkout: in an empty folder git answers with this repository's HEAD.
-    # shortcut: a copy without git metadata (source zips) has no pin to read, so only tools/rpf9dump is tracked
-    # there; hash third_party/rpf9-explorer/Core as well if such copies need it.
+    # shortcut: a copy without git metadata (source zips) has no pin to read, so only tools/arc9dump is tracked
+    # there; hash third_party/arc9-explorer/Core as well if such copies need it.
     git = shutil.which("git")
     if git and os.path.exists(os.path.join(sub, ".git")):
         r = subprocess.run([git, "-C", sub, "rev-parse", "HEAD"], capture_output=True, text=True)
@@ -2484,7 +2484,7 @@ def compute_decoder_digest() -> str:
         r = subprocess.run([git, "-C", sub, "diff", "HEAD"], capture_output=True)
         if r.returncode == 0 and r.stdout:
             pin += "+" + hashlib.sha256(r.stdout).hexdigest()
-    folder = os.path.join(TOOLS, "rpf9dump")
+    folder = os.path.join(TOOLS, "arc9dump")
     names = sorted(n for n in os.listdir(folder) if n.endswith((".cs", ".csproj", ".json")))
     return sources_digest(folder, names, pin)
 
@@ -2494,17 +2494,17 @@ def compute_decoder_digest() -> str:
 decoder_digest = functools.cache(compute_decoder_digest)
 
 
-def rpf9dump(work: str) -> str:
+def arc9dump(work: str) -> str:
     # Build under the repo, not --work: a remote or locked -o path can make dotnet fail copying
-    # RpfPreview.Core.dll (MSB3027).
-    out_dir = os.path.join(ROOT, "tools", "rpf9dump", "bin", "Release", "net8.0")
-    exe = os.path.join(out_dir, "rpf9dump.exe" if os.name == "nt" else "rpf9dump")
-    core = os.path.join(ROOT, "third_party", "rpf9-explorer", "Core")
+    # ArcPreview.Core.dll (MSB3027).
+    out_dir = os.path.join(ROOT, "tools", "arc9dump", "bin", "Release", "net8.0")
+    exe = os.path.join(out_dir, "arc9dump.exe" if os.name == "nt" else "arc9dump")
+    core = os.path.join(ROOT, "third_party", "arc9-explorer", "Core")
     if not os.path.isdir(core):
-        fail("third_party/rpf9-explorer is empty. Run: git submodule update --init")
+        fail("third_party/arc9-explorer is empty. Run: git submodule update --init")
     need("dotnet", "Install the .NET 8 SDK.")
-    log("assets: building rpf9dump")
-    run(["dotnet", "build", os.path.join(TOOLS, "rpf9dump", "rpf9dump.csproj"), "-c", "Release",
+    log("assets: building arc9dump")
+    run(["dotnet", "build", os.path.join(TOOLS, "arc9dump", "arc9dump.csproj"), "-c", "Release",
          "-o", out_dir, "--nologo", "-v", "q"])
     return exe
 
@@ -2544,11 +2544,11 @@ def assets(game: str, work: str, wav: bool, jobs: int, dump_jobs: int | None = N
         sys.path.insert(0, TOOLS)
     import ttpf_assets
 
-    get_exporter = functools.cache(rpf9dump)
+    get_exporter = functools.cache(arc9dump)
     out = os.path.join(work, "assets")
 
     def dump(*parts: str) -> None:
-        """Run rpf9dump; pass --jobs only when the build overlaps another CPU-heavy stage."""
+        """Run arc9dump; pass --jobs only when the build overlaps another CPU-heavy stage."""
         cmd = [get_exporter(work), *parts]
         if dump_jobs is not None:
             cmd.extend(["--jobs", str(dump_jobs)])
@@ -2566,7 +2566,7 @@ def assets(game: str, work: str, wav: bool, jobs: int, dump_jobs: int | None = N
             folder = os.path.join(out, name, mode)
             record = os.path.join(folder, DECODER_RECORD)
             if os.path.isdir(folder) and read_shader_setting(record) != decoder:
-                # rpf9dump keeps the files it finds, so another decoder's output is removed first. The exporter is
+                # arc9dump keeps the files it finds, so another decoder's output is removed first. The exporter is
                 # built before that: a build that fails leaves the old export in place.
                 get_exporter(work)
                 log(f"assets: no matching decoder fingerprint for {mode} from {rel}: exporting again")
@@ -2587,7 +2587,7 @@ def assets(game: str, work: str, wav: bool, jobs: int, dump_jobs: int | None = N
             fail(str(exc))
     else:
         settings = None
-    # rpf9dump names each pool's output folder after the source basename. Pools with the same basename
+    # arc9dump names each pool's output folder after the source basename. Pools with the same basename
     # in one destination namespace would share that folder and its manifest, so the second pool would
     # look already exported and lose all its DDS. Give every member of a colliding group its own
     # export root, keyed off the relative source path; unique pools keep their current folder.
@@ -2607,7 +2607,7 @@ def assets(game: str, work: str, wav: bool, jobs: int, dump_jobs: int | None = N
         if counts[(os.path.normcase(dest), os.path.normcase(name))] > 1:
             root = os.path.join(dest, f"{name}~{hashlib.sha256(rel.encode('utf-8')).hexdigest()[:12]}")
         pool_dir = os.path.join(root, name)
-        # rpf9dump ttpf decodes with the same rpf9-explorer Core and keeps the DDS it finds, so a pool takes the
+        # arc9dump ttpf decodes with the same arc9-explorer Core and keeps the DDS it finds, so a pool takes the
         # same decoder record as the model and texture exports above.
         record = os.path.join(pool_dir, DECODER_RECORD)
         if os.path.isdir(pool_dir) and read_shader_setting(record) != decoder:
@@ -2658,7 +2658,7 @@ def assets(game: str, work: str, wav: bool, jobs: int, dump_jobs: int | None = N
         progress.tick(force=True)
     if need_audio:
         log("assets: audio banks")
-        dump("audio", os.path.join(game, "audio.rpf"), out)
+        dump("audio", os.path.join(game, "audio.arc"), out)
         progress.tick(force=True)
     # The two audio steps below count as finished only by a marker written after they succeed: their folders are
     # created first and exist after a stopped run too.
@@ -2677,8 +2677,8 @@ def assets(game: str, work: str, wav: bool, jobs: int, dump_jobs: int | None = N
         progress.tick(force=True)
     if need_xma:
         log("assets: XMA2 streams")
-        dump("xma", os.path.join(game, "audio.rpf"), out)
-        mark(xma_done, "rpf9dump xma")
+        dump("xma", os.path.join(game, "audio.arc"), out)
+        mark(xma_done, "arc9dump xma")
         progress.tick(force=True)
     # Every run: decodes what a stopped or failed run left, and everything once ffmpeg is installed later.
     if ff:
@@ -2747,7 +2747,7 @@ def wine_launcher(out: str, work: str, image: str) -> str:
         relative = shlex.quote(os.path.relpath(shaders, out))
         moved_catalog = f"""    if [ "$here" != {shlex.quote(os.path.realpath(out))} ]; then
         shaders="$here"/{relative}
-        export LEONIDA_SHADERS="${{LEONIDA_SHADERS:-Z:$shaders}}"
+        export PALMETTO_SHADERS="${{PALMETTO_SHADERS:-Z:$shaders}}"
     fi
 """
     return f"""#!/bin/sh
@@ -2762,10 +2762,10 @@ if [ "$#" -eq 1 ] && {{ [ "$1" = --dry-run ] || [ "$1" = --init ] || [ "$1" = --
         exit 1
     fi
     # Wine maps the Unix filesystem root to Z:. The game reads from its package and writes to the port's overlay.
-{moved_catalog}    export LEONIDA_D3D12="${{LEONIDA_D3D12:-vulkan}}"
+{moved_catalog}    export PALMETTO_D3D12="${{PALMETTO_D3D12:-vulkan}}"
     set -- "$1" "./$image" --overlay "Z:$here/overlay"
 fi
-exec "${{WINE:-wine}}" "$here/gta6rt.exe" "$@"
+exec "${{WINE:-wine}}" "$here/palmetto.exe" "$@"
 """
 
 
@@ -2799,7 +2799,7 @@ def cross_configure() -> str:
 def cross_build_runtime(jobs: int) -> str:
     log("runtime: cross-building with clang-cl and xwin")
     build = cross_configure()
-    cmake_build(build, ["gta6rt", "gta6rt_tls_host"], jobs,
+    cmake_build(build, ["palmetto", "palmetto_tls_host"], jobs,
                 "See the compiler output above; docs/testing.md has the cross-build's requirements.")
     return build
 
@@ -2819,7 +2819,7 @@ def runtime(game: str, out: str, v: dict, runtime_build: str | None = None, jobs
     if work is not None:
         destinations.append("shader_path.txt")
     if os.name != "nt":
-        destinations.append("gta6rt.sh")
+        destinations.append("palmetto.sh")
     # Check the complete set before compiling or copying, so a later conflict leaves the old runtime usable.
     for name in destinations:
         destination = os.path.join(out, name)
@@ -2862,9 +2862,9 @@ def runtime(game: str, out: str, v: dict, runtime_build: str | None = None, jobs
         finally:
             if os.path.exists(pending.name):
                 os.unlink(pending.name)
-    start = os.path.join(out, "gta6rt.exe")
+    start = os.path.join(out, "palmetto.exe")
     if os.name != "nt":
-        start = os.path.join(out, "gta6rt.sh")
+        start = os.path.join(out, "palmetto.sh")
         with open(start, "w", encoding="utf-8", newline="\n") as f:
             f.write(wine_launcher(out, work or os.path.join(out, "work"), v["expected_exe"]))
         os.chmod(start, os.stat(start).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
@@ -3111,7 +3111,7 @@ def path_is_within(path: str, directory: str) -> bool:
 def _invoke_stage(name: str, fn) -> None:
     """Run a stage (optionally on a worker thread). fail() uses sys.exit; turn that into an exception the pool
     can collect so siblings can finish before the process stops."""
-    with leonida_tui.stage_scope(name):
+    with palmetto_tui.stage_scope(name):
         try:
             fn()
         except SystemExit as e:
@@ -3212,7 +3212,7 @@ def run_build_stages(stages: list, *, game: str, work: str, out: str, v: dict, w
     except KeyboardInterrupt:
         # Default ThreadPoolExecutor.__exit__ waits for workers; a worker blocked in
         # readline()/cmake would ignore Ctrl+C forever. Kill children and abandon workers.
-        leonida_tui.kill_live_processes()
+        palmetto_tui.kill_live_processes()
         try:
             ex.shutdown(wait=False, cancel_futures=True)
         except TypeError:
@@ -3229,7 +3229,7 @@ def main() -> int:
     ap.add_argument("--game", type=nonempty_path, help="your package folder (found automatically if left out; a share path "
                                     "\\\\server\\share\\... goes here)")
     ap.add_argument("--pick", action="store_true", help="choose your package folder in a folder dialog")
-    ap.add_argument("--out", type=nonempty_path, help="folder for the finished port (default Documents/Leonida; ~/Leonida on a Mac "
+    ap.add_argument("--out", type=nonempty_path, help="folder for the finished port (default Documents/Palmetto; ~/Palmetto on a Mac "
                                   "whose Documents iCloud syncs)")
     ap.add_argument("--work", type=nonempty_path, help="folder for intermediate files (hundreds of GB; default <out>/work)")
     ap.add_argument("--stages", help="comma list from: " + ",".join(STAGES))
@@ -3240,7 +3240,7 @@ def main() -> int:
     ap.add_argument("--jobs", type=positive_int, default=max(1, (os.cpu_count() or 2) // 2))
     ap.add_argument("--find", action="store_true", help="only list the game copies found on this PC")
     ap.add_argument("--runtime-build", metavar="DIR", type=nonempty_path,
-                    help="a Windows build of runtime/ (gta6rt.exe and gta6rt_tls_host.dll) for the runtime stage "
+                    help="a Windows build of runtime/ (palmetto.exe and palmetto_tls_host.dll) for the runtime stage "
                          "instead of building it (off Windows: instead of the clang-cl + xwin cross-build); "
                          "on Windows, also use vk_pipeline_check.exe from DIR if present")
     ap.add_argument("--wave64-emulate", choices=WAVE64_MODES, default="auto",
@@ -3273,7 +3273,7 @@ def main() -> int:
                          "block; on by itself when the runtime's GPU reports maxPushConstantsSize below what "
                          "the shaders need (144, or 152 with --mesh-compute)")
     ap.add_argument("--no-tui", action="store_true",
-                    help="plain console logs (default when stdout is not a TTY); skip the LEONIDA setup screen "
+                    help="plain console logs (default when stdout is not a TTY); skip the PALMETTO setup screen "
                          "and per-stage log view")
     a = ap.parse_args()
     stages = STAGES
@@ -3355,15 +3355,15 @@ def main() -> int:
             a.f16_interp_fallback = keep_recorded_fallback("--f16-interp-fallback", work)
     if "shaders" in stages:
         if a.bary_fallback:
-            # Command-line precedence: --bary-fallback wins over LEONIDA_BARY_FALLBACK=0.
+            # Command-line precedence: --bary-fallback wins over PALMETTO_BARY_FALLBACK=0.
             pass
         else:
             override = barycentric_fallback_override()
             if override is True:
-                log("shaders: LEONIDA_BARY_FALLBACK=1 forces --bary-fallback")
+                log("shaders: PALMETTO_BARY_FALLBACK=1 forces --bary-fallback")
                 a.bary_fallback = True
             elif override is False:
-                log("shaders: LEONIDA_BARY_FALLBACK=0 forces native barycentrics")
+                log("shaders: PALMETTO_BARY_FALLBACK=0 forces native barycentrics")
                 a.bary_fallback = False
             else:
                 bary_fallback = runtime_gpu_barycentric_fallback()
@@ -3384,11 +3384,11 @@ def main() -> int:
             a.pc_tail_ubo = True
     fallbacks = fallback_flags(a) if "shaders" in stages else ()
     overlap = True
-    a.jobs = leonida_tui.clamp_jobs(a.jobs)
-    use_tui = leonida_tui.tui_eligible(a.no_tui)
+    a.jobs = palmetto_tui.clamp_jobs(a.jobs)
+    use_tui = palmetto_tui.tui_eligible(a.no_tui)
     if use_tui:
-        cfg = leonida_tui.run_setup(a.jobs, default_overlap=True)
-        a.jobs = leonida_tui.clamp_jobs(cfg.jobs)
+        cfg = palmetto_tui.run_setup(a.jobs, default_overlap=True)
+        a.jobs = palmetto_tui.clamp_jobs(cfg.jobs)
         overlap = cfg.overlap
     preflight(stages, work, a.wav, runtime_build, emulate=emulate, keep_emulated=keep_emulated,
               fallbacks=fallbacks, jobs=a.jobs)
@@ -3400,7 +3400,7 @@ def main() -> int:
     build_stages = [s for s in ("shaders", "assets", "runtime", "pipelines") if s in stages]
     if use_tui and build_stages:
         log_dir = os.path.join(work, "logs")
-        with leonida_tui.LeonidaBoard(build_stages, log_dir) as tui_board:
+        with palmetto_tui.PalmettoBoard(build_stages, log_dir) as tui_board:
             tui_board.set_summary(f"build 0% · {', '.join(build_stages)}")
             run_build_stages(stages, game=game, work=work, out=out, v=v, wav=a.wav, jobs=a.jobs,
                              runtime_build=runtime_build, emulate=emulate, keep_emulated=keep_emulated,
@@ -3427,10 +3427,10 @@ def cli() -> int:
     try:
         return main()
     except KeyboardInterrupt:
-        leonida_tui.kill_live_processes()
+        palmetto_tui.kill_live_processes()
         # Board __exit__ usually restored the console; if Ctrl+C hit outside it, clear leftovers.
         try:
-            leonida_tui.restore_console(ansi=leonida_tui.enable_ansi(), leave_alt=True)
+            palmetto_tui.restore_console(ansi=palmetto_tui.enable_ansi(), leave_alt=True)
         except Exception:
             pass
         print("Stopped. Run it again to continue where it left off.", file=sys.stderr)

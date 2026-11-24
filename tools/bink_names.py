@@ -1,6 +1,6 @@
-"""Name the Bink 2 streams of an RPF archive from the game's own mount lists.
+"""Name the Bink 2 streams of an ARC archive from the game's own mount lists.
 
-The RPF9 table of contents is encrypted, so ``bink_index.py`` can only report offsets. The names are still in the
+The ARC9 table of contents is encrypted, so ``bink_index.py`` can only report offsets. The names are still in the
 package: every pack registers its videos in a ``CDataFileMgr__ContentChangeSetDef`` mount list (``core_binks``,
 ``story000_binks``, ...) as ``<filename>$(common)/movies/<folder>/<name>.bk2</filename>``. The archive stores the
 streams of a pack in the order of that list once it is sorted by lowercase path (folder, then file name without
@@ -26,11 +26,11 @@ Each name gets a confidence:
 ``positional`` only the order supports it.
 
 Usage:
-    python -I bink_names.py <movies.rpf | dir | index.csv | index.json> --mount <LIST.xml | common.rpf | dir> [...]
+    python -I bink_names.py <movies.arc | dir | index.csv | index.json> --mount <LIST.xml | common.arc | dir> [...]
                             [--pins pins.csv] [--max-skip N] [--out names.csv|.json]
 
 The source is read with ``bink_index.py`` (an archive or directory is scanned; a CSV or JSON written by
-``bink_index.py --out`` is reused). ``--mount`` takes list files, an archive (``common.rpf``), an ``rpf9_carve.py``
+``bink_index.py --out`` is reused). ``--mount`` takes list files, an archive (``common.arc``), an ``arc9_carve.py``
 directory, or any directory of files; only payloads that mention ``$(common)/movies/`` are used. A list longer than
 one zlib stream is rebuilt whole by ``gamedata_index.py``. The output names game files: it is a local work product and must not be
 committed or attached to an issue. The tests use synthetic headers and lists only.
@@ -95,7 +95,7 @@ def _archive_documents(archive):
 def mount_documents(paths):
     """Byte payloads that may hold mount lists.
 
-    A carve directory (``index.json`` from rpf9_carve.py) and an ``.rpf`` are read as whole XML payloads, so a list
+    A carve directory (``index.json`` from arc9_carve.py) and an ``.arc`` are read as whole XML payloads, so a list
     split over several zlib streams stays in one piece. Any other directory is searched file by file.
     """
     def scan_failed(error):
@@ -105,7 +105,7 @@ def mount_documents(paths):
         if os.path.isdir(path) and os.path.isfile(os.path.join(path, "index.json")):
             for doc in gamedata_xml.carve_documents(path):
                 yield doc["data"]
-        elif os.path.isfile(path) and path.lower().endswith(".rpf"):
+        elif os.path.isfile(path) and path.lower().endswith(".arc"):
             yield from _archive_documents(path)
         elif os.path.isdir(path):
             for root, _dirs, files in os.walk(path, onerror=scan_failed):
@@ -403,7 +403,7 @@ def _write_report_body(fh_or_path, rows, unmatched, summary, json_out=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("source", help="an .rpf archive, a directory, or a bink_index.py CSV/JSON")
+    ap.add_argument("source", help="an .arc archive, a directory, or a bink_index.py CSV/JSON")
     ap.add_argument("--mount", action="append", required=True,
                     help="a mount-list XML, an archive or carve directory holding the lists, or a directory to "
                          "search (repeatable)")

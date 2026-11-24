@@ -1,6 +1,6 @@
 // Tests for the native PE loader. Every image here is built byte by byte, so nothing from the game is needed and
-// nothing is read from the repo: the only files written go to a leonida_loader_test folder in the temporary
-// directory, or in LEONIDA_TEST_DIR when that is set (for machines whose security software blocks the images there).
+// nothing is read from the repo: the only files written go to a palmetto_loader_test folder in the temporary
+// directory, or in PALMETTO_TEST_DIR when that is set (for machines whose security software blocks the images there).
 //
 // What it pins down: a valid image maps exactly as its headers say, and a truncated or corrupt one is rejected with
 // a message instead of being followed out of bounds. The truncation case covers every length of a valid image.
@@ -59,7 +59,7 @@ std::vector<uint8_t> make_image() {
     nt->FileHeader.NumberOfSections = 1;
     nt->FileHeader.SizeOfOptionalHeader = sizeof(IMAGE_OPTIONAL_HEADER64);
     nt->OptionalHeader.Magic = IMAGE_NT_OPTIONAL_HDR64_MAGIC;
-    nt->OptionalHeader.ImageBase = leonida_test::free_image_base(0x140000000);
+    nt->OptionalHeader.ImageBase = palmetto_test::free_image_base(0x140000000);
     nt->OptionalHeader.AddressOfEntryPoint = 0x1000;
     nt->OptionalHeader.SizeOfHeaders = 0x200;
     nt->OptionalHeader.SizeOfImage = 0x2000;
@@ -104,7 +104,7 @@ std::filesystem::path write_image_as(const std::vector<uint8_t>& bytes, const st
 std::vector<uint8_t> make_forwarder_image(const char* target, uint64_t image_base) {
     auto img = make_image();
     std::fill(img.begin() + 0x200, img.begin() + 0x400, uint8_t{0});  // real tables end in a zero descriptor
-    nt_of(img)->OptionalHeader.ImageBase = leonida_test::free_image_base(image_base);
+    nt_of(img)->OptionalHeader.ImageBase = palmetto_test::free_image_base(image_base);
     auto* ed = reinterpret_cast<IMAGE_EXPORT_DIRECTORY*>(img.data() + 0x200);
     ed->Base = 1;
     ed->NumberOfFunctions = 1;
@@ -616,7 +616,7 @@ void test_initialise() {
             pass("initialise calls DllMain for a DLL");
         // __declspec(thread) reads TEB->ThreadLocalStoragePointer[_tls_index] at gs:[58h], which is a different index
         // space from the TlsAlloc slots. The loader writes the OS-assigned module index (reserved through
-        // gta6rt_tls_host.dll) into AddressOfIndex and puts the template copy in that TEB slot, so this reads exactly
+        // palmetto_tls_host.dll) into AddressOfIndex and puts the template copy in that TEB slot, so this reads exactly
         // what mapped __declspec(thread) code would.
         const uint32_t index = *reinterpret_cast<const uint32_t*>(m.base + 0x10A0);
         auto** module_slots = reinterpret_cast<void**>(__readgsqword(0x58));
@@ -852,7 +852,7 @@ void test_process_detach_without_entry() {
     reset_notifications();
     auto first = make_lifecycle_image();
     auto second = make_image();
-    nt_of(second)->OptionalHeader.ImageBase = leonida_test::free_image_base(0x180000000);
+    nt_of(second)->OptionalHeader.ImageBase = palmetto_test::free_image_base(0x180000000);
     nt_of(second)->FileHeader.Characteristics |= IMAGE_FILE_DLL;
     emit_jump_stub(second, 0x200, reinterpret_cast<uint64_t>(&observe_dllmain));
     void* first_base = nullptr;
@@ -1256,7 +1256,7 @@ void test_export_bounds() {
     expect_loads("an export at the image's last byte still loads", last);
 }
 
-// The folder the images go to: leonida_loader_test\<process id> in LEONIDA_TEST_DIR when that is set, otherwise in
+// The folder the images go to: palmetto_loader_test\<process id> in PALMETTO_TEST_DIR when that is set, otherwise in
 // the temporary directory. A folder per run, because security software can hold the previous run's images for a
 // while after they are written (so they can be neither deleted nor overwritten); the fixed parent name is what an
 // exclusion names.
@@ -1264,10 +1264,10 @@ std::filesystem::path work_dir() {
     wchar_t* env = nullptr;
     size_t size = 0;
     std::filesystem::path base;
-    if (_wdupenv_s(&env, &size, L"LEONIDA_TEST_DIR") == 0 && env && *env) base = env;
+    if (_wdupenv_s(&env, &size, L"PALMETTO_TEST_DIR") == 0 && env && *env) base = env;
     std::free(env);
     if (base.empty()) base = std::filesystem::temp_directory_path();
-    return base / "leonida_loader_test" / std::to_string(GetCurrentProcessId());
+    return base / "palmetto_loader_test" / std::to_string(GetCurrentProcessId());
 }
 
 // Security software can scan each file that looks like an executable as it is written, and hold it while it does:
@@ -1308,7 +1308,7 @@ std::string written_images_blocked() {
     return {};
 }
 
-// A DLL Windows' own loader accepts (LEONIDA_COMPAT_DIR loads with LoadLibraryExW, not with rt::Loader): no entry
+// A DLL Windows' own loader accepts (PALMETTO_COMPAT_DIR loads with LoadLibraryExW, not with rt::Loader): no entry
 // point, no imports, one export "Answer" (ordinal 1) whose code returns 42.
 std::vector<uint8_t> make_os_dll(uint64_t image_base) {
     auto img = make_image();
@@ -1316,7 +1316,7 @@ std::vector<uint8_t> make_os_dll(uint64_t image_base) {
     auto* nt = nt_of(img);
     nt->FileHeader.Characteristics = IMAGE_FILE_EXECUTABLE_IMAGE | IMAGE_FILE_DLL | IMAGE_FILE_LARGE_ADDRESS_AWARE;
     auto& oh = nt->OptionalHeader;
-    oh.ImageBase = leonida_test::free_image_base(image_base);
+    oh.ImageBase = palmetto_test::free_image_base(image_base);
     oh.SectionAlignment = 0x1000;
     oh.FileAlignment = 0x200;
     oh.MajorOperatingSystemVersion = 6;
@@ -1347,14 +1347,14 @@ std::vector<uint8_t> make_os_dll(uint64_t image_base) {
     return img;
 }
 
-// An importer of `dll`!`symbol` bound under LEONIDA_COMPAT_DIR = `compat` (empty = unset). Returns its one record and
+// An importer of `dll`!`symbol` bound under PALMETTO_COMPAT_DIR = `compat` (empty = unset). Returns its one record and
 // writes the IAT slot to `bound`.
 rt::ImportRecord bind_with_compat(const std::filesystem::path& compat, const char* dll, const char* symbol,
                                   void*& bound) {
-    if (compat.empty()) SetEnvironmentVariableW(L"LEONIDA_COMPAT_DIR", nullptr);
-    else SetEnvironmentVariableW(L"LEONIDA_COMPAT_DIR", compat.c_str());
+    if (compat.empty()) SetEnvironmentVariableW(L"PALMETTO_COMPAT_DIR", nullptr);
+    else SetEnvironmentVariableW(L"PALMETTO_COMPAT_DIR", compat.c_str());
     struct Reset {
-        ~Reset() { SetEnvironmentVariableW(L"LEONIDA_COMPAT_DIR", nullptr); }
+        ~Reset() { SetEnvironmentVariableW(L"PALMETTO_COMPAT_DIR", nullptr); }
     } reset;
     rt::Loader loader(g_dir);
     rt::Module& m = loader.load(write_image(make_import_image(dll, symbol)));
@@ -1372,13 +1372,13 @@ void test_compat_modules() {
     try {
         void* bound = nullptr;
         {
-            const char* what = "without LEONIDA_COMPAT_DIR an import with no shim stays unimplemented";
+            const char* what = "without PALMETTO_COMPAT_DIR an import with no shim stays unimplemented";
             auto r = bind_with_compat({}, "testcompat.dll", "Answer", bound);
             if (r.binding != rt::Binding::Unimplemented) failed(what, "it was bound");
             else pass(what);
         }
         {
-            const char* what = "LEONIDA_COMPAT_DIR binds an import to the drop-in DLL's export, and it runs";
+            const char* what = "PALMETTO_COMPAT_DIR binds an import to the drop-in DLL's export, and it runs";
             auto r = bind_with_compat(compat, "TestCompat.dll", "Answer", bound);
             HMODULE h = GetModuleHandleW(dll_path.c_str());
             auto expected = h ? reinterpret_cast<void*>(GetProcAddress(h, "Answer")) : nullptr;
@@ -1412,12 +1412,12 @@ void test_compat_modules() {
                 bind_with_compat(bad, "testcompat.dll", "Answer", bound);
                 failed(what, "the load succeeded");
             } catch (const std::exception& e) {
-                if (std::string(e.what()).find("LEONIDA_COMPAT_DIR") == std::string::npos) failed(what, e.what());
+                if (std::string(e.what()).find("PALMETTO_COMPAT_DIR") == std::string::npos) failed(what, e.what());
                 else pass(what);
             }
         }
     } catch (const std::exception& e) {
-        failed("LEONIDA_COMPAT_DIR", e.what());
+        failed("PALMETTO_COMPAT_DIR", e.what());
     }
     // Loaders keep compat DLLs for the process lifetime; drop the references so the work folder can be removed.
     for (const auto& p : {dll_path, compat / "testshim.dll"})
@@ -1440,7 +1440,7 @@ int main() {
         if (const std::string why = written_images_blocked(); !why.empty()) {
             std::printf("FAIL  PE images written to %s are not readable straight away: %s.\n"
                         "      Security software that scans newly written executable files does this. Exclude %s\n"
-                        "      from scanning, or set LEONIDA_TEST_DIR to a folder it does not scan.\n",
+                        "      from scanning, or set PALMETTO_TEST_DIR to a folder it does not scan.\n",
                         g_dir.string().c_str(), why.c_str(), g_dir.parent_path().string().c_str());
             std::filesystem::remove_all(g_dir, ec);
             return 1;

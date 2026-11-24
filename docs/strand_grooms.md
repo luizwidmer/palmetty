@@ -1,6 +1,6 @@
 # GPU Strand Grooms (`smh`)
 
-Hair, beards, brows, lashes, body hair, and animal fur in the Xbox Series build are not authored as static
+Hair, beards, brows, lashes, body hair, and animal fur in the target console build are not authored as static
 triangle drawables. Each such item's `.#dr` drawable is a one-triangle stub, while the hair geometry is stored
 separately as a **groom LOD resource** consumed by the `smh_*` compute and strand-rendering shaders.
 
@@ -72,7 +72,7 @@ placement sets of one groom, generated alike and drawn together:
 
 ## Binary container and system page layout
 
-On disk inside RPF9 archives (see [rpf.md](rpf.md)), each groom LOD is stored as a native RAGE resource: a
+On disk inside ARC9 archives (see [arc.md](arc.md)), each groom LOD is stored as a native RAGE resource: a
 16-byte all-zero prefix on a 16-byte boundary followed by one zlib-compressed **system page** (464 to 672 bytes
 inflated), padded to a 16-byte boundary, followed by one or more 16-byte-aligned zlib-compressed chunks that
 concatenate to the **GPU asset buffer**.
@@ -180,8 +180,8 @@ totals remain stable. Because guides are what `smh_pose_*` and `smh_sim_*` skin 
 simulation cost; any distance reduction in strand count (`+0x10c`/`+0x104`) or points per strand (`+0x54` bits
 24–31) is controlled by runtime game code rather than stored per LOD.
 
-Entries inside the nested groom archive (`packs.rpf`, offset `0xf10fb000`) sort in **item-name order**. Most LOD
-chains are contiguous, but **`396` split assets** in `packs.rpf` enclose **`413` inner assets** (`276` in scalp
+Entries inside the nested groom archive (`packs.arc`, offset `0xf10fb000`) sort in **item-name order**. Most LOD
+chains are contiguous, but **`396` split assets** in `packs.arc` enclose **`413` inner assets** (`276` in scalp
 hair, `48` in story-character grooms, `24` in beards, `26` in animals, and `39` across other blocks): the outer
 asset's LOD 0 appears first, followed by one or more inner assets whose names share the outer asset's prefix,
 followed by the outer asset's LODs 1..3. `tools/smh_groom.py` rejoins split chains when `nodes_per_guide`,
@@ -260,12 +260,12 @@ For each unculled strand on triangle `(g0, g1, g2)` with weights `(b0, b1, b2)`:
 ## Measured corpus census
 
 Aggregate counts measured with `python -I tools/smh_groom.py census` across the two package archives that hold
-groom resources (other archives such as `data.rpf`, `story000`, and `shared_minigame000` hold none):
+groom resources (other archives such as `data.arc`, `story000`, and `shared_minigame000` hold none):
 
 | Archive | Groom assets | LOD resources | Decode errors | GPU buffer bytes | Class 0 strands | Class 1 strands |
 |---|---:|---:|---:|---:|---:|---:|
-| `packs.rpf` | 5,741 | 20,010 | 0 | 902,231,288 | 77,123,314 | 35,359,612 |
-| `core_restofworld.rpf` | 10 | 36 | 0 | 225,568 | 3,099 | 5,596 |
+| `packs.arc` | 5,741 | 20,010 | 0 | 902,231,288 | 77,123,314 | 35,359,612 |
+| `core_restofworld.arc` | 10 | 36 | 0 | 225,568 | 3,099 | 5,596 |
 | **Total** | **5,751** | **20,046** | **0** | **902,456,856** | **77,126,413** | **35,365,208** |
 
 Additional corpus-wide properties across all 20,046 decoded LODs and 5,751 LOD 0 assets:
@@ -278,9 +278,9 @@ Additional corpus-wide properties across all 20,046 decoded LODs and 5,751 LOD 0
   assets; summing `tri_count[:, 1]` equals `+0xd4` in 3,158 / 5,751 LOD 0 assets (confirming class 1 placement
   uses the four additional shader placement modes `smh_gen_2`, `_4`, `_8`, and `_16`).
 - **System page metadata**: `425` distinct `+0xc8` style preset hashes (`0x74792000` in 968 grooms), `30`
-  distinct `+0xcc` part class hashes, and `2,457` / `5,741` `packs.rpf` assets (including child-rig hair
+  distinct `+0xcc` part class hashes, and `2,457` / `5,741` `packs.arc` assets (including child-rig hair
   grooms) with unset `+0x50..+0x6f` secondary bounds floats (`0x7f7fffff` / `0xff7fffff`).
-- **Split chains**: `396` split assets enclosing `413` inner assets in `packs.rpf`.
+- **Split chains**: `396` split assets enclosing `413` inner assets in `packs.arc`.
 - **Optional arrays**: `node_4` / `node_2` appear together in 12,101 LODs; `ext_18` / `ext_1c` appear together
   in 10,684 LODs; `ext_24` / `direction` appear together in 5,718 LODs; `+0x3c` is non-zero in 10,756 LODs;
   header `+0x2c` is `0x0001ffff` in 39 LODs (`0xffffffff` in all other 20,007 LODs).
@@ -297,7 +297,7 @@ Additional corpus-wide properties across all 20,046 decoded LODs and 5,751 LOD 0
 | Rest-pose strand shape and length trimming | Modelled | Barycentric blend of three guides trimmed via `+0x60` PCG length variation; omits runtime style record (clump/curl/frizz/region mask), length texture, skinning, and simulation |
 | Class 1 strand scattering | Approximate | Class 1 total is exact; the four placement modes (`smh_gen_2`, `_4`, `_8`, `_16`) are not yet ported |
 | Optional arrays `ext_18`, `ext_1c`, `ext_24`, `node_4`, `node_2`, `+0x3c`, `tail` | Undecoded | Spans are parsed and reported; per-field semantics remain open |
-| Groom-to-item name linking | Partial / encrypted TOC | Groom resources store no per-item marker or name hash, and the nested RPF9 file table is encrypted (see [rpf.md](rpf.md) and [character_models.md](character_models.md)) |
+| Groom-to-item name linking | Partial / encrypted TOC | Groom resources store no per-item marker or name hash, and the nested ARC9 file table is encrypted (see [arc.md](arc.md) and [character_models.md](character_models.md)) |
 
 ## CLI usage (`tools/smh_groom.py`)
 
@@ -307,10 +307,10 @@ primitives from `tools/glb_writer.py`. Synthetic unit tests live in `tests/test_
 ```powershell
 # Inspect a carved .smh file or an archive member at a byte offset
 python -I tools/smh_groom.py inspect <file.smh> --json
-python -I tools/smh_groom.py inspect <archive.rpf> --offset 0x1000
+python -I tools/smh_groom.py inspect <archive.arc> --offset 0x1000
 
 # Run an aggregate census over one or more archives, carved .smh files, or directories
-python -I tools/smh_groom.py census <archive.rpf> --json
+python -I tools/smh_groom.py census <archive.arc> --json
 
 # Export a groom to glTF 2.0 binary (.glb) as 3-sided tubes, flat ribbons, LINES, or LINE_STRIP
 python -I tools/smh_groom.py export-glb <file.smh> out_tubes.glb --geometry tubes --strands 6000

@@ -91,7 +91,7 @@ class TestAcpHalAbi(unittest.TestCase):
         self.assertIn("ApuCreateHeap", content)
 
     def test_cmakelists_and_fallback_register_acphal(self):
-        """CMakeLists.txt and build_runtime.ps1 must both register acphal.cpp in gta6rt."""
+        """CMakeLists.txt and build_runtime.ps1 must both register acphal.cpp in palmetto."""
         with open(self.cmakelists, "r", encoding="utf-8") as f:
             cmake = f.read()
         self.assertIn("shims/acphal.cpp", cmake)

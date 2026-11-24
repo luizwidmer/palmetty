@@ -1,5 +1,5 @@
 using System.Buffers.Binary;
-using RpfPreview.Core;
+using ArcPreview.Core;
 
 Expect([], 4, "unrecognized-header");
 Expect([], RageModelDecoder.MaxGraphicsBytes + 1, "graphics-size-limit");
@@ -19,7 +19,7 @@ Expect(header, 16, "invalid-or-unsupported-layout");
 Console.WriteLine("Model decode diagnostic smoke tests passed.");
 
 // Util.WriteAtomic: outputs appear under their final name only once complete.
-string dir = Directory.CreateTempSubdirectory("rpf9dump-test").FullName;
+string dir = Directory.CreateTempSubdirectory("arc9dump-test").FullName;
 try
 {
     string path = Path.Combine(dir, "a.dds");
@@ -50,12 +50,12 @@ Console.WriteLine("Atomic write tests passed.");
 
 // Scan counts round-trip through the index cache's coverage text, including older culture-formatted caches.
 Check(ScanCounts.Candidates(ScanCounts.Coverage(183801, 149811)) == 183801, "invariant coverage");
-Check(ScanCounts.Candidates("rpf9dump full scan, 183,801 candidates, 149,811 recovered") == 183801, "comma-grouped coverage");
-Check(ScanCounts.Candidates("rpf9dump full scan, 183\u00A0801 candidates, 149\u00A0811 recovered") == 183801, "space-grouped coverage");
+Check(ScanCounts.Candidates("arc9dump full scan, 183,801 candidates, 149,811 recovered") == 183801, "comma-grouped coverage");
+Check(ScanCounts.Candidates("arc9dump full scan, 183\u00A0801 candidates, 149\u00A0811 recovered") == 183801, "space-grouped coverage");
 // Every culture's N0 output must read back (de-CH uses U+2019, ar-* U+066C, nqo U+060C, ff-Adlm U+2E41).
 foreach (var culture in System.Globalization.CultureInfo.GetCultures(System.Globalization.CultureTypes.AllCultures))
 {
-    string old = string.Format(culture, "rpf9dump full scan, {0:N0} candidates, {1:N0} recovered", 183801, 149811);
+    string old = string.Format(culture, "arc9dump full scan, {0:N0} candidates, {1:N0} recovered", 183801, 149811);
     Check(ScanCounts.Candidates(old) == 183801, "coverage written under " + culture.Name);
 }
 Check(ScanCounts.Candidates("App scan of the first 16 MiB") is null, "coverage written by another tool");
@@ -83,7 +83,7 @@ Console.WriteLine("Mesh key tests passed.");
         deflate.Write(system);
     byte[] zblock = compressed.ToArray();
 
-    string segmentDir = Directory.CreateTempSubdirectory("rpf9dump-segments").FullName;
+    string segmentDir = Directory.CreateTempSubdirectory("arc9dump-segments").FullName;
     try
     {
         string path = Path.Combine(segmentDir, "window.bin");
@@ -118,13 +118,13 @@ Console.WriteLine("Mesh key tests passed.");
 }
 Console.WriteLine("Recovered segment tests passed.");
 
-// Only a full scan replaces rpf9dump's own: rpf9-explorer saves partial model indexes while indexing and on cancel.
+// Only a full scan replaces arc9dump's own: arc9-explorer saves partial model indexes while indexing and on cancel.
 Check(!ScanCounts.IsFullScan(Index("Dictionary-aware model scan in progress \u00B7 1,001/183,801 containers validated.", false)), "GUI index saved while indexing");
 Check(!ScanCounts.IsFullScan(Index("Dictionary-aware model scan canceled. Validated models are retained; discovery will resume on reopen.", false)), "GUI index saved on cancel");
 Check(ScanCounts.IsFullScan(Index("Full 1,234,567-byte model-container scan \u00B7 149,811 supported models including drawable dictionary children.", true)), "GUI index marked complete");
-Check(ScanCounts.IsFullScan(Index(ScanCounts.Coverage(183801, 149811), true)), "rpf9dump index");
-Check(ScanCounts.IsFullScan(Index(ScanCounts.Coverage(183801, 149811), false)), "rpf9dump index saved without the complete mark");
-Check(ScanCounts.IsFullScan(Index(string.Format(System.Globalization.CultureInfo.GetCultureInfo("de-CH"), "rpf9dump full scan, {0:N0} candidates, {1:N0} recovered", 183801, 149811), false)), "culture-formatted rpf9dump index");
+Check(ScanCounts.IsFullScan(Index(ScanCounts.Coverage(183801, 149811), true)), "arc9dump index");
+Check(ScanCounts.IsFullScan(Index(ScanCounts.Coverage(183801, 149811), false)), "arc9dump index saved without the complete mark");
+Check(ScanCounts.IsFullScan(Index(string.Format(System.Globalization.CultureInfo.GetCultureInfo("de-CH"), "arc9dump full scan, {0:N0} candidates, {1:N0} recovered", 183801, 149811), false)), "culture-formatted arc9dump index");
 Check(!ScanCounts.IsFullScan(null), "no cached index");
 Console.WriteLine("Cached index tests passed.");
 
@@ -134,7 +134,7 @@ static void Check(bool ok, string what)
 }
 
 static RecoveryIndexCache.CachedIndex Index(string coverage, bool complete) =>
-    new("rpfpreview-payload-index/models/4", "models", "levels.rpf", 0, 0, "", coverage, []) { IsComplete = complete };
+    new("arcpreview-payload-index/models/4", "models", "levels.arc", 0, 0, "", coverage, []) { IsComplete = complete };
 
 static void Expect(ReadOnlySpan<byte> system, int graphicsBytes, string expected)
 {

@@ -1,4 +1,4 @@
-"""Measure the map lights and the vehicle lane graph in the 0x7a world resources of an RPF9 archive.
+"""Measure the map lights and the vehicle lane graph in the 0x7a world resources of an ARC9 archive.
 
 Both live in the same self-describing ``0x7a`` resources as the map placements (``docs/world.md``), so this reuses
 ``world_census.assemble`` to inflate and join each resource and ``world_index`` to read its header. Every field is
@@ -22,7 +22,7 @@ Member names: the ones listed as joaat-verified in ``docs/world_lights_paths.md`
 the engine names; the others in ``M`` are descriptive labels for hashes whose names are not recovered.
 
 Usage:
-    python -I world_lights_paths.py <levels.rpf> [--out FILE] [--jobs N] [--start N] [--limit BYTES]
+    python -I world_lights_paths.py <levels.arc> [--out FILE] [--jobs N] [--start N] [--limit BYTES]
                                     [--entities FILE] [--lights-out FILE]
 
 The summary has counts, value ranges and hashes only. ``--lights-out`` writes one JSON line per placed light
@@ -637,7 +637,7 @@ def scan(path, jobs=1, start=None, limit=None, lights_out=False):
     if head[:4] == b"9FPR":
         if len(head) < 8:
             # unpack_from on the data-start word would raise struct.error; a truncated header is a usage error.
-            raise ValueError(f"the RPF9 header is {len(head)} bytes, the format needs 8")
+            raise ValueError(f"the ARC9 header is {len(head)} bytes, the format needs 8")
         data_start = struct.unpack_from("<I", head, 4)[0]
     else:
         data_start = 0
@@ -849,7 +849,7 @@ def main(argv=None):
                 ap.error("%s must use a different path than %s" % (rname, iname))
     try:
         total = scan(a.archive, a.jobs, a.start, a.limit, bool(a.lights_out))
-    except ValueError as e:  # a truncated RPF9 header: one error line, not a struct.error traceback
+    except ValueError as e:  # a truncated ARC9 header: one error line, not a struct.error traceback
         print(f"ERROR: {a.archive}: {e}", file=sys.stderr)
         return 2
     try:

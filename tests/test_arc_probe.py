@@ -1,6 +1,6 @@
-"""Tests for tools/rpf_probe.py, built from synthetic archive headers (no game data).
+"""Tests for tools/arc_probe.py, built from synthetic archive headers (no game data).
 
-    python -I tests/test_rpf_probe.py
+    python -I tests/test_arc_probe.py
 """
 import contextlib
 import errno
@@ -20,8 +20,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def load_module():
-    path = os.path.join(ROOT, "tools", "rpf_probe.py")
-    spec = importlib.util.spec_from_file_location("rpf_probe_under_test", path)
+    path = os.path.join(ROOT, "tools", "arc_probe.py")
+    spec = importlib.util.spec_from_file_location("arc_probe_under_test", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -31,7 +31,7 @@ probe = load_module()
 
 
 def archive_bytes(version=b"4FPR", words=(0x10, 0x20, 0x30, 0x40), pad_to=None, tail=b""):
-    """Little-endian 'RPF4' magic, four header words, then optional padding and payload."""
+    """Little-endian 'ARC4' magic, four header words, then optional padding and payload."""
     data = version + struct.pack("<4I", *words)
     if pad_to is not None and len(data) < pad_to:
         data += b"\x00" * (pad_to - len(data))
@@ -58,7 +58,7 @@ class ProbeTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.dir = tmp.name
 
-    def write(self, data, name="a.rpf"):
+    def write(self, data, name="a.arc"):
         path = os.path.join(self.dir, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as f:
@@ -67,18 +67,18 @@ class ProbeTests(unittest.TestCase):
 
     def test_version_and_header_words(self):
         row = probe.probe(self.write(archive_bytes(words=(0x0, 0xFFFFFFFF, 0x1234, 0x10))))
-        self.assertEqual(row["version"], "RPF4")
+        self.assertEqual(row["version"], "ARC4")
         self.assertEqual(row["header_words"], ["0x0", "0xffffffff", "0x1234", "0x10"])
 
     def test_natural_order_magic_is_not_a_version(self):
-        self.assertEqual(probe.probe(self.write(b"RPF4" + b"\x00" * 16))["version"], None)
+        self.assertEqual(probe.probe(self.write(b"ARC4" + b"\x00" * 16))["version"], None)
 
     def test_other_magic_has_no_version(self):
         self.assertEqual(probe.probe(self.write(b"DDS " + b"\x00" * 30))["version"], None)
 
     def test_short_file_has_no_words(self):
         row = probe.probe(self.write(b"4FPR" + b"\x00" * 4))
-        self.assertEqual(row["version"], "RPF4")
+        self.assertEqual(row["version"], "ARC4")
         self.assertEqual(row["header_words"], [])
         self.assertEqual(row["head_entropy"], 0.0)
         self.assertFalse(row["looks_encrypted"])
@@ -111,7 +111,7 @@ class MainTests(unittest.TestCase):
         self.tmp = tmp.name
         self.game = os.path.join(self.tmp, "game")
         os.makedirs(self.game)
-        self.out = os.path.join(self.tmp, "reports", "rpf.json")
+        self.out = os.path.join(self.tmp, "reports", "arc.json")
 
     def write(self, rel, data):
         path = os.path.join(self.game, rel)
@@ -122,7 +122,7 @@ class MainTests(unittest.TestCase):
 
     def run_main(self):
         out = io.StringIO()
-        with mock.patch("sys.argv", ["rpf_probe.py", self.game, "--out", self.out]), contextlib.redirect_stdout(out):
+        with mock.patch("sys.argv", ["arc_probe.py", self.game, "--out", self.out]), contextlib.redirect_stdout(out):
             self.assertEqual(probe.main(), 0)
         return out.getvalue()
 
@@ -130,37 +130,37 @@ class MainTests(unittest.TestCase):
         with open(self.out, encoding="utf-8") as f:
             return json.load(f)
 
-    def test_collects_rpf_files_recursively_and_sorts_by_size(self):
-        small = self.write("a.rpf", archive_bytes())
-        large = self.write("sub/b.RPF", archive_bytes(pad_to=4096))
+    def test_collects_arc_files_recursively_and_sorts_by_size(self):
+        small = self.write("a.arc", archive_bytes())
+        large = self.write("sub/b.ARC", archive_bytes(pad_to=4096))
         self.write("sub/notes.txt", b"ignored")
         out = self.run_main()
         rows = self.rows()
-        self.assertEqual([os.path.basename(r["file"]) for r in rows], ["b.RPF", "a.rpf"])
+        self.assertEqual([os.path.basename(r["file"]) for r in rows], ["b.ARC", "a.arc"])
         self.assertEqual(os.path.normpath(rows[0]["file"]), os.path.normpath(large))
         self.assertEqual(os.path.normpath(rows[1]["file"]), os.path.normpath(small))
         self.assertIn("2 archives", out)
-        self.assertIn("'RPF4': 2", out)
+        self.assertIn("'ARC4': 2", out)
 
     def test_equal_sized_archives_are_sorted_by_path(self):
-        self.write("z.rpf", archive_bytes())
-        self.write("a.rpf", archive_bytes())
-        with mock.patch.object(probe.os, "walk", return_value=[(self.game, [], ["z.rpf", "a.rpf"])]):
+        self.write("z.arc", archive_bytes())
+        self.write("a.arc", archive_bytes())
+        with mock.patch.object(probe.os, "walk", return_value=[(self.game, [], ["z.arc", "a.arc"])]):
             self.run_main()
 
-        self.assertEqual([os.path.basename(row["file"]) for row in self.rows()], ["a.rpf", "z.rpf"])
+        self.assertEqual([os.path.basename(row["file"]) for row in self.rows()], ["a.arc", "z.arc"])
 
     def test_creates_the_output_directory(self):
-        self.write("a.rpf", archive_bytes())
+        self.write("a.arc", archive_bytes())
         self.run_main()
         self.assertTrue(os.path.isfile(self.out))
 
     @unittest.skipIf(os.name == "nt", "POSIX permission bits")
     def test_refresh_preserves_private_report_permissions(self):
-        self.write("a.rpf", archive_bytes())
+        self.write("a.arc", archive_bytes())
         self.run_main()
         os.chmod(self.out, 0o600)
-        self.write("b.rpf", archive_bytes())
+        self.write("b.arc", archive_bytes())
         self.run_main()
         self.assertEqual(len(self.rows()), 2)
         self.assertEqual(stat.S_IMODE(os.stat(self.out).st_mode), 0o600)
@@ -173,7 +173,7 @@ class MainTests(unittest.TestCase):
     def assert_input_refused(self, destination, archive):
         with open(archive, "rb") as f:
             before = f.read()
-        script = os.path.join(ROOT, "tools", "rpf_probe.py")
+        script = os.path.join(ROOT, "tools", "arc_probe.py")
         result = subprocess.run(
             [sys.executable, "-I", script, self.game, "--out", destination],
             capture_output=True, text=True, timeout=30,
@@ -186,21 +186,21 @@ class MainTests(unittest.TestCase):
             self.assertEqual(f.read(), before)
 
     def test_report_cannot_replace_an_input_archive(self):
-        archive = self.write("a.rpf", archive_bytes())
+        archive = self.write("a.arc", archive_bytes())
         self.assert_input_refused(archive, archive)
 
     def test_report_cannot_replace_a_nested_archive(self):
-        archive = self.write("sub/a.RPF", archive_bytes())
+        archive = self.write("sub/a.ARC", archive_bytes())
         self.assert_input_refused(archive, archive)
 
     def test_report_cannot_replace_a_normalized_input_path(self):
-        archive = self.write("a.rpf", archive_bytes())
+        archive = self.write("a.arc", archive_bytes())
         os.mkdir(os.path.join(self.game, "sub"))
-        destination = os.path.join(self.game, "sub", "..", "a.rpf")
+        destination = os.path.join(self.game, "sub", "..", "a.arc")
         self.assert_input_refused(destination, archive)
 
     def test_report_cannot_replace_a_hard_link_to_an_archive(self):
-        archive = self.write("a.rpf", archive_bytes())
+        archive = self.write("a.arc", archive_bytes())
         destination = os.path.join(self.tmp, "alias.json")
         try:
             os.link(archive, destination)
@@ -210,7 +210,7 @@ class MainTests(unittest.TestCase):
         self.assertTrue(os.path.samefile(archive, destination))
 
     def test_report_cannot_replace_a_symlink_to_an_archive(self):
-        archive = self.write("a.rpf", archive_bytes())
+        archive = self.write("a.arc", archive_bytes())
         destination = os.path.join(self.tmp, "alias.json")
         try:
             os.symlink(archive, destination)
@@ -220,18 +220,18 @@ class MainTests(unittest.TestCase):
         self.assertTrue(os.path.islink(destination))
 
     def test_report_cannot_replace_the_target_of_a_scanned_symlink(self):
-        archive = os.path.join(self.tmp, "external.rpf")
+        archive = os.path.join(self.tmp, "external.arc")
         with open(archive, "wb") as f:
             f.write(archive_bytes())
         try:
-            os.symlink(archive, os.path.join(self.game, "linked.rpf"))
+            os.symlink(archive, os.path.join(self.game, "linked.arc"))
         except (OSError, NotImplementedError) as e:
             self.skipTest(f"symlinks unavailable: {e}")
         self.assert_input_refused(archive, archive)
 
     def test_existing_unrelated_report_can_be_replaced(self):
         original = archive_bytes()
-        archive = self.write("a.rpf", original)
+        archive = self.write("a.arc", original)
         os.makedirs(os.path.dirname(self.out))
         with open(self.out, "w", encoding="utf-8") as f:
             f.write("previous report\n")
@@ -254,7 +254,7 @@ class MainTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "posix", "requires a POSIX file size limit")
     def test_failed_write_preserves_the_existing_report(self):
-        self.write("demo.rpf", b"9FPR" + struct.pack("<I", 16) + bytes(32))
+        self.write("demo.arc", b"9FPR" + struct.pack("<I", 16) + bytes(32))
         previous = b'{"previous": true}'
         out_dir = os.path.dirname(self.out)
         os.makedirs(out_dir)
@@ -271,7 +271,7 @@ signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
 resource.setrlimit(resource.RLIMIT_FSIZE, (32, 32))
 runpy.run_path(sys.argv.pop(1), run_name="__main__")
 """
-        script = os.path.join(ROOT, "tools", "rpf_probe.py")
+        script = os.path.join(ROOT, "tools", "arc_probe.py")
         result = subprocess.run(
             [sys.executable, "-I", "-c", limited_probe, script, self.game, "--out", self.out],
             capture_output=True, text=True,
@@ -286,22 +286,22 @@ runpy.run_path(sys.argv.pop(1), run_name="__main__")
         self.assertIn(self.out, result.stderr)
 
     def test_failed_scan_preserves_the_existing_report(self):
-        archive = self.write("a.rpf", archive_bytes())
+        archive = self.write("a.arc", archive_bytes())
         self.run_main()
         before = self.rows()
         missing = os.path.join(self.tmp, "missing")
         for source in (missing, archive):
             with self.subTest(source=source):
                 err = io.StringIO()
-                argv = ["rpf_probe.py", source, "--out", self.out]
+                argv = ["arc_probe.py", source, "--out", self.out]
                 with mock.patch("sys.argv", argv), contextlib.redirect_stderr(err):
                     self.assertEqual(probe.main(), 2)
                 self.assertIn(source, err.getvalue())
                 self.assertEqual(self.rows(), before)
 
     def test_unreadable_subdirectory_preserves_the_existing_report(self):
-        self.write("a.rpf", archive_bytes())
-        blocked = os.path.dirname(self.write("blocked/b.rpf", archive_bytes()))
+        self.write("a.arc", archive_bytes())
+        blocked = os.path.dirname(self.write("blocked/b.arc", archive_bytes()))
         self.run_main()
         before = self.rows()
         scandir = os.scandir
@@ -312,7 +312,7 @@ runpy.run_path(sys.argv.pop(1), run_name="__main__")
             return scandir(path)
 
         err = io.StringIO()
-        argv = ["rpf_probe.py", self.game, "--out", self.out]
+        argv = ["arc_probe.py", self.game, "--out", self.out]
         with (mock.patch("sys.argv", argv), mock.patch.object(os, "scandir", side_effect=deny_subdirectory),
               contextlib.redirect_stderr(err)):
             self.assertEqual(probe.main(), 2)
@@ -320,11 +320,11 @@ runpy.run_path(sys.argv.pop(1), run_name="__main__")
         self.assertEqual(self.rows(), before)
 
     def test_directory_out_is_refused_before_scanning_archives(self):
-        self.write("a.rpf", archive_bytes())
+        self.write("a.arc", archive_bytes())
         out_dir = os.path.join(self.tmp, "out_is_a_dir")
         os.mkdir(out_dir)
         err = io.StringIO()
-        argv = ["rpf_probe.py", self.game, "--out", out_dir]
+        argv = ["arc_probe.py", self.game, "--out", out_dir]
         with (mock.patch("sys.argv", argv), mock.patch.object(probe, "probe", wraps=probe.probe) as probe_fn,
               contextlib.redirect_stderr(err)):
             self.assertEqual(probe.main(), 2)
@@ -333,7 +333,7 @@ runpy.run_path(sys.argv.pop(1), run_name="__main__")
         self.assertEqual(os.listdir(out_dir), [])
 
     def test_symlinked_out_updates_target_in_place(self):
-        self.write("a.rpf", archive_bytes())
+        self.write("a.arc", archive_bytes())
         target = os.path.join(self.tmp, "real_report.json")
         with open(target, "w", encoding="utf-8") as f:
             f.write("[]")

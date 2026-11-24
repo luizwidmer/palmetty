@@ -14,7 +14,7 @@
 #include "indirect_dispatch_count_spv.h"
 #include "vulkan_memory.h"
 
-namespace leonida {
+namespace palmetto {
 
 struct CountedDispatch {
     VkBuffer indirect = VK_NULL_HANDLE;
@@ -197,4 +197,4 @@ private:
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
 };
-}  // namespace leonida
+}  // namespace palmetto

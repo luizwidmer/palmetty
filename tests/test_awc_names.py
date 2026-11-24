@@ -84,7 +84,7 @@ class TestBanks(unittest.TestCase):
             write(os.path.join(tmp, "readme.txt"), "not a bank")
             self.assertEqual(list(A.load_banks(tmp)), ["sub/one"])
             manifest = write(os.path.join(tmp, "audio_manifest.json"), json.dumps(
-                {"src": "audio.rpf", "Count": 2, "Banks": [{"Path": "p/b.awc", "Streams": [{"Id": "%08X" % (A.joaat("x") & A.M29)}]},
+                {"src": "audio.arc", "Count": 2, "Banks": [{"Path": "p/b.awc", "Streams": [{"Id": "%08X" % (A.joaat("x") & A.M29)}]},
                                 {"Path": "p/unreadable.awc", "Streams": None}]}))
             self.assertEqual(A.load_banks(manifest), {"p/b.awc": [A.joaat("x") & A.M29], "p/unreadable.awc": []})
 
@@ -235,7 +235,7 @@ class TestConversations(unittest.TestCase):
         return [b"ZZ_ROOTAU_ABCD\x00" + label + b"\x00" for label in labels]
 
     def carve(self, tmp, streams):
-        """A carve folder: one `<offset>.bin` per stream, laid out at 64 KiB steps as rpf9_carve.py names them."""
+        """A carve folder: one `<offset>.bin` per stream, laid out at 64 KiB steps as arc9_carve.py names them."""
         folder = os.path.join(tmp, "story000")
         os.makedirs(folder)
         for k, data in enumerate(streams):

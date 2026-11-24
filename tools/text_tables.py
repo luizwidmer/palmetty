@@ -25,18 +25,18 @@ or, for Latin scripts, from distinctive letters and common words, and is ``xx`` 
 Chinese ship two variants each; markers split them into ``es-ES``/``es-419`` and ``zh-Hant``/``zh-Hans`` (the plain
 code when a table has no marker).
 
-A table inside a nested RPF9 archive takes its archive's language instead of its own guess. Nested archives are
-``9FPR`` headers at 4 KiB-aligned offsets past 0, found in an ``.rpf`` source or in the archive that an
-``rpf9_carve.py`` directory's ``index.json`` names. An archive's language is the guess most of its tables share
+A table inside a nested ARC9 archive takes its archive's language instead of its own guess. Nested archives are
+``9FPR`` headers at 4 KiB-aligned offsets past 0, found in an ``.arc`` source or in the archive that an
+``arc9_carve.py`` directory's ``index.json`` names. An archive's language is the guess most of its tables share
 (``xx`` left out), when that guess covers more than half of them; otherwise each table keeps its own guess. In
-``data.rpf`` each of the 13 nested archives that hold string tables is one language (docs/text.md). The tables report
+``data.arc`` each of the 13 nested archives that hold string tables is one language (docs/text.md). The tables report
 keeps every table's own guess in ``guess`` and its nested archive's offset in ``archive``.
 
 Usage:
     python -I text_tables.py <source> [<source> ...] [--labels FILE ...]
                              [--dialogue dialogue.csv] [--tables tables.csv] [--strings strings.csv]
 
-A source is an ``rpf9_carve.py`` directory, an ``.rpf`` archive (read through ``gamedata_index.py``; nothing is
+A source is an ``arc9_carve.py`` directory, an ``.arc`` archive (read through ``gamedata_index.py``; nothing is
 written), or files and directories of whole resources. ``--labels`` adds label names (word lists or a
 ``hashdict.py`` JSON) so non-dialogue strings and table groups can be named. Standard library only. The outputs
 quote game text: they are local work products and must not be committed or attached to an issue. The tests use
@@ -61,7 +61,7 @@ from file_mode import published_mode  # noqa: E402
 from hashdict import joaat  # noqa: E402
 
 RESOURCE_MAGIC = b"0DRP"
-RPF9_MAGIC = b"9FPR"
+ARC9_MAGIC = b"9FPR"
 ARCHIVE_ALIGN = 0x1000
 BLOCK = 65536
 BLOB_TAG = 0x10                 # descriptor entry tag of a string blob chunk
@@ -244,7 +244,7 @@ def blobs(source: str):
         src = gamedata_index.DirectorySource(source)
         for off, data in _chains(src.rows, src.read):
             yield source, off, data
-    elif os.path.isfile(source) and source.lower().endswith(".rpf"):
+    elif os.path.isfile(source) and source.lower().endswith(".arc"):
         import gamedata_index
         src = gamedata_index.ArchiveSource(source)
         try:
@@ -267,7 +267,7 @@ def blobs(source: str):
 
 
 def nested_archives(path: str) -> list:
-    """Offsets of the RPF9 archives nested in an archive file, in order.
+    """Offsets of the ARC9 archives nested in an archive file, in order.
 
     A nested archive is a ``9FPR`` header at a 4 KiB-aligned offset past 0 whose data offset (u32 at +4) is at least
     8 and stays inside the file. Only the header's first 8 bytes are read.
@@ -278,13 +278,13 @@ def nested_archives(path: str) -> list:
         if size < 8:
             return starts
         with mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
-            p = m.find(RPF9_MAGIC, 1)
+            p = m.find(ARC9_MAGIC, 1)
             while p != -1:
                 if p % ARCHIVE_ALIGN == 0 and p + 8 <= size:
                     data_off = struct.unpack_from("<I", m, p + 4)[0]
                     if data_off >= 8 and p + data_off <= size:
                         starts.append(p)
-                p = m.find(RPF9_MAGIC, p + 1)
+                p = m.find(ARC9_MAGIC, p + 1)
     return starts
 
 
@@ -304,7 +304,7 @@ def archive_starts(source: str) -> list:
                     if os.path.isfile(candidate):
                         path = candidate
                         break
-    elif os.path.isfile(source) and source.lower().endswith(".rpf"):
+    elif os.path.isfile(source) and source.lower().endswith(".arc"):
         path = source
     if path is None:
         return []
@@ -436,7 +436,7 @@ def _same_output_path(first: str, second: str) -> bool:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("sources", nargs="+", help="rpf9_carve.py directory, .rpf archive, or resource files/dirs")
+    ap.add_argument("sources", nargs="+", help="arc9_carve.py directory, .arc archive, or resource files/dirs")
     ap.add_argument("--labels", action="append", default=[], help="label names: word list or hashdict.py JSON")
     ap.add_argument("--dialogue", help="CSV: wave, key, label, speaker, text per language")
     ap.add_argument("--tables", help="CSV: one row per string table (source, offset, lang, group, counts)")

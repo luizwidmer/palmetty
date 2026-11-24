@@ -1,6 +1,6 @@
 # The console fence's completed-value address (console fence slot 12)
 
-**Status: measured on one machine, 2026-11-24**, against the 1.0.2.1 Xbox Series executable, one `--run` per
+**Status: measured on one machine, 2026-11-24**, against the 1.0.2.1 target console executable, one `--run` per
 configuration of the Vulkan backend with the shader corpus. Nothing here quotes executable bytes, game data, package
 paths or extracted tables: RVAs, structure field offsets, register values, counts and the project's own wording only.
 
@@ -122,7 +122,7 @@ slot 12 with its address. The cell is:
 * published when the value moves through a proxy: console queue slot 16 (`Signal`) refreshes the fence proxy it was
   given, and the fence's own `Signal`/`GetCompletedValue` forwarding refreshes it too;
 * handed to the Vulkan layer's fence dispatcher (`d3d12_com.cpp`, via the registered
-  `leonida_register_fence_value_watcher` hook) when the target has not been reached yet. The dispatcher already wakes on
+  `palmetto_register_fence_value_watcher` hook) when the target has not been reached yet. The dispatcher already wakes on
   a timeline value, so the watch is one enqueued callback that writes the target into the cell when the GPU reaches it.
   This covers a target signalled later by another thread and a console `Signal` that the runtime holds behind pending
   GPU work. The cell only increases (an Xbox fence value is monotonic; `UINT64_MAX` is its top).
@@ -141,15 +141,15 @@ moves the real value into the same cell.
 
 ## 6. The measurement
 
-Same environment as the previous fronts (`LEONIDA_SHADERS=<shader corpus work folder>`, `LEONIDA_D3D12=vulkan`,
-`LEONIDA_SKIP_INT3=1`, `LEONIDA_SEED_GLOBAL=75DF268:D8`), same harness (`tools/boot_report.py`), one boot at a time:
+Same environment as the previous fronts (`PALMETTO_SHADERS=<shader corpus work folder>`, `PALMETTO_D3D12=vulkan`,
+`PALMETTO_SKIP_INT3=1`, `PALMETTO_SEED_GLOBAL=75DF268:D8`), same harness (`tools/boot_report.py`), one boot at a time:
 
 | run | max traced call | outcome |
 |---|---:|---|
 | baseline, tree before this change | **#12087** | stop `game+0x4fb0b03`, `0xc0000005` read at `0x80004001` |
 | slot 12 implemented, diagnostics off | **#6,887,539** | **no exception**; harness verdict `ALIVE 400.2 s`, killed by its 400 s limit |
 
-In the changed boot: `GTA6RT_OK` and `TESTS_BUILT` are green, the proxy mock test passes, and the only failed trace
+In the changed boot: `PALMETTO_OK` and `TESTS_BUILT` are green, the proxy mock test passes, and the only failed trace
 result in the boot is the command-list `Close` counted below (491,037) — no pipeline-creation failure occurs. The
 proxy's own log gives `fence slot 12 (past the public chain) first call` followed by
 `fence slot 12 answered as the address of the completed-value cell (target 0x2, completed 0x2, flags 0x1)`.

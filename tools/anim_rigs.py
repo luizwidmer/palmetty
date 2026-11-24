@@ -1,6 +1,6 @@
-"""Read the rig dictionaries in anim.rpf and join the RBF0 rig-set manager's entries to them (ASSET-20).
+"""Read the rig dictionaries in anim.arc and join the RBF0 rig-set manager's entries to them (ASSET-20).
 
-    python -I tools/anim_rigs.py <package>\\anim.rpf <work>\\anim-rigs.json [--rigs <work>\\rigs.json]
+    python -I tools/anim_rigs.py <package>\\anim.arc <work>\\anim-rigs.json [--rigs <work>\\rigs.json]
 
 A rig dictionary has the clip dictionary's root layout (docs/animation.md, "Clip dictionaries are RAGE
 resources") with `RIG` + a version byte at +0x70 instead of the pack array. Its map is keyed by `joaat32` of a rig
@@ -79,7 +79,7 @@ def _read(path, segments):
 
 
 def scan(path, start=None, limit=None):
-    rows, walk = anim_index.scan_rpf(path, start, limit)
+    rows, walk = anim_index.scan_arc(path, start, limit)
     with open(path, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
         groups, _unresolved, _gaps = anim_clips.group(m, rows)
     stats, dicts = collections.Counter(), []
@@ -146,10 +146,10 @@ def join_rbf0(dicts, rigs):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("archive", help="anim.rpf")
+    ap.add_argument("archive", help="anim.arc")
     ap.add_argument("out", help="output .json (counts and one row per rig dictionary)")
     ap.add_argument("--rigs", help="the JSON anim_index.py --rigs wrote, to resolve the RBF0 entries")
-    ap.add_argument("--start", type=anim_index.offset, help="first byte to scan (default: the RPF data start)")
+    ap.add_argument("--start", type=anim_index.offset, help="first byte to scan (default: the ARC data start)")
     ap.add_argument("--limit", type=anim_index.byte_count, help="number of bytes to scan")
     a = ap.parse_args()
     if os.path.isdir(a.out):

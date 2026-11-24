@@ -2349,7 +2349,7 @@ class Uncompressed2DTest(unittest.TestCase):
         return layout, bytes(expected_payload)
 
     def test_rdna2_sw_64k_d_4bpp_pattern_and_round_trip(self):
-        # Mesa addrlib GFX10_SW_64K_D_RBPLUS_PATINFO (RDNA2/Xbox Series): 4 BPP swaps
+        # Mesa addrlib GFX10_SW_64K_D_RBPLUS_PATINFO (RDNA2/target console): 4 BPP swaps
         # bits 6..7 vs Navi 1x to (3, -3).
         self.assertEqual(
             ttpf.PATTERNS_64K[2],

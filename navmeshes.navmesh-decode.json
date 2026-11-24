@@ -1,6 +1,6 @@
 {
- "input": "navmeshes.rpf",
- "mode": "rpf",
+ "input": "navmeshes.arc",
+ "mode": "arc",
  "start": 1920,
  "end": 6707512496,
  "span": 6707510576,

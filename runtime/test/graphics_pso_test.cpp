@@ -350,7 +350,7 @@ bool write_library(const std::filesystem::path& dir, const std::vector<LibraryEn
 }
 
 bool load_library(testfiles::ScratchDir& scratch, const std::vector<LibraryEntry>& entries,
-                  leonida::ShaderLibrary* library) {
+                  palmetto::ShaderLibrary* library) {
     if (!write_library(scratch.path(), entries)) return false;
     std::string error;
     if (!library->load(scratch.path().string(), &error)) {
@@ -360,17 +360,17 @@ bool load_library(testfiles::ScratchDir& scratch, const std::vector<LibraryEntry
     return true;
 }
 
-const auto kFitsAll = [](const leonida::ShaderEntry&) { return true; };
+const auto kFitsAll = [](const palmetto::ShaderEntry&) { return true; };
 
-std::string hash_of(const Bytes& bytes) { return leonida::sha256_hex(bytes); }
+std::string hash_of(const Bytes& bytes) { return palmetto::sha256_hex(bytes); }
 
 std::string state_hash_of_0x11() { return hash_of(Bytes(28, 0x11)); }
 
 // ---- Tests -------------------------------------------------------------------------------------------------------
 
 void test_resolve_native_stage() {
-    testfiles::ScratchDir scratch("leonida_graphics_pso_resolve");
-    leonida::ShaderLibrary library;
+    testfiles::ScratchDir scratch("palmetto_graphics_pso_resolve");
+    palmetto::ShaderLibrary library;
 
     const Bytes ps_code = fspx_code(0x101);
     const Bytes vs_code = fspx_code(0x202);
@@ -432,8 +432,8 @@ void test_resolve_native_stage() {
 
     // A program without the FSPX prologue: compute_program cannot classify it, but the publication's key is the SHA-256
     // of the bytes as passed, so it resolves by that key.
-    const leonida::ComputeProgram unclassified = leonida::compute_program(raw_only);
-    check(unclassified.kind == leonida::ComputeProgram::Kind::none,
+    const palmetto::ComputeProgram unclassified = palmetto::compute_program(raw_only);
+    check(unclassified.kind == palmetto::ComputeProgram::Kind::none,
           "resolve: the prologue-less program is not FSPX-classifiable");
     why.clear();
     check(pso::resolve_native_stage(raw_only, "ps", library, kFitsAll, &native, &why),
@@ -476,7 +476,7 @@ void test_resolve_native_stage() {
 
     // A vertex stage's entry must be one whose inputs this PSO's layout feeds: `fits` is the caller's test.
     why.clear();
-    check(pso::resolve_native_stage(vs_code, "vs", library, [](const leonida::ShaderEntry&) { return false; }, &native,
+    check(pso::resolve_native_stage(vs_code, "vs", library, [](const palmetto::ShaderEntry&) { return false; }, &native,
                                     &why),
           "resolve: a stage whose entries do not fit is still classified");
     check(native.entry && native.entry->name == "fspx/lib_vs_00002",
@@ -489,20 +489,20 @@ void test_resolve_native_stage() {
 }
 
 void test_pick_entry() {
-    leonida::ShaderEntry unbound;
-    leonida::ShaderEntry bound;
+    palmetto::ShaderEntry unbound;
+    palmetto::ShaderEntry bound;
     bound.binding_count = 2;
-    leonida::ShaderEntry bound2;
+    palmetto::ShaderEntry bound2;
     bound2.binding_count = 3;
-    const std::vector<const leonida::ShaderEntry*> both{&bound, &unbound};
+    const std::vector<const palmetto::ShaderEntry*> both{&bound, &unbound};
     check(pso::pick_entry(both, kFitsAll) == &unbound,
           "pick_entry: an entry with no set-0 bindings wins over an earlier one with bindings");
-    const std::vector<const leonida::ShaderEntry*> fits_first{&bound, &bound2};
-    check(pso::pick_entry(fits_first, [&bound2](const leonida::ShaderEntry& e) { return &e == &bound2; }) == &bound2,
+    const std::vector<const palmetto::ShaderEntry*> fits_first{&bound, &bound2};
+    check(pso::pick_entry(fits_first, [&bound2](const palmetto::ShaderEntry& e) { return &e == &bound2; }) == &bound2,
           "pick_entry: without an unbound entry, the first that fits wins");
-    check(pso::pick_entry(fits_first, [&bound](const leonida::ShaderEntry& e) { return &e == &bound; }) == &bound,
+    check(pso::pick_entry(fits_first, [&bound](const palmetto::ShaderEntry& e) { return &e == &bound; }) == &bound,
           "pick_entry: the first fit wins when several do (only one fits here)");
-    const std::vector<const leonida::ShaderEntry*> none{};
+    const std::vector<const palmetto::ShaderEntry*> none{};
     check(pso::pick_entry(none, kFitsAll) == nullptr, "pick_entry: no candidates gives no entry");
 }
 

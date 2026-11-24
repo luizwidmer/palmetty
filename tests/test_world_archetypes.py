@@ -148,7 +148,7 @@ def scene():
     return defs, m
 
 
-def rpf(parts, start=0x40):
+def arc(parts, start=0x40):
     out = bytearray(start)
     out[:4] = b"9FPR"
     struct.pack_into("<I", out, 4, start)
@@ -310,11 +310,11 @@ class CliTest(unittest.TestCase):
                 f.write(data)
         self.check(self.run_cli(folder))
 
-    def test_rpf9_window(self):
+    def test_arc9_window(self):
         defs, m = scene()
-        path = os.path.join(self.tmp.name, "levels.rpf")
+        path = os.path.join(self.tmp.name, "levels.arc")
         with open(path, "wb") as f:
-            f.write(rpf([defs, m]))
+            f.write(arc([defs, m]))
         self.check(self.run_cli(path))
 
     def cli_error(self, argv):

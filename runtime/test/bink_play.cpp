@@ -1,20 +1,20 @@
-// bink_play: play a Bink 2 stream in a window through the package's own Bink2Scarlett.dll, mapped by rt::Loader (the
+// bink_play: play a Bink 2 stream in a window through the package's own Bink2Console.dll, mapped by rt::Loader (the
 // same path bink_decode_test checks). A local viewing tool for movies carved from your own copy; nothing it reads or
 // shows is written anywhere.
 //
-//   bink_play [NAME | movie.bk2 | archive.rpf@OFFSET] [--game-dir DIR] [--frames N] [--headless] [--loop]
+//   bink_play [NAME | movie.bk2 | archive.arc@OFFSET] [--game-dir DIR] [--frames N] [--headless] [--loop]
 //
 // NAME is a movie's path in the game (Stinger/RSG_STINGER.bk2) or any unique part of it (stinger), looked up in the
-// name table tools/bink_play.py keeps (%LOCALAPPDATA%\Leonida\bink_names.csv); if there is none yet, bink_play runs
-// that tool once to build it. With no movie at all a windowed run plays the Rockstar stinger, so double-clicking
-// the executable plays it. The game folder comes from --game-dir, LEONIDA_GAME_DIR, or the archive the name table
+// name table tools/bink_play.py keeps (%LOCALAPPDATA%\Palmetto\bink_names.csv); if there is none yet, bink_play runs
+// that tool once to build it. With no movie at all a windowed run plays the the publisher stinger, so double-clicking
+// the executable plays it. The game folder comes from --game-dir, PALMETTO_GAME_DIR, or the archive the name table
 // was built from.
 //
-// A movie inside an archive plays where it is: `movies.rpf@OFFSET` hands BinkOpen the archive with
+// A movie inside an archive plays where it is: `movies.arc@OFFSET` hands BinkOpen the archive with
 // BinkSetFileOffset, so nothing is extracted (tools/bink_play.py finds the offset from the movie's name). A relative
 // archive path is taken from the game folder.
 //
-// --game-dir defaults to LEONIDA_GAME_DIR, the movie to LEONIDA_MOVIE. Without a package or a movie it prints
+// --game-dir defaults to PALMETTO_GAME_DIR, the movie to PALMETTO_MOVIE. Without a package or a movie it prints
 // "SKIP (no package/movie)" and exits 77 (CTest skip). --headless decodes without a window (as fast as it can) and
 // prints the decode rate, so CTest can run it; --frames stops after N frames. Each headless decode starts from a
 // frame filled with 0xA5 and fails if it leaves the frame untouched, so a pass means every frame wrote the buffer.
@@ -99,7 +99,7 @@ struct BinkApi {
 
 template <class F> void bind(rt::Module& m, const char* name, F& out) {
     auto it = m.exports.find(name);
-    if (it == m.exports.end()) fatal(std::string("Bink2Scarlett.dll does not export ") + name);
+    if (it == m.exports.end()) fatal(std::string("Bink2Console.dll does not export ") + name);
     out = reinterpret_cast<F>(it->second);
 }
 
@@ -226,7 +226,7 @@ struct NameTable {
 
 std::filesystem::path name_table_path() {
     const std::string base = env("LOCALAPPDATA");
-    return base.empty() ? std::filesystem::path() : std::filesystem::path(base) / "Leonida" / "bink_names.csv";
+    return base.empty() ? std::filesystem::path() : std::filesystem::path(base) / "Palmetto" / "bink_names.csv";
 }
 
 // tools/bink_play.py's table: "# <archive>|<size>|<mtime>", then a header and path,offset,width,height,frames rows.
@@ -266,7 +266,7 @@ bool build_name_table(const std::filesystem::path& game_dir) {
             break;
         }
     if (tool.empty() || game_dir.empty()) return false;
-    std::printf("naming the movies in movies.rpf (about half a minute, once)...\n");
+    std::printf("naming the movies in movies.arc (about half a minute, once)...\n");
     std::fflush(stdout);
     const std::wstring cmd = L"python \"" + tool.wstring() + L"\" --list --game-dir \"" + game_dir.wstring() + L"\"";
     STARTUPINFOW si{sizeof(si)};
@@ -308,7 +308,7 @@ NamedMovie find_named(const NameTable& table, const std::string& name) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string game_dir_arg = env("LEONIDA_GAME_DIR"), movie_arg = env("LEONIDA_MOVIE");
+    std::string game_dir_arg = env("PALMETTO_GAME_DIR"), movie_arg = env("PALMETTO_MOVIE");
     long max_frames = -1;
     bool headless = false, loop = false;
     for (int i = 1; i < argc; ++i) {
@@ -322,7 +322,7 @@ int main(int argc, char** argv) {
         else if (a == "--loop") loop = true;
         else if (!a.empty() && a[0] != '-') movie_arg = a;
         else {
-            std::fprintf(stderr, "usage: bink_play [NAME | movie.bk2 | archive.rpf@OFFSET] [--game-dir DIR] "
+            std::fprintf(stderr, "usage: bink_play [NAME | movie.bk2 | archive.arc@OFFSET] [--game-dir DIR] "
                                  "[--frames N] [--headless] [--loop]\n");
             return 2;
         }
@@ -353,7 +353,7 @@ int main(int argc, char** argv) {
         if (game_dir_arg.empty()) game_dir_arg = table.archive.parent_path().string();
         movie_arg = table.archive.string() + "@" + std::to_string(m.offset);
     }
-    if (game_dir_arg.empty()) fatal("no game folder: pass --game-dir or set LEONIDA_GAME_DIR");
+    if (game_dir_arg.empty()) fatal("no game folder: pass --game-dir or set PALMETTO_GAME_DIR");
 
     const std::filesystem::path game_dir = game_dir_arg;
     std::filesystem::path movie = movie_arg;
@@ -365,8 +365,8 @@ int main(int argc, char** argv) {
         movie = movie_arg.substr(0, at);
         if (movie.is_relative() && !std::filesystem::exists(movie)) movie = game_dir / movie;
     }
-    if (!std::filesystem::is_regular_file(game_dir / "Bink2Scarlett.dll", ec))
-        fatal("the game folder does not contain Bink2Scarlett.dll");
+    if (!std::filesystem::is_regular_file(game_dir / "Bink2Console.dll", ec))
+        fatal("the game folder does not contain Bink2Console.dll");
     if (!std::filesystem::is_regular_file(movie, ec)) fatal("the movie is not a file");
 
     Player player;
@@ -378,10 +378,10 @@ int main(int argc, char** argv) {
 
     try {
         rt::Loader loader(game_dir);
-        rt::Module& dll = loader.load(game_dir / "Bink2Scarlett.dll");
+        rt::Module& dll = loader.load(game_dir / "Bink2Console.dll");
         for (auto& r : dll.imports)
             if (r.binding == rt::Binding::Unimplemented && rt::lower(r.dll).find("xaudio") == std::string::npos)
-                fatal("Bink2Scarlett.dll import " + r.dll + "!" + r.name + " is unimplemented");
+                fatal("Bink2Console.dll import " + r.dll + "!" + r.name + " is unimplemented");
         BinkApi& api = player.api;
         bind(dll, "BinkOpen", api.open);
         bind(dll, "BinkDoFrame", api.do_frame);
@@ -427,7 +427,7 @@ int main(int argc, char** argv) {
         wc.lpfnWndProc = window_proc;
         wc.hInstance = GetModuleHandleW(nullptr);
         wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-        wc.lpszClassName = L"LeonidaBinkPlay";
+        wc.lpszClassName = L"PalmettoBinkPlay";
         RegisterClassW(&wc);
         // Start at up to 1280 wide (or the movie's size if smaller), the movie's aspect ratio.
         const int start_w = (int)std::min<uint32_t>(h.width, 1280);

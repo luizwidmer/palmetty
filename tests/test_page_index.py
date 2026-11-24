@@ -37,9 +37,9 @@ def put_q38(data, table, entries):
         struct.pack_into("<IIQ", data, table + 16 * i, hash_value, size, BASE + target)
 
 
-def make_rpf(path, streams):
+def make_arc(path, streams):
     data = bytearray(0x40)
-    data[0:4] = b"RPF9"
+    data[0:4] = b"ARC9"
     struct.pack_into("<I", data, 4, 0x40)
     offsets = []
     for stream in streams:
@@ -76,9 +76,9 @@ class PageIndexTest(unittest.TestCase):
         put_q38(page, 0x100, [(0x1234, 0x40, 0x60)])
         struct.pack_into("<IIQQII", page, 0x180, 0x1234, 0x999, 0x300, BASE + 0x60, 0x10, 0x30000)
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             out = os.path.join(tmp, "pages.json")
-            offsets = make_rpf(arc, [page])
+            offsets = make_arc(arc, [page])
             run_tool(arc, out)
             with open(out, encoding="utf-8") as f:
                 doc = json.load(f)
@@ -110,16 +110,16 @@ class PageIndexTest(unittest.TestCase):
             self.assertEqual(rows[0]["target_stream"], "0")
 
     def test_q28_null_pointer_record_is_kept_and_the_table_goes_on(self):
-        # The shape 3,511 anim.rpf pages have: a record with a null pointer and its other words set, then more.
+        # The shape 3,511 anim.arc pages have: a record with a null pointer and its other words set, then more.
         page = header(0x200, q28=0x140, q38=0x100, counts=(3, 0, 1, 0))
         put_q38(page, 0x100, [(0x1234, 0x40, 0x60)])
         struct.pack_into("<IIQQII", page, 0x140, 0x1234, 0x11, 0x100, BASE + 0x60, 0x10, 0x10000)
         struct.pack_into("<IIQQII", page, 0x160, 0x2222, 0x22, 0x200, 0, 0x08, 0x20000)
         struct.pack_into("<IIQQII", page, 0x180, 0x3333, 0x33, 0x300, BASE + 0x80, 0x04, 0x30000)
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "null.rpf")
+            arc = os.path.join(tmp, "null.arc")
             out = os.path.join(tmp, "pages.json")
-            make_rpf(arc, [page])
+            make_arc(arc, [page])
             run_tool(arc, out)
             with open(out, encoding="utf-8") as f:
                 doc = json.load(f)
@@ -161,9 +161,9 @@ class PageIndexTest(unittest.TestCase):
         page = header(0x100, q28=0x100, q38=0xC0, counts=(2, 0, 1, 0))
         put_q38(page, 0xC0, [(0x5678, 0x20, 0x60)])
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "late.rpf")
+            arc = os.path.join(tmp, "late.arc")
             out = os.path.join(tmp, "pages.json")
-            make_rpf(arc, [page, b"\xcc" * 0x100])
+            make_arc(arc, [page, b"\xcc" * 0x100])
             run_tool(arc, out)
             with open(out, encoding="utf-8") as f:
                 doc = json.load(f)
@@ -181,9 +181,9 @@ class PageIndexTest(unittest.TestCase):
         put_q38(page, 0xC0, [(0x5678, 0x80, 0x100)])
         cont = b"\xbb" * 0x100
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "cont.rpf")
+            arc = os.path.join(tmp, "cont.arc")
             out = os.path.join(tmp, "pages.json")
-            offsets = make_rpf(arc, [page, cont])
+            offsets = make_arc(arc, [page, cont])
             run_tool(arc, out)
             with open(out, encoding="utf-8") as f:
                 doc = json.load(f)
@@ -204,9 +204,9 @@ class PageIndexTest(unittest.TestCase):
         page = header(0x100, q38=0xC0, counts=(0, 0, 1, 0), page_count=1)
         put_q38(page, 0xC0, [(0x1234, 0x40, 0x60)])
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "single.rpf")
+            arc = os.path.join(tmp, "single.arc")
             out = os.path.join(tmp, "single.json")
-            offsets = make_rpf(arc, [page])
+            offsets = make_arc(arc, [page])
             run_tool(arc, out)
             with open(out, encoding="utf-8") as f:
                 doc = json.load(f)
@@ -225,9 +225,9 @@ class PageIndexTest(unittest.TestCase):
         put_q38(page, 0xC0, [(0x5678, 0x80, 0x100)])
         cont = b"\xbb" * 0x100
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "pair.rpf")
+            arc = os.path.join(tmp, "pair.arc")
             out = os.path.join(tmp, "pair.json")
-            offsets = make_rpf(arc, [page, cont])
+            offsets = make_arc(arc, [page, cont])
             run_tool(arc, out)
             with open(out, encoding="utf-8") as f:
                 doc = json.load(f)
@@ -252,9 +252,9 @@ class PageIndexTest(unittest.TestCase):
         cont[8:24] = table[16:32]
         cont[0x20:0x40] = b"\xcc" * 0x20
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "straddle.rpf")
+            arc = os.path.join(tmp, "straddle.arc")
             out = os.path.join(tmp, "pages.json")
-            make_rpf(arc, [page, bytes(cont)])
+            make_arc(arc, [page, bytes(cont)])
             run_tool(arc, out)
             with open(out, encoding="utf-8") as f:
                 doc = json.load(f)
@@ -276,9 +276,9 @@ class PageIndexTest(unittest.TestCase):
         second = header(0x100, q38=0xC0, counts=(0, 0, 1, 0))
         put_q38(second, 0xC0, [(0x5678, 0x10, 0x60)])
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "nextpage.rpf")
+            arc = os.path.join(tmp, "nextpage.arc")
             out = os.path.join(tmp, "pages.json")
-            offsets = make_rpf(arc, [first, cont, second])
+            offsets = make_arc(arc, [first, cont, second])
             run_tool(arc, out)
             with open(out, encoding="utf-8") as f:
                 doc = json.load(f)
@@ -315,8 +315,8 @@ class PageIndexTest(unittest.TestCase):
 
     def test_bad_arguments_fail_before_the_scan(self):
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "a.rpf")
-            make_rpf(rpf, [header(0x100)])
+            arc = os.path.join(tmp, "a.arc")
+            make_arc(arc, [header(0x100)])
             cases = ((os.path.join(tmp, "out.txt"), (), "must end in .json or .csv"),
                      (os.path.join(tmp, "no_such_folder", "out.json"), (), "is not a folder"),
                      (tmp, (), "is a folder"),
@@ -324,7 +324,7 @@ class PageIndexTest(unittest.TestCase):
                      (os.path.join(tmp, "out.json"), ("--limit", "-5"), "must be at least 1"),
                      (os.path.join(tmp, "out.json"), ("--start", "-1"), "must be 0 or more"))
             for out, extra, message in cases:
-                proc = subprocess.run([sys.executable, "-I", TOOL, rpf, out, "--quiet", *extra],
+                proc = subprocess.run([sys.executable, "-I", TOOL, arc, out, "--quiet", *extra],
                                       capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 2, proc.stderr)
                 self.assertIn(message, proc.stderr)
@@ -336,8 +336,8 @@ class PageIndexTest(unittest.TestCase):
         put_q38(page, 0xC0, [(0x1234, 0x20, 0x60)])
         stored = len(zlib.compress(page))
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "limit.rpf")
-            offsets = make_rpf(arc, [page])
+            arc = os.path.join(tmp, "limit.arc")
+            offsets = make_arc(arc, [page])
             exact = os.path.join(tmp, "exact.json")
             run_tool(arc, exact, ("--start", str(offsets[0]), "--limit", str(stored)))
             with open(exact, encoding="utf-8") as f:
@@ -354,9 +354,9 @@ class PageIndexTest(unittest.TestCase):
 
     def test_start_outside_the_archive_is_one_line(self):
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "a.rpf")
-            make_rpf(rpf, [header(0x100)])
-            proc = subprocess.run([sys.executable, "-I", TOOL, rpf, os.path.join(tmp, "o.json"), "--quiet",
+            arc = os.path.join(tmp, "a.arc")
+            make_arc(arc, [header(0x100)])
+            proc = subprocess.run([sys.executable, "-I", TOOL, arc, os.path.join(tmp, "o.json"), "--quiet",
                                    "--start", "99999"], capture_output=True, text=True)
             self.assertEqual(proc.returncode, 2)
             self.assertIn("start offset is outside the archive", proc.stderr)
@@ -364,10 +364,10 @@ class PageIndexTest(unittest.TestCase):
 
     def test_empty_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "empty.rpf")
-            open(rpf, "wb").close()
+            arc = os.path.join(tmp, "empty.arc")
+            open(arc, "wb").close()
             out = os.path.join(tmp, "pages.json")
-            run_tool(rpf, out)
+            run_tool(arc, out)
             with open(out, encoding="utf-8") as f:
                 self.assertEqual(json.load(f)["summary"]["pages"], 0)
 
@@ -386,7 +386,7 @@ class PageIndexTest(unittest.TestCase):
     def test_output_cannot_overwrite_source_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
             arc = os.path.join(tmp, "archive.json")
-            make_rpf(arc, [header(0x100)])
+            make_arc(arc, [header(0x100)])
             with open(arc, "rb") as f:
                 original = f.read()
 
@@ -483,7 +483,7 @@ class PageIndexTest(unittest.TestCase):
         }
         for name, pages in cases.items():
             with self.subTest(name):
-                actual = page_index.summarise(pages, "directory", "synthetic.rpf")["page_counts"]
+                actual = page_index.summarise(pages, "directory", "synthetic.arc")["page_counts"]
                 expected = naive(pages)
                 self.assertEqual(actual, expected)
                 self.assertEqual(list(actual), list(expected))

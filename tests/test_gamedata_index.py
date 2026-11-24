@@ -1,9 +1,9 @@
-"""gamedata_index.py must group RPF9 zlib blocks into payloads without game data.
+"""gamedata_index.py must group ARC9 zlib blocks into payloads without game data.
 
     python -I tests/test_gamedata_index.py
 
 Every fixture here is synthetic: small XML documents, a text list, a binary blob and two archive
-magics. The archive test builds a minimal RPF9-shaped file with a zlib stream and zero padding.
+magics. The archive test builds a minimal ARC9-shaped file with a zlib stream and zero padding.
 """
 import csv
 import importlib.util
@@ -29,7 +29,7 @@ def load_tool():
 
 
 def chunked(data: bytes, first: int = 65536):
-    """Split a payload into a 64 KiB block and the remainder, the way RPF9 stores large files."""
+    """Split a payload into a 64 KiB block and the remainder, the way ARC9 stores large files."""
     return [data[:first], data[first:]] if len(data) > first else [data]
 
 
@@ -119,7 +119,7 @@ class GamedataIndexTest(unittest.TestCase):
             self.assertEqual(f.read(), before)
 
     def test_bad_targets_are_one_line(self):
-        empty = os.path.join(self.root, "empty.rpf")
+        empty = os.path.join(self.root, "empty.arc")
         open(empty, "wb").close()
         no_index = os.path.join(self.root, "no_index")
         os.mkdir(no_index)
@@ -127,7 +127,7 @@ class GamedataIndexTest(unittest.TestCase):
         os.mkdir(bad_index)
         with open(os.path.join(bad_index, "index.json"), "w", encoding="utf-8") as f:
             f.write('{"summary": {}}')                     # no "files" list
-        cases = ((os.path.join(self.root, "missing.rpf"), "does not exist"), (empty, "empty.rpf"),
+        cases = ((os.path.join(self.root, "missing.arc"), "does not exist"), (empty, "empty.arc"),
                  (no_index, "index.json is missing"), (bad_index, "cannot read"))
         for target, message in cases:
             with self.subTest(target=os.path.basename(target)):
@@ -200,7 +200,7 @@ class GamedataIndexTest(unittest.TestCase):
 
     def test_printable_page_directory_stream_is_not_xml(self):
         # A resource stream with the "0DRP" page marker at +16 whose first 4 KiB are over 95% printable and hold a
-        # "<": data.rpf's 337 such streams were reported as incomplete XML with no root.
+        # "<": data.arc's 337 such streams were reported as incomplete XML with no root.
         head = bytes(8) + bytes.fromhex("80ca005000000000") + b"0DRP" + bytes(12)
         page = head + (b"<abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ>" * 80)[:4096 - len(head)]
         page += bytes(512)
@@ -221,7 +221,7 @@ class GamedataIndexTest(unittest.TestCase):
         xml = b'<?xml version="1.0"?>\n<RootA><!-- synthetic fixture, longer than 64 bytes --><Item value="1"/></RootA>'
         blob = b"\x00\x01\x02binary\xff" * 32
         start = 16
-        body = struct.pack("<I", start)  # RPF9 header: magic + data start
+        body = struct.pack("<I", start)  # ARC9 header: magic + data start
         archive = bytearray(b"9FPR" + body + bytes(8))
         first = zlib.compress(xml)
         archive += first
@@ -229,12 +229,12 @@ class GamedataIndexTest(unittest.TestCase):
         second = zlib.compress(blob)
         archive += second
         archive += bytes(2 * 1024 * 1024)  # keeps the last stream away from EOF for the carver
-        rpf = os.path.join(self.root, "synthetic.rpf")
-        with open(rpf, "wb") as f:
+        arc = os.path.join(self.root, "synthetic.arc")
+        with open(arc, "wb") as f:
             f.write(archive)
 
         out = os.path.join(self.root, "archive.json")
-        p = self.run_tool(rpf, "--json", out)
+        p = self.run_tool(arc, "--json", out)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         with open(out, encoding="utf-8") as f:
             data = json.load(f)

@@ -133,7 +133,7 @@ void check_host_parity() {
 void check_device_lost_blocking_multi_fence() {
     vktest::Device d;
     if (d.initialize() != vktest::DeviceStatus::ready) return;
-    leonida::VulkanContext ctx(d.device_proc, d.device, true);
+    palmetto::VulkanContext ctx(d.device_proc, d.device, true);
     if (!ctx.loaded()) {
         check(false, "device-lost check: VulkanContext loaded");
         return;
@@ -273,19 +273,19 @@ int main() {
 
         ID3D12CommandList* single_foreign[] = {list_b.p};
         q_a->ExecuteCommandLists(1, single_foreign);
-        check(rt::d3d12::last_execute_result(q_a.p) == leonida::ReplayResult::unsupported,
+        check(rt::d3d12::last_execute_result(q_a.p) == palmetto::ReplayResult::unsupported,
               "layer: queue_A->ExecuteCommandLists({list_B}) refused");
 
         ID3D12CommandList* mixed_batch[] = {copy_a.p, list_b.p};
         q_a->ExecuteCommandLists(2, mixed_batch);
-        check(rt::d3d12::last_execute_result(q_a.p) == leonida::ReplayResult::unsupported,
+        check(rt::d3d12::last_execute_result(q_a.p) == palmetto::ReplayResult::unsupported,
               "layer: queue_A->ExecuteCommandLists({copy_A, list_B}) refused");
         check(wait_idle(dev_a.p, q_a.p) && read_word() == 0,
               "layer: mixed batch refusal executed neither list");
 
         ID3D12CommandList* valid_batch[] = {copy_a.p};
         q_a->ExecuteCommandLists(1, valid_batch);
-        check(rt::d3d12::last_execute_result(q_a.p) == leonida::ReplayResult::success &&
+        check(rt::d3d12::last_execute_result(q_a.p) == palmetto::ReplayResult::success &&
                   wait_idle(dev_a.p, q_a.p) && read_word() == marker,
               "layer: same-device queue_A->ExecuteCommandLists({copy_A}) runs and copies marker");
     }
@@ -310,7 +310,7 @@ int main() {
         check(list_a->Close() == E_INVALIDARG, "layer: list_A->ExecuteBundle(bundle_B) makes Close() return E_INVALIDARG");
         ID3D12CommandList* invalid_batch[] = {list_a.p};
         q_a->ExecuteCommandLists(1, invalid_batch);
-        check(rt::d3d12::last_execute_result(q_a.p) == leonida::ReplayResult::unsupported,
+        check(rt::d3d12::last_execute_result(q_a.p) == palmetto::ReplayResult::unsupported,
               "layer: executing list_A invalidated by foreign bundle is refused");
 
         check(SUCCEEDED(list_a->Reset(direct_alloc_a.p, nullptr)), "layer: list_A resets cleanly");
@@ -318,7 +318,7 @@ int main() {
         check(SUCCEEDED(list_a->Close()), "layer: same-device list_A->ExecuteBundle(bundle_A) closes S_OK");
         ID3D12CommandList* ok_batch[] = {list_a.p};
         q_a->ExecuteCommandLists(1, ok_batch);
-        check(rt::d3d12::last_execute_result(q_a.p) == leonida::ReplayResult::success && wait_idle(dev_a.p, q_a.p),
+        check(rt::d3d12::last_execute_result(q_a.p) == palmetto::ReplayResult::success && wait_idle(dev_a.p, q_a.p),
               "layer: same-device ExecuteBundle list executes cleanly");
     }
 

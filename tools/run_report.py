@@ -208,7 +208,7 @@ def render(summary):
 
 def main():
     parser = argparse.ArgumentParser(description="Summarise one boot run from its logs.")
-    parser.add_argument("boot_dir", help="a leonida-boot-* directory")
+    parser.add_argument("boot_dir", help="a palmetto-boot-* directory")
     parser.add_argument("--json", help="also write the summary as JSON to this path")
     parser.add_argument("--top", type=int, default=12, help="how many most-hit calls to list")
     args = parser.parse_args()

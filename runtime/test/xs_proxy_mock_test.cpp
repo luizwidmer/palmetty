@@ -19,7 +19,7 @@
 #include "../src/command_list.h"
 
 // The proxy's slot-57 branch calls the graphics record decoder and the graphics PSO builder (runtime/src/graphics_*),
-// which the gta6rt build links from gta6rt_d3d12_com. This executable compiles the proxy source on its own and links no
+// which the palmetto build links from palmetto_d3d12_com. This executable compiles the proxy source on its own and links no
 // runtime library, so the two sources are compiled in here: the branch is then exercised against the real decoder and
 // builder, never a second hand-written copy of their contract (their own unit tests are graphics_record_test and
 // graphics_pso_test).
@@ -42,9 +42,9 @@
 #include <new>
 #include <utility>
 
-static_assert(sizeof(leonida::TargetView) == 24, "the proxy reads the target-view capture as five words");
-static_assert(offsetof(leonida::TargetView, resource) == 0, "target view: resource id first");
-static_assert(offsetof(leonida::TargetView, layer_count) == 16, "target view: layer count is the fourth word");
+static_assert(sizeof(palmetto::TargetView) == 24, "the proxy reads the target-view capture as five words");
+static_assert(offsetof(palmetto::TargetView, resource) == 0, "target view: resource id first");
+static_assert(offsetof(palmetto::TargetView, layer_count) == 16, "target view: layer count is the fourth word");
 
 namespace {
 
@@ -125,7 +125,7 @@ struct Mock {
     int list_level;          // command_list: 0=base (60 slots), 7=GCL7 (81 slots), 8=GCL8 (82 slots)
     bool fence1;             // fence: answers ID3D12Fence1; device: the fences it makes do
     std::uint64_t fence_value;  // fence: GetCompletedValue's answer; a Signal raises it
-    bool allocator_tag;      // allocator: answers kLeonidaCommandAllocatorTag; device: the allocators it makes do
+    bool allocator_tag;      // allocator: answers kPalmettoCommandAllocatorTag; device: the allocators it makes do
     bool create_null;        // device: creation returns create_result with no object
     HRESULT create_result;   // device: what creation returns (S_OK makes the object)
     Mock* last_child;        // device: the object its last creation or open made
@@ -242,7 +242,7 @@ bool mock_has(const Mock* m, REFIID iid) {
             return false;
         case Kind::allocator:
             return IsEqualIID(iid, __uuidof(ID3D12CommandAllocator)) ||
-                   (m->allocator_tag && IsEqualIID(iid, xs::kLeonidaCommandAllocatorTag));
+                   (m->allocator_tag && IsEqualIID(iid, xs::kPalmettoCommandAllocatorTag));
         default: return false;
     }
 }
@@ -297,8 +297,8 @@ std::uint64_t mock_call(Mock* m, unsigned slot, const std::uint64_t* words) {
             case 50: copy_array(m, slot, a3, a2); break;                    // (flags, count, objects, fence, value)
             case 20: {  // CreateRenderTargetView(resource, desc, destination): write the layer's capture, as it does
                 if (!a3) return S_OK;
-                leonida::TargetView view{};
-                view.resource = static_cast<leonida::ResourceId>(a1);
+                palmetto::TargetView view{};
+                view.resource = static_cast<palmetto::ResourceId>(a1);
                 view.layer_count = a1 ? 1u : 0u;  // a null resource is a null view: no resource, no layers
                 std::memcpy(reinterpret_cast<void*>(a3), &view, sizeof(view));
                 return S_OK;
@@ -1007,7 +1007,7 @@ int check_alloc_failures() {
 
 int check_allocators() {
     const IID allocator_iid = __uuidof(ID3D12CommandAllocator);
-    // An allocator that answers Leonida's tag (its lists resolve a proxy) comes back wrapped.
+    // An allocator that answers Palmetto's tag (its lists resolve a proxy) comes back wrapped.
     {
         Mock* mock = nullptr;
         void* device = make_device(mock, 9, true, true);
@@ -1025,7 +1025,7 @@ int check_allocators() {
             EXPECT(hr_of(raw(allocator, slot)) == E_NOTIMPL && real->calls[slot] == 0);
         // The tag and the real object stay hidden: QueryInterface answers only the modelled interfaces.
         void* found = reinterpret_cast<void*>(1);
-        EXPECT(hr_of(raw(allocator, 0, word(&xs::kLeonidaCommandAllocatorTag), word(&found))) == E_NOINTERFACE &&
+        EXPECT(hr_of(raw(allocator, 0, word(&xs::kPalmettoCommandAllocatorTag), word(&found))) == E_NOINTERFACE &&
                !found);
         EXPECT(hr_of(raw(allocator, 0, word(&allocator_iid), word(&found))) == S_OK && found == allocator);
         EXPECT(release(found) == 1);
@@ -1076,7 +1076,7 @@ int check_allocators() {
         EXPECT(mock->last_child->refs == 0);
         EXPECT(release(device) == 0 && mock->refs == 0);
     }
-    std::printf("%s: allocators answering Leonida's tag are wrapped (Reset forwarded, tail refused, residency "
+    std::printf("%s: allocators answering Palmetto's tag are wrapped (Reset forwarded, tail refused, residency "
                 "unwrapped, references balanced); others come back unwrapped; failures leave no reference\n", g_label);
     return 0;
 }
@@ -1187,11 +1187,11 @@ int run_env_slots(bool valid) {
     const char* wait_event = valid ? "98" : "2";
     const char* queue_x = valid ? "99" : "2";
     const char* list_x = valid ? "100" : "2";
-    EXPECT(SetEnvironmentVariableA("LEONIDA_XS_FRAME_INTERVAL_SLOT", frame_interval) != FALSE);
-    EXPECT(SetEnvironmentVariableA("LEONIDA_XS_SCHEDULE_EVENT_SLOT", schedule_event) != FALSE);
-    EXPECT(SetEnvironmentVariableA("LEONIDA_XS_WAIT_EVENT_SLOT", wait_event) != FALSE);
-    EXPECT(SetEnvironmentVariableA("LEONIDA_XS_QUEUE_X_SLOT", queue_x) != FALSE);
-    EXPECT(SetEnvironmentVariableA("LEONIDA_XS_LIST_X_SLOT", list_x) != FALSE);
+    EXPECT(SetEnvironmentVariableA("PALMETTO_XS_FRAME_INTERVAL_SLOT", frame_interval) != FALSE);
+    EXPECT(SetEnvironmentVariableA("PALMETTO_XS_SCHEDULE_EVENT_SLOT", schedule_event) != FALSE);
+    EXPECT(SetEnvironmentVariableA("PALMETTO_XS_WAIT_EVENT_SLOT", wait_event) != FALSE);
+    EXPECT(SetEnvironmentVariableA("PALMETTO_XS_QUEUE_X_SLOT", queue_x) != FALSE);
+    EXPECT(SetEnvironmentVariableA("PALMETTO_XS_LIST_X_SLOT", list_x) != FALSE);
 
     Mock* mock = nullptr;
     void* device = make_device(mock, 11, true);
@@ -1724,8 +1724,8 @@ int check_console_command_list() {
     // proxy's own CreateRenderTargetView filled with a null view (pResource = 0): the console accepts clearing it (it
     // clears nothing), PC D3D12 refuses it and marks the list invalid. The proxy answers the null-view clear as that
     // no-op, forwards a real view unchanged with its CPU handle, and refuses an empty capture no create made.
-    leonida::TargetView null_view{};
-    leonida::TargetView real_view{};
+    palmetto::TargetView null_view{};
+    palmetto::TargetView real_view{};
     float clear_colour[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     // CreateRenderTargetView(pResource, pDesc, destination) on the device proxy: the mock writes the layer's capture.
     EXPECT(hr_of(raw(device, 20, 0, 0, word(&null_view), 0)) == S_OK);
@@ -1740,14 +1740,14 @@ int check_console_command_list() {
     EXPECT(real_list->args[48][1] == word(clear_colour));
     // A handle no CreateRenderTargetView made: its capture is empty, so it is refused rather than forwarded into a list
     // PC D3D12 would invalidate.
-    leonida::TargetView unknown_view{};
+    palmetto::TargetView unknown_view{};
     raw(list_proxy, 52, word(&unknown_view), word(clear_colour), 0, 0);
     EXPECT(real_list->calls[48] == clears_before + 1);
     // A handle created from a real resource whose capture is empty now (something overwrote the descriptor) is refused
     // too: it is not the null view the console's no-op covers.
-    leonida::TargetView emptied_view{};
+    palmetto::TargetView emptied_view{};
     EXPECT(hr_of(raw(device, 20, 0x8888, 0, word(&emptied_view), 0)) == S_OK);
-    emptied_view = leonida::TargetView{};
+    emptied_view = palmetto::TargetView{};
     raw(list_proxy, 52, word(&emptied_view), word(clear_colour), 0, 0);
     EXPECT(real_list->calls[48] == clears_before + 1);
 
@@ -2152,7 +2152,7 @@ int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     // Console fence slot 12's watcher (docs/fence_slot12.md): the GPU-free stand-in for the Vulkan layer, which
     // registers its fence dispatcher here in the runtime. It has to be in place before the fence checks call slot 12.
-    ::leonida_register_fence_value_watcher(
+    ::palmetto_register_fence_value_watcher(
         reinterpret_cast<void*>(static_cast<xs::FenceValueWatcherFn>(&test_fence_watcher)));
     if (argc == 2) {
         if (std::strcmp(argv[1], "--env-slots") == 0) return run_env_slots(true);

@@ -21,9 +21,9 @@ field is optional, not part of the decoded layout above.
 When a model total is absent, every mesh must supply its contribution for that total to be known.
 A mesh without a triangle count can contribute its own index count divided by three.
 
-An ``rpf9dump models`` manifest (``Items[]`` with ``Verts``, ``Tris``, ``IsFragment``,
+An ``arc9dump models`` manifest (``Items[]`` with ``Verts``, ``Tris``, ``IsFragment``,
 ``HasBoneBindings`` and ``Materials[]``) and a simple ``models[]`` list of model paths or inline
-model objects are also accepted. An ``rpf9dump models`` manifest has only ``HasBoneBindings``, not
+model objects are also accepted. An ``arc9dump models`` manifest has only ``HasBoneBindings``, not
 a bone count or influence width, so those cells are reported as unknown rather than guessed.
 
 Every model is reported independently. A missing field, a wrong type or an unreadable JSON file
@@ -578,7 +578,7 @@ def model_row(model: dict, source: str, issues: list | None = None) -> dict:
 
 
 def manifest_row(entry: dict, source: str) -> dict:
-    """Build one census row from an rpf9dump models manifest item."""
+    """Build one census row from an arc9dump models manifest item."""
     issues = []
     row = _blank_row(source, "")
     name = _text_field(entry, ("Name", "name"), "name", issues)

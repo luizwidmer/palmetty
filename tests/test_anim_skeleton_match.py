@@ -33,13 +33,13 @@ class SkeletonMatchTests(unittest.TestCase):
 
     def test_cli_synthetic_archives_and_overwrite_guard(self):
         with tempfile.TemporaryDirectory() as tmp:
-            packs_p = os.path.join(tmp, "packs.rpf")
-            anim_p = os.path.join(tmp, "anim.rpf")
+            packs_p = os.path.join(tmp, "packs.arc")
+            anim_p = os.path.join(tmp, "anim.arc")
             out_p = os.path.join(tmp, "report.json")
             with open(packs_p, "wb") as f:
-                f.write(b"RPF9" + bytes(12) + zlib.compress(b"SKEL_ROOT\x00SKEL_Spine0\x00" + b"A" * 128))
+                f.write(b"ARC9" + bytes(12) + zlib.compress(b"SKEL_ROOT\x00SKEL_Spine0\x00" + b"A" * 128))
             with open(anim_p, "wb") as f:
-                f.write(b"RPF9" + bytes(12) + zlib.compress(b"SKEL_ROOT\x00SKEL_Spine0\x00" + b"B" * 128))
+                f.write(b"ARC9" + bytes(12) + zlib.compress(b"SKEL_ROOT\x00SKEL_Spine0\x00" + b"B" * 128))
             rc = asm.main([packs_p, anim_p, "--out", out_p])
             self.assertEqual(rc, 0)
             with open(out_p, encoding="utf-8") as f:
@@ -55,9 +55,9 @@ class SkeletonMatchTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as cm:
                 asm.main([packs_p, anim_p, "--out", tmp])
             self.assertEqual(cm.exception.code, 2)
-            empty_p = os.path.join(tmp, "empty.rpf")
+            empty_p = os.path.join(tmp, "empty.arc")
             open(empty_p, "wb").close()
-            for bad_in in (os.path.join(tmp, "missing.rpf"), empty_p, tmp):
+            for bad_in in (os.path.join(tmp, "missing.arc"), empty_p, tmp):
                 with self.subTest(bad_in=bad_in), self.assertRaises(SystemExit) as cm:
                     asm.main([bad_in, anim_p])
                 self.assertEqual(cm.exception.code, 2)

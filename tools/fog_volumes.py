@@ -1,10 +1,10 @@
-"""Scan RPF9 archives or carved 0x7a files for CScatteringTransmittance__FogVolumeListData resources.
+"""Scan ARC9 archives or carved 0x7a files for CScatteringTransmittance__FogVolumeListData resources.
 
 Reports only counts, offsets, schema hashes, and aggregate numeric/flag distributions (no game strings or names).
 See docs/gamedata.md, "Fog volumes" (ASSET-308).
 
 Usage:
-    python -I fog_volumes.py <archive.rpf|carved file|folder> [--out FILE] [--jobs N]
+    python -I fog_volumes.py <archive.arc|carved file|folder> [--out FILE] [--jobs N]
 """
 from __future__ import annotations
 
@@ -165,8 +165,8 @@ def _is_identity3(m) -> bool:
     return m is not None and len(m) == 9 and all(abs(a - c) < 1e-4 for a, c in zip(m, _IDENT3))
 
 
-def _scan_rpf_chunk(args: tuple[str, int, int]) -> tuple[list[int], int, int]:
-    """Scan [start, end) of an RPF9 archive for complete 0x7a FogVolume resources without a 256 KiB cap.
+def _scan_arc_chunk(args: tuple[str, int, int]) -> tuple[list[int], int, int]:
+    """Scan [start, end) of an ARC9 archive for complete 0x7a FogVolume resources without a 256 KiB cap.
 
     Returns (matching_offsets, complete_0x7a_count, incomplete_0x7a_count).
     """
@@ -221,7 +221,7 @@ def _scan_rpf_chunk(args: tuple[str, int, int]) -> tuple[list[int], int, int]:
     return offs, complete_0x7a, incomplete_0x7a
 
 
-def _scan_rpf_offsets(path: str, jobs: int = 1) -> tuple[list[int], int, int]:
+def _scan_arc_offsets(path: str, jobs: int = 1) -> tuple[list[int], int, int]:
     size = os.path.getsize(path)
     if size < 16:
         return [], 0, 0
@@ -233,13 +233,13 @@ def _scan_rpf_offsets(path: str, jobs: int = 1) -> tuple[list[int], int, int]:
     incomplete_0x7a = 0
     if len(ranges) == 1 or workers == 1:
         for r in ranges:
-            part_offs, c7a, i7a = _scan_rpf_chunk(r)
+            part_offs, c7a, i7a = _scan_arc_chunk(r)
             offs.extend(part_offs)
             complete_0x7a += c7a
             incomplete_0x7a += i7a
     else:
         with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as ex:
-            for part_offs, c7a, i7a in ex.map(_scan_rpf_chunk, ranges):
+            for part_offs, c7a, i7a in ex.map(_scan_arc_chunk, ranges):
                 offs.extend(part_offs)
                 complete_0x7a += c7a
                 incomplete_0x7a += i7a
@@ -271,7 +271,7 @@ def iter_fog_resources(path: str, jobs: int = 1, stats: dict | None = None):
         return
 
     size = os.path.getsize(path)
-    offs, complete_0x7a, incomplete_0x7a = _scan_rpf_offsets(path, jobs=jobs)
+    offs, complete_0x7a, incomplete_0x7a = _scan_arc_offsets(path, jobs=jobs)
     if stats is not None:
         stats["scanned_0x7a_complete"] = complete_0x7a
         stats["scanned_0x7a_incomplete"] = incomplete_0x7a
@@ -425,10 +425,10 @@ def _write_json_atomic(path: str, doc: dict) -> None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("path", help="RPF9 archive, carved 0x7a file, or folder of carved files")
+    ap.add_argument("path", help="ARC9 archive, carved 0x7a file, or folder of carved files")
     ap.add_argument("--out", help="optional JSON summary output path")
     ap.add_argument("--jobs", type=WC.job_count, default=min(16, os.cpu_count() or 4),
-                    help="worker processes for RPF9 scanning (at least 1)")
+                    help="worker processes for ARC9 scanning (at least 1)")
     a = ap.parse_args(argv)
     if not os.path.exists(a.path):
         ap.error(f"no such file or folder: {a.path}")

@@ -1,4 +1,4 @@
-// Xbox Series D3D12 imports forwarded to the Windows D3D12 exports.
+// target console D3D12 imports forwarded to the Windows D3D12 exports.
 // The SDK types describe the Windows side. The measured guest ABI differs in the root-signature flag word: Xbox
 // sets bits in the high byte (observed 0x03000000) and the PC serializer rejects them, so descriptors are copied
 // with that byte cleared before forwarding. On a host that serializes only up to 1.1 (Windows 10's built-in
@@ -15,7 +15,7 @@
 #include <cstring>
 #include <type_traits>
 
-#ifdef LEONIDA_VULKAN_DEVICE
+#ifdef PALMETTO_VULKAN_DEVICE
 #include "d3d12_com.h"
 #endif
 #include "d3d12_trace.h"
@@ -157,12 +157,12 @@ HRESULT WINAPI D3D12XboxCreateDevice(IUnknown* adapter, const void* params, cons
                      "(slot 62 -> CreateComputePipelineState, slot 76 -> CreateCommittedResource).\n");
     }
 
-#ifdef LEONIDA_VULKAN_DEVICE
-    // Opt-in until the Vulkan device covers the first frame: LEONIDA_D3D12=vulkan puts the Vulkan-backed device
+#ifdef PALMETTO_VULKAN_DEVICE
+    // Opt-in until the Vulkan device covers the first frame: PALMETTO_D3D12=vulkan puts the Vulkan-backed device
     // behind the same proxy instead of the host's D3D12 device.
     char backend[16] = {};
     size_t backend_length = 0;
-    if (getenv_s(&backend_length, backend, "LEONIDA_D3D12") == 0 && std::strcmp(backend, "vulkan") == 0) {
+    if (getenv_s(&backend_length, backend, "PALMETTO_D3D12") == 0 && std::strcmp(backend, "vulkan") == 0) {
         ID3D12Device* vulkan = nullptr;
         HRESULT vhr = rt::d3d12::create_vulkan_device_standalone(
             __uuidof(ID3D12Device), reinterpret_cast<void**>(&vulkan), rt::d3d12::QueueTestSettings::ignore);

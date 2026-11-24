@@ -1,4 +1,4 @@
-"""Carve the zlib-compressed files out of an RPF9 archive without its (encrypted) table of contents.
+"""Carve the zlib-compressed files out of an ARC9 archive without its (encrypted) table of contents.
 
 The data area is mostly zlib streams laid end to end, separated by zero padding. This walks the archive, inflates
 every stream that decodes cleanly to the end, and writes each one as <offset>.bin. It also records which byte
@@ -10,10 +10,10 @@ bits/byte of its first ENTROPY_SAMPLE bytes (`sampled`). An all-zero gap is padd
 `zero_padding`. The bytes are counted, never decoded.
 
 Usage:
-    python -I rpf9_carve.py <archive.rpf> <out_dir> [--start N] [--limit BYTES] [--until-adat] [--index-only]
+    python -I arc9_carve.py <archive.arc> <out_dir> [--start N] [--limit BYTES] [--until-adat] [--index-only]
 
 --until-adat ends the scan at the first raw AWC bank (a little-endian `ADAT` whose header parses as one,
-rsc8_audio.parse_adat_header_bytes), so the zlib-compressed audio config at the start of audio.rpf is carved without
+rsc8_audio.parse_adat_header_bytes), so the zlib-compressed audio config at the start of audio.arc is carved without
 touching the banks and without a build-specific --limit (docs/audio_config.md). The bytes `ADAT` alone are not
 enough: they also occur inside `METADATA` and in compressed data. index.json's summary records the boundary.
 """
@@ -35,7 +35,7 @@ from report_paths import same_report_path  # noqa: E402
 from restofworld_model_join import ModelSystemPages  # noqa: E402
 
 # zlib stream start, or a Bink 2 video ('KB2' + revision letter, then u32 size-8).
-# RPF9 magic as it sits on disk: the tag "RPF9" stored little-endian (docs/rpf.md, docs/bvh.md).
+# ARC9 magic as it sits on disk: the tag "ARC9" stored little-endian (docs/arc.md, docs/bvh.md).
 MAGIC = b"9FPR"
 ZHDR = re.compile(rb"\x78[\x01\x5e\x9c\xda]|KB2[a-z]")
 ENTROPY_SAMPLE = 1 << 20   # bytes of an unread range used for its entropy
@@ -123,12 +123,12 @@ def main(argv=None) -> int:
     ap.add_argument("--limit", type=byte_count)
     ap.add_argument("--until-adat", action="store_true",
                     help="end the scan at the first raw AWC (ADAT) bank, e.g. the audio config at the start of "
-                         "audio.rpf")
+                         "audio.arc")
     ap.add_argument("--index-only", action="store_true")
     a = ap.parse_args(argv)
     below_normal()
     if os.path.isdir(a.archive):
-        sys.exit(f"{a.archive}: is a directory, not an RPF9 archive")
+        sys.exit(f"{a.archive}: is a directory, not an ARC9 archive")
     try:
         size = os.path.getsize(a.archive)
     except OSError as e:
@@ -136,14 +136,14 @@ def main(argv=None) -> int:
     if size == 0:
         sys.exit(f"{a.archive}: empty file")
     if size < 8:
-        sys.exit(f"{a.archive}: too short for an RPF9 header ({size} bytes)")
+        sys.exit(f"{a.archive}: too short for an ARC9 header ({size} bytes)")
     try:
         with open(a.archive, "rb") as fh:
             hdr = fh.read(8)
     except OSError as e:
         sys.exit(f"{a.archive}: {e.strerror or e}")
     if hdr[:4] != MAGIC:
-        sys.exit(f"{a.archive}: not an RPF9 archive (expected the magic {MAGIC.decode()} at offset 0)")
+        sys.exit(f"{a.archive}: not an ARC9 archive (expected the magic {MAGIC.decode()} at offset 0)")
     if a.start is not None and not 0 <= a.start < size:
         sys.exit(f"{a.archive}: --start {a.start} is outside the file (0..{size - 1})")
     if a.start is None:

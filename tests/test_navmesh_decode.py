@@ -17,7 +17,7 @@ TOOL = os.path.join(ROOT, "tools", "navmesh_decode.py")
 BASE = nd.BASE
 
 
-def make_rpf(path, streams, data_start=0x40, pad_between=0):
+def make_arc(path, streams, data_start=0x40, pad_between=0):
     buf = bytearray(data_start)
     buf[0:4] = b"9FPR"
     struct.pack_into("<I", buf, 4, data_start)
@@ -441,8 +441,8 @@ class NavmeshDecodeTest(unittest.TestCase):
         streams.append(b"TINY" + bytes(16))
 
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "synthetic.rpf")
-            make_rpf(arc, streams, pad_between=16)
+            arc = os.path.join(tmp, "synthetic.arc")
+            make_arc(arc, streams, pad_between=16)
             out_json = os.path.join(tmp, "out.json")
             out_csv = os.path.join(tmp, "out.csv")
             proc = subprocess.run(
@@ -510,8 +510,8 @@ class NavmeshDecodeTest(unittest.TestCase):
         oob = bytearray(build_grid(entries=3)[0])
         struct.pack_into("<Q", oob, 0x20, BASE + len(oob))
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "grid.rpf")
-            make_rpf(arc, good + two_groups + [s for g in bad for s in g] + [bytes(oob)])
+            arc = os.path.join(tmp, "grid.arc")
+            make_arc(arc, good + two_groups + [s for g in bad for s in g] + [bytes(oob)])
             doc = nd.scan(arc, deep=True)
             shallow = nd.scan(arc)
         cg = doc["checks"]["grid"]
@@ -530,8 +530,8 @@ class NavmeshDecodeTest(unittest.TestCase):
         poly_sizes = (3,) * 380
         streams = build_navmesh(flags=1, n_verts=2735, poly_sizes=poly_sizes, n_volumes=0)
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "multi.rpf")
-            make_rpf(arc, streams)
+            arc = os.path.join(tmp, "multi.arc")
+            make_arc(arc, streams)
             doc = nd.scan(arc, deep=True)
         for name, counts in doc["checks"]["navmesh"].items():
             self.assertEqual(counts["fail"], 0, f"navmesh.{name} failed: {counts}")
@@ -556,19 +556,19 @@ class NavmeshDecodeTest(unittest.TestCase):
         streams += build_psin(truncate=True)
 
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "bad.rpf")
-            make_rpf(arc, streams)
+            arc = os.path.join(tmp, "bad.arc")
+            make_arc(arc, streams)
             doc = nd.scan(arc, deep=True)
             json.dumps(doc, allow_nan=False)
 
             # Separate archives for MAX_STREAMS-capped resources so they cannot swallow other test fixtures.
-            arc_cap_0drp = os.path.join(tmp, "cap_0drp.rpf")
-            make_rpf(arc_cap_0drp, build_0drp(total_size=0x2000, bad_bm_streams=100) + [bytes(64)] * (nd.MAX_STREAMS + 2))
+            arc_cap_0drp = os.path.join(tmp, "cap_0drp.arc")
+            make_arc(arc_cap_0drp, build_0drp(total_size=0x2000, bad_bm_streams=100) + [bytes(64)] * (nd.MAX_STREAMS + 2))
             doc_cap_0drp = nd.scan(arc_cap_0drp, deep=True)
 
-            arc_cap_psin = os.path.join(tmp, "cap_psin.rpf")
+            arc_cap_psin = os.path.join(tmp, "cap_psin.arc")
             big_psin = b"PSIN" + struct.pack(">I", 0x2000) + struct.pack("<II", 256, 0x100) + bytes(64)
-            make_rpf(arc_cap_psin, [big_psin] + [bytes(64)] * (nd.MAX_STREAMS + 2))
+            make_arc(arc_cap_psin, [big_psin] + [bytes(64)] * (nd.MAX_STREAMS + 2))
             doc_cap_psin = nd.scan(arc_cap_psin, deep=True)
 
         c0 = doc["checks"]["0drp"]
@@ -676,8 +676,8 @@ class NavmeshDecodeTest(unittest.TestCase):
                     self.assertEqual(counts["fail"], 0, f"{cls}.{name} failed: {counts}")
 
             # Window --limit stops after a resource whose >=64 B continuation crosses --limit.
-            arc = os.path.join(tmp, "win.rpf")
-            offs = make_rpf(arc, [g0, g1, nav])
+            arc = os.path.join(tmp, "win.arc")
+            offs = make_arc(arc, [g0, g1, nav])
             win = nd.scan(arc, start=offs[0], limit=offs[1] - offs[0], deep=True)
             self.assertEqual(win["resources"]["grid"]["resources"], 1)
             self.assertNotIn("navmesh", win["resources"])
@@ -694,8 +694,8 @@ class NavmeshDecodeTest(unittest.TestCase):
         import hashlib
         noisy = lambda seed: b"".join(hashlib.sha256(bytes([seed, i])).digest() for i in range(128))
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "w.rpf")
-            offs = make_rpf(arc, [noisy(1), noisy(2)])
+            arc = os.path.join(tmp, "w.arc")
+            offs = make_arc(arc, [noisy(1), noisy(2)])
             doc = nd.scan(arc, start=offs[0], limit=0x100)
             c = doc["carver_streams"]
             self.assertEqual((c["streams"], c["stored"]), (0, 0))
@@ -704,8 +704,8 @@ class NavmeshDecodeTest(unittest.TestCase):
 
     def test_cli_rejects_shared_report_destination(self):
         with tempfile.TemporaryDirectory() as tmp:
-            archive = os.path.join(tmp, "nav.rpf")
-            make_rpf(archive, build_0drp())
+            archive = os.path.join(tmp, "nav.arc")
+            make_arc(archive, build_0drp())
             output = os.path.join(tmp, "nav.navmesh-decode.json")
             result = subprocess.run(
                 [sys.executable, "-I", TOOL, archive, "--csv", output, "--quiet"],
@@ -717,8 +717,8 @@ class NavmeshDecodeTest(unittest.TestCase):
 
     def test_cli_creates_missing_output_folders(self):
         with tempfile.TemporaryDirectory() as tmp:
-            archive = os.path.join(tmp, "nav.rpf")
-            make_rpf(archive, build_0drp())
+            archive = os.path.join(tmp, "nav.arc")
+            make_arc(archive, build_0drp())
             out_json = os.path.join(tmp, "reports", "deep", "nav.json")
             out_csv = os.path.join(tmp, "tables", "nav.csv")
             result = subprocess.run(
@@ -734,8 +734,8 @@ class NavmeshDecodeTest(unittest.TestCase):
 
     def test_cli_reports_a_blocked_report_parent(self):
         with tempfile.TemporaryDirectory() as tmp:
-            archive = os.path.join(tmp, "nav.rpf")
-            make_rpf(archive, build_0drp())
+            archive = os.path.join(tmp, "nav.arc")
+            make_arc(archive, build_0drp())
             blocker = os.path.join(tmp, "blocked")
             with open(blocker, "wb") as f:
                 f.write(b"keep")
@@ -752,8 +752,8 @@ class NavmeshDecodeTest(unittest.TestCase):
 
     def test_cli_refuses_to_overwrite_its_input(self):
         with tempfile.TemporaryDirectory() as tmp:
-            archive = os.path.join(tmp, "nav.rpf")
-            make_rpf(archive, build_0drp())
+            archive = os.path.join(tmp, "nav.arc")
+            make_arc(archive, build_0drp())
             with open(archive, "rb") as f:
                 original = f.read()
             for flag in ("--out", "--csv"):
@@ -828,17 +828,17 @@ class NavmeshDecodeTest(unittest.TestCase):
 
     def test_cli_rejects_bad_arguments_and_files(self):
         with tempfile.TemporaryDirectory() as tmp:
-            empty = os.path.join(tmp, "empty.rpf")
+            empty = os.path.join(tmp, "empty.arc")
             with open(empty, "wb"):
                 pass
-            tiny = os.path.join(tmp, "tiny.rpf")
+            tiny = os.path.join(tmp, "tiny.arc")
             with open(tiny, "wb") as f:
                 f.write(b"9FPR123")
-            bad_ver = os.path.join(tmp, "badver.rpf")
+            bad_ver = os.path.join(tmp, "badver.arc")
             with open(bad_ver, "wb") as f:
                 f.write(b"6FPR" + bytes(32))
-            arc = os.path.join(tmp, "ok.rpf")
-            make_rpf(arc, build_0drp())
+            arc = os.path.join(tmp, "ok.arc")
+            make_arc(arc, build_0drp())
 
             for args in (
                 [arc, "--limit", "0"],

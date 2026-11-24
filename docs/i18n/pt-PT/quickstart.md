@@ -1,4 +1,4 @@
-# Leonida — Guia rápido (`pt-PT`)
+# Palmetto — Guia rápido (`pt-PT`)
 
 > [!NOTE]
 > A documentação em inglês ([`README.md`](../../../README.md), [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) e
@@ -6,9 +6,9 @@
 > configuração e compilação (sincronizado com o commit `867d922f`). Para o estado diário do projeto, consulte o
 > [`README.md`](../../../README.md).
 
-## O que é o Leonida
+## O que é o Palmetto
 
-O Leonida é um projeto de recompilação estática do Grand Theft Auto VI (Xbox Series) para correr nativamente no
+O Palmetto é um projeto de recompilação estática do the target title (target console) para correr nativamente no
 Windows, construído **no seu PC a partir da sua própria cópia**. Os programas RDNA2 da consola são traduzidos para
 SPIR-V (Vulkan), os recursos são lidos diretamente do seu pacote e o software de sistema da consola é
 reimplementado em *shims*. Tudo isto acontece **no seu PC, com a sua própria cópia do jogo**.
@@ -23,8 +23,8 @@ Ainda não é possível jogar o jogo em nenhuma plataforma; consulte a secção 
 
 ## Pré-requisitos
 
-- **A sua própria cópia** do pacote Xbox Series, versão `1.0.2.1` (pasta com `MicrosoftGame.Config` e os ficheiros
-  `.rpf` legíveis em disco).
+- **A sua própria cópia** do pacote target console, versão `1.0.2.1` (pasta com `MicrosoftGame.Config` e os ficheiros
+  `.arc` legíveis em disco).
 - **Windows 10/11 x64**, com cerca de **400 GB** livres para ficheiros de trabalho. Uma única exportação de
   recursos ocupou cerca de 337 GB antes da etapa de áudio. `--work` permite colocá-los noutra unidade.
 - [Python 3.12+](https://www.python.org/downloads/) (marque *“Add python.exe to PATH”*).
@@ -42,7 +42,7 @@ Ainda não é possível jogar o jogo em nenhuma plataforma; consulte a secção 
   `--wav`)*.
 
 **Este PC chega?** `python -I tools/pc_checker.py --cli` deteta CPU, GPU e RAM e compara-os com os perfis de
-referência antes de uma compilação longa. `--profile 1` (predefinição) equivale a um PC Xbox Series X e
+referência antes de uma compilação longa. `--profile 1` (predefinição) equivale a um PC target console e
 `--profile 2` é uma estimativa da comunidade para 1080p Low. `python -I tools/pc_checker.py --check --json`
 imprime o mesmo resultado em JSON e devolve-o como código de saída (0 bom, 1 fraco, 2 desconhecido).
 
@@ -50,7 +50,7 @@ imprime o mesmo resultado em JSON e devolve-o como código de saída (0 bom, 1 f
 `--stages check,shaders,runtime` precisa de cerca de 30 GB; a etapa `assets` (~370 GB) serve apenas para as
 ferramentas de extração e `--wav` acrescenta várias vezes o tamanho do Ogg Opus. `--work` e `--out` podem ficar
 noutra unidade. O runtime mapeia o pacote no local, pelo que uma unidade só de leitura exige
-`gta6rt --overlay <pasta gravável>` — `--overlay` é uma opção do `gta6rt`, não do `make_game.py`. Mantenha os
+`palmetto --overlay <pasta gravável>` — `--overlay` é uma opção do `palmetto`, não do `make_game.py`. Mantenha os
 ficheiros `.s` em `work/shaders/dxbc/disasm`: a execução seguinte compara-os com `disasm.done` e refaz os que
 faltam. Uma pasta `disasm` que seja uma ligação simbólica é recusada quando a etapa precisa de a limpar.
 
@@ -61,16 +61,16 @@ faltam. Uma pasta `disasm` que seja uma ligação simbólica é recusada quando 
 1. Instale os pré-requisitos acima.
 2. Clone o repositório **com o submódulo**:
    ```powershell
-   git clone --recursive https://github.com/ItsNotRexed/Leonida
+   git clone --recursive https://github.com/the original project
    ```
-   Um *Download ZIP* do GitHub não inclui `third_party/rpf9-explorer`.
-3. Abra a pasta `Leonida` e faça duplo clique em **`Build.bat`**.
+   Um *Download ZIP* do GitHub não inclui `third_party/arc9-explorer`.
+3. Abra a pasta `Palmetto` e faça duplo clique em **`Build.bat`**.
 
 O script procura a sua cópia do jogo em Downloads, Ambiente de Trabalho, Documentos (incluindo OneDrive), Games,
 pasta pessoal e raiz de cada unidade, até dois níveis. Reconhece a versão por alguns tamanhos de ficheiro, sem
 ler nada de grande. Se encontrar mais do que uma cópia, pergunta qual usar; se não encontrar nenhuma, pede o
 caminho. Antes de começar, verifica os pré-requisitos e o espaço livre e apresenta tudo o que falta de uma vez.
-O resultado vai para `Documents\Leonida`. Uma compilação interrompida continua onde ficou.
+O resultado vai para `Documents\Palmetto`. Uma compilação interrompida continua onde ficou.
 
 ### Pelo terminal
 
@@ -79,7 +79,7 @@ python -I make_game.py --find                          # lista as cópias encont
 python -I make_game.py --pick                          # escolhe a pasta do jogo numa janela de diálogo
 python -I make_game.py --check                         # verifica a cópia sem compilar
 python -I make_game.py --check --full-check            # compara também o SHA-256 de cada ficheiro (lento)
-python -I make_game.py --game "D:\caminho\do\pacote" --out "D:\Games\Leonida" --work "E:\leonida-work"
+python -I make_game.py --game "D:\caminho\do\pacote" --out "D:\Games\Palmetto" --work "E:\palmetto-work"
 python -I make_game.py --stages shaders,assets         # executa apenas as etapas escolhidas
 python -I make_game.py --game "D:\caminho\do\pacote" --wav   # descodifica também Opus para PCM WAV (grande)
 python -I make_game.py --wave64-emulate off            # auto (predefinição), on ou off; veja abaixo
@@ -134,11 +134,11 @@ etapa fica fora da execução predefinida. Também pode reutilizar um build Wind
 python3 -I make_game.py --runtime-build ~/Downloads/runtime-windows
 ```
 
-Em ambos os casos, o script copia `gta6rt.exe` e `gta6rt_tls_host.dll` para `--out` e cria `gta6rt.sh`, que
-inicia o runtime com `wine` (ou com o Wine indicado por `WINE`). Use `<out>/gta6rt.sh --dry-run` para inspecionar
+Em ambos os casos, o script copia `palmetto.exe` e `palmetto_tls_host.dll` para `--out` e cria `palmetto.sh`, que
+inicia o runtime com `wine` (ou com o Wine indicado por `WINE`). Use `<out>/palmetto.sh --dry-run` para inspecionar
 as importações, `--init` para verificar callbacks TLS e inicialização de DLL, e `--run` para o arranque.
-Com `LEONIDA_D3D12=vulkan`, o runtime encontra os shaders em `<work>/shaders/spirv` através de `shader_path.txt`;
-`LEONIDA_SHADERS` permite escolher outra pasta. Consulte
+Com `PALMETTO_D3D12=vulkan`, o runtime encontra os shaders em `<work>/shaders/spirv` através de `shader_path.txt`;
+`PALMETTO_SHADERS` permite escolher outra pasta. Consulte
 [`docs/testing.md`](../../testing.md#the-windows-runtime-on-linux-under-wine-or-proton).
 
 ## Como funciona
@@ -147,7 +147,7 @@ Com `LEONIDA_D3D12=vulkan`, o runtime encontra os shaders em `<work>/shaders/spi
 |---|---|---|
 | Verificação de versão | Nome, tamanho e SHA-256 de cada ficheiro do pacote para cada versão suportada | `game/`, `make_game.py` |
 | Pipeline de shaders | Extrai contentores DXBC sem a tabela de conteúdos encriptada; desempacota o programa RDNA2 `XBCH` → `FSSM`; desmonta com LLVM (`gfx1013`) e traduz para SPIR-V | `tools/shader_carve.py`, `fssm_unpack.py`, `shader_disasm.py`, `rdna2spirv.py` |
-| Exportação de recursos | Encontra recursos validados em arquivos RPF9 e nos pools `.ttpf` soltos | `tools/rpf9dump` |
+| Exportação de recursos | Encontra recursos validados em arquivos ARC9 e nos pools `.ttpf` soltos | `tools/arc9dump` |
 | Runtime | Mapeia a imagem PE, resolve importações para *shims* (GDK, XMem, `d3d12_xs`) | `runtime/` |
 | Ferramentas de investigação | Inspeção PE/RTTI, extração, sondas de mosaicos, harnesses GPU | `tools/`, `runtime/test/` |
 | Painel de progresso | Uma página offline com o que passa e o que bloqueia o próximo passo, gerada a partir de testes e das próprias tabelas da documentação | `tools/progress_dashboard.py` |
@@ -160,13 +160,13 @@ está em [`docs/d3d12_vulkan.md`](../../d3d12_vulkan.md), os formatos de áudio 
 
 ## Problemas comuns
 
-- **Usou o botão “Download ZIP” do GitHub**: o ZIP não inclui o submódulo `third_party/rpf9-explorer`. Use
+- **Usou o botão “Download ZIP” do GitHub**: o ZIP não inclui o submódulo `third_party/arc9-explorer`. Use
   `git clone --recursive` ou `git submodule update --init --recursive`.
 - **`llvm-mc` recusa `gfx1013` / AMDGPU**: está provavelmente a usar o instalador oficial do LLVM para Windows.
   Siga uma das opções de `LLVM_MC` acima.
 - **Erro `D3D12_ROOT_SIGNATURE_DESC2` ao compilar o runtime**: atualize o Windows SDK para `10.0.26100` ou
   mais recente, apague a pasta de build e reconfigure.
-- **Falta de espaço na unidade `C:`**: passe `--work "D:\leonida-work"` ou use as etapas reduzidas
+- **Falta de espaço na unidade `C:`**: passe `--work "D:\palmetto-work"` ou use as etapas reduzidas
   `--stages check,shaders,runtime`.
 
 ## Como contribuir e executar testes GPU
@@ -180,6 +180,6 @@ está em [`docs/d3d12_vulkan.md`](../../d3d12_vulkan.md), os formatos de áudio 
    [`AGENTS.md`](../../../AGENTS.md).
 
 O [guia de testes GPU](../../testing.md) explica como executar os testes sem ficheiros do jogo. Publique os
-resultados na [issue #166](https://github.com/ItsNotRexed/Leonida/issues/166).
+resultados na [issue #166](https://github.com/the original project/issues/166).
 
-[coord]: https://github.com/ItsNotRexed/Leonida/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Coordinating%20who%20works%20on%20what%22
+[coord]: https://github.com/the original project/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Coordinating%20who%20works%20on%20what%22

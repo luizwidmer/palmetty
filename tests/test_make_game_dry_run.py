@@ -31,10 +31,10 @@ class DryRunFlagsTest(unittest.TestCase):
 
     def test_dry_run_check_flag_exits_cleanly_without_invoking_build_stages(self) -> None:
         dummy_version = {
-            "title": "Grand Theft Auto VI",
+            "title": "the target title",
             "version": "1.0.2.1",
             "files": {},
-            "expected_exe": "game_scarlett_master.exe",
+            "expected_exe": "game.exe",
         }
         argv = ["make_game.py", "--game", self.game_dir, "--check"]
         with mock.patch.object(sys, "argv", argv), \
@@ -59,10 +59,10 @@ class DryRunFlagsTest(unittest.TestCase):
 
     def test_dry_run_full_check_passes_full_flag_and_halts_before_build(self) -> None:
         dummy_version = {
-            "title": "Grand Theft Auto VI",
+            "title": "the target title",
             "version": "1.0.2.1",
             "files": {},
-            "expected_exe": "game_scarlett_master.exe",
+            "expected_exe": "game.exe",
         }
         argv = ["make_game.py", "--game", self.game_dir, "--check", "--full-check"]
         with mock.patch.object(sys, "argv", argv), \
@@ -476,7 +476,7 @@ class StageResumptionAndStepIsolationTest(unittest.TestCase):
         with open(os.path.join(audio_dir, "xma.done"), "w", encoding="utf-8") as f:
             f.write("done\n")
 
-        with mock.patch("make_game.rpf9dump") as exporter, \
+        with mock.patch("make_game.arc9dump") as exporter, \
                 mock.patch("make_game.run") as mock_run, \
                 mock.patch("make_game.py") as mock_py, \
                 mock.patch("shutil.which", return_value=None), \
@@ -509,8 +509,8 @@ class StageResumptionAndStepIsolationTest(unittest.TestCase):
 
         valid = json.dumps({"Count": 2, "Textures": [{"File": "first.dds"}, {"File": None}]})
         legacy = json.dumps({"Count": 2, "Textures": [{"File": "first.dds"}, {"File": "second.dds"}]})
-        base_call = mock.call(["rpf9dump", "ttpf", str(base_source), str(base_dest)])
-        pack_call = mock.call(["rpf9dump", "ttpf", str(pack_source), str(pack_dest)])
+        base_call = mock.call(["arc9dump", "ttpf", str(base_source), str(base_dest)])
+        pack_call = mock.call(["arc9dump", "ttpf", str(pack_source), str(pack_dest)])
         def publish_catalog(cmd):
             (Path(cmd[3]) / "sample" / "manifest.json").write_text(valid, encoding="utf-8")
 
@@ -527,7 +527,7 @@ class StageResumptionAndStepIsolationTest(unittest.TestCase):
                 (base_dest / "sample" / "manifest.json").write_text(base_manifest, encoding="utf-8")
                 (pack_dest / "sample" / "manifest.json").write_text(pack_manifest, encoding="utf-8")
                 with mock.patch.object(make_game, "MODEL_ARCHIVES", ()), \
-                        mock.patch.object(make_game, "rpf9dump", return_value="rpf9dump"), \
+                        mock.patch.object(make_game, "arc9dump", return_value="arc9dump"), \
                         mock.patch.object(make_game, "run", side_effect=publish_catalog) as run, \
                         mock.patch.object(make_game, "log"), mock.patch("shutil.which", return_value=None):
                     make_game.assets(self.game_dir, self.work_dir, wav=False, jobs=1)
@@ -535,16 +535,16 @@ class StageResumptionAndStepIsolationTest(unittest.TestCase):
 
     def test_pending_exports_refresh_the_existing_helper_once(self) -> None:
         # Built under the repo (not --work) so `dotnet -o` is not pointed at a locked remote path.
-        output = os.path.join(self.tmp.name, "tools", "rpf9dump", "bin", "Release", "net8.0")
+        output = os.path.join(self.tmp.name, "tools", "arc9dump", "bin", "Release", "net8.0")
         os.makedirs(output)
-        exe = os.path.join(output, "rpf9dump.exe" if os.name == "nt" else "rpf9dump")
+        exe = os.path.join(output, "arc9dump.exe" if os.name == "nt" else "arc9dump")
         with open(exe, "wb") as f:
             f.write(b"previous build")
-        os.makedirs(os.path.join(self.tmp.name, "third_party", "rpf9-explorer", "Core"))
+        os.makedirs(os.path.join(self.tmp.name, "third_party", "arc9-explorer", "Core"))
         os.makedirs(os.path.join(self.work_dir, "assets", "audio"))
 
         with mock.patch.object(make_game, "ROOT", self.tmp.name), \
-                mock.patch.object(make_game, "MODEL_ARCHIVES", ["scene.rpf"]), \
+                mock.patch.object(make_game, "MODEL_ARCHIVES", ["scene.arc"]), \
                 mock.patch.object(make_game, "need"), mock.patch.object(make_game, "py"), \
                 mock.patch.object(make_game, "run") as run, mock.patch("shutil.which", return_value=None):
             make_game.assets(self.game_dir, self.work_dir, wav=False, jobs=1)

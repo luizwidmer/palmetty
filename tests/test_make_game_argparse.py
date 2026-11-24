@@ -185,7 +185,7 @@ class StageValidationAndSequencingTest(unittest.TestCase):
         ]
         with patch.object(sys, "argv", base_argv):
             with patch("make_game.below_normal"):
-                with patch("make_game.check", return_value={"expected_exe": "Leonida.exe"}):
+                with patch("make_game.check", return_value={"expected_exe": "Palmetto.exe"}):
                     with patch("make_game.preflight"):
                         with patch("make_game.log"):
                             with patch("make_game.shaders") as mock_shaders:
@@ -205,7 +205,7 @@ class StageValidationAndSequencingTest(unittest.TestCase):
                                         "--out", self.out_dir, "--work", self.work_dir,
                                         "--stages", "invalid_stage"]):
             with patch("make_game.below_normal"):
-                with patch("make_game.check", return_value={"expected_exe": "Leonida.exe"}):
+                with patch("make_game.check", return_value={"expected_exe": "Palmetto.exe"}):
                     with patch("make_game.log"):
                         with patch("sys.stderr", new_callable=io.StringIO) as mock_err:
                             with self.assertRaises(SystemExit) as ctx:
@@ -218,7 +218,7 @@ class StageValidationAndSequencingTest(unittest.TestCase):
                                         "--out", self.out_dir, "--work", self.work_dir,
                                         "--stages", "shaders,badstage,assets"]):
             with patch("make_game.below_normal"):
-                with patch("make_game.check", return_value={"expected_exe": "Leonida.exe"}):
+                with patch("make_game.check", return_value={"expected_exe": "Palmetto.exe"}):
                     with patch("make_game.log"):
                         with patch("sys.stderr", new_callable=io.StringIO) as mock_err:
                             with self.assertRaises(SystemExit) as ctx:
@@ -266,7 +266,7 @@ class StageValidationAndSequencingTest(unittest.TestCase):
                                         "--stages", "pipelines,runtime,assets,shaders"]), \
                 patch("make_game.wave64_settings", return_value=(False, True)):
             with patch("make_game.below_normal"):
-                with patch("make_game.check", return_value={"expected_exe": "Leonida.exe"}):
+                with patch("make_game.check", return_value={"expected_exe": "Palmetto.exe"}):
                     with patch("make_game.preflight"):
                         with patch("make_game.log"):
                             with patch("make_game.pipeline_check_exe", return_value="vk_pipeline_check"):
@@ -304,7 +304,7 @@ class StageValidationAndSequencingTest(unittest.TestCase):
     def test_check_flag_exits_early_without_running_build_stages(self):
         with patch.object(sys, "argv", ["make_game.py", "--game", self.game_dir, "--check"]):
             with patch("make_game.below_normal"):
-                with patch("make_game.check", return_value={"expected_exe": "Leonida.exe"}) as mock_check:
+                with patch("make_game.check", return_value={"expected_exe": "Palmetto.exe"}) as mock_check:
                     with patch("make_game.preflight") as mock_preflight:
                         with patch("make_game.shaders") as mock_shaders:
                             ret = make_game.main()
@@ -495,7 +495,7 @@ class WavValidationTest(unittest.TestCase):
                 f.write("{}")
             os.makedirs(game, exist_ok=True)
 
-            with patch("make_game.rpf9dump", return_value="fake_dump"):
+            with patch("make_game.arc9dump", return_value="fake_dump"):
                 with patch("make_game.log"):
                     with patch("make_game.py"):
                         with patch("sys.stderr", new_callable=io.StringIO) as mock_err:
@@ -533,7 +533,7 @@ class WavValidationTest(unittest.TestCase):
                 with open(os.path.join(manifest_dir, name), "w", encoding="utf-8") as f:
                     f.write("{}")
 
-            with patch("make_game.rpf9dump", return_value="fake_dump"):
+            with patch("make_game.arc9dump", return_value="fake_dump"):
                 with patch("make_game.log"):
                     with patch("make_game.py") as mock_py:
                         make_game.assets(game, work, wav=True, jobs=4)
@@ -561,7 +561,7 @@ class WavValidationTest(unittest.TestCase):
                 with open(os.path.join(audio, name), "w", encoding="utf-8") as f:
                     f.write("{}")
 
-            with patch("make_game.rpf9dump", return_value="fake_dump"), patch("make_game.log"), \
+            with patch("make_game.arc9dump", return_value="fake_dump"), patch("make_game.log"), \
                     patch("make_game.py") as mock_py:
                 make_game.assets(game, work, wav=False, jobs=3)
             mock_py.assert_any_call("awc_opus.py", os.path.join(audio, "awc"), os.path.join(audio, "ogg"), "--jobs", "3")
@@ -590,7 +590,7 @@ class WavValidationTest(unittest.TestCase):
             os.makedirs(os.path.join(manifest_dir, "xma"), exist_ok=True)
             os.makedirs(game, exist_ok=True)
 
-            with patch("make_game.rpf9dump", return_value="fake_dump"):
+            with patch("make_game.arc9dump", return_value="fake_dump"):
                 with patch("make_game.log"):
                     with patch("make_game.py") as mock_py:
                         make_game.assets(game, work, wav=False, jobs=2)

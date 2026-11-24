@@ -10,7 +10,7 @@
 //   vk_descriptor_bench [--sizes 1000,10000,100000] [--groups 4096] [--iters 64] [--reps 25] [--warmup 5] [--warmup-ms 300]
 //                       [--memory all|device|host|rebar] [--device N] [--list-devices] [--quick] [--csv]
 //                       [--dump-spv PREFIX] [--self-test]
-//   LEONIDA_VK_VALIDATION=1 enables VK_LAYER_KHRONOS_validation; any validation error fails the run.
+//   PALMETTO_VK_VALIDATION=1 enables VK_LAYER_KHRONOS_validation; any validation error fails the run.
 #define VK_NO_PROTOTYPES
 #include "vulkan_loader.h"
 #include "vk_device_pick.h"
@@ -45,7 +45,7 @@
 
 namespace {
 
-using namespace leonida;
+using namespace palmetto;
 
 constexpr int kUnsupportedExit = 77;
 constexpr std::uint32_t kWorkgroupSize = 64;
@@ -1274,7 +1274,7 @@ int main(int argc, char** argv) {
     LI(vkEnumerateInstanceLayerProperties);
     if (!vkCreateInstance) return 1;
 
-    const char* val_env = std::getenv("LEONIDA_VK_VALIDATION");
+    const char* val_env = std::getenv("PALMETTO_VK_VALIDATION");
     const bool validation = val_env && std::strcmp(val_env, "0") != 0 && *val_env != '\0';
     const char* layer = "VK_LAYER_KHRONOS_validation";
     const char* debug_utils = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
@@ -1302,7 +1302,7 @@ int main(int argc, char** argv) {
             if (std::strcmp(lp.layerName, layer) == 0) found = true;
         }
         if (!found) {
-            std::fprintf(stderr, "LEONIDA_VK_VALIDATION is set but %s is not installed\n", layer);
+            std::fprintf(stderr, "PALMETTO_VK_VALIDATION is set but %s is not installed\n", layer);
             return 1;
         }
         ici.pNext = &messenger_info;
@@ -1375,7 +1375,7 @@ int main(int argc, char** argv) {
     VkPhysicalDeviceProperties pd_props{};
     std::uint32_t qi = 0;
     std::uint32_t ts_valid_bits = 0;
-    bool filtered_out = false;   // LEONIDA_VK_DEVICE left a device out
+    bool filtered_out = false;   // PALMETTO_VK_DEVICE left a device out
     if (opt.device_index.has_value()) {
         const std::uint32_t device_index = *opt.device_index;
         if (device_index >= pd_count) {
@@ -1395,14 +1395,14 @@ int main(int argc, char** argv) {
         pd_props = p;
     } else {
         auto score = [](VkPhysicalDeviceType t, std::uint32_t vendor) -> int {
-            return leonida::vk_test::device_rank(t, vendor);
+            return palmetto::vk_test::device_rank(t, vendor);
         };
         int best_score = -1;
         for (VkPhysicalDevice cand : pds) {
             VkPhysicalDeviceProperties p{};
             vkGetPhysicalDeviceProperties(cand, &p);
-            // LEONIDA_VK_DEVICE names the GPU, as in the other harnesses (vk_device_pick.h, docs/testing.md).
-            if (!leonida::vulkan_device_wanted(p.deviceName)) {
+            // PALMETTO_VK_DEVICE names the GPU, as in the other harnesses (vk_device_pick.h, docs/testing.md).
+            if (!palmetto::vulkan_device_wanted(p.deviceName)) {
                 filtered_out = true;
                 continue;
             }
@@ -1420,7 +1420,7 @@ int main(int argc, char** argv) {
     }
 
     if (!pd && filtered_out) {   // a filter that matches no usable device fails the run, it does not skip
-        leonida::vk_test::report_no_device();
+        palmetto::vk_test::report_no_device();
         destroy_instance();
         return 1;
     }

@@ -2,7 +2,7 @@
 
 Follows [first_light.md](first_light.md) §5: a real camera through a vertex shader's constants, a TTPF albedo
 through the bindless set with the game's sampler, and many placed world props instead of one model. Measured on
-2026-11-22 from one retail Xbox Series install (1.0.2.1), on an NVIDIA GeForce RTX 4070 Ti SUPER (driver 621.24).
+2026-11-22 from one retail target console install (1.0.2.1), on an NVIDIA GeForce RTX 4070 Ti SUPER (driver 621.24).
 Nothing below reproduces game data; every number is a count.
 
 ## 1. What runs
@@ -52,9 +52,9 @@ T# words and the PS's S# literal in the descriptor hash table, builds the sample
 
 ```sh
 python -I tools/world_index.py ... --entities-out <work>/entities.jsonl     # placements (docs/world.md)
-rpf9dump models "<package>/levels.rpf" <work>/assets
-rpf9dump ttpf "<package>/data/ttdb/maps/ttdb_maps_<n>_7.ttpf" <work>/ttpf_maps          # n = 0..7
-rpf9dump ttpf "<package>/data/ttdb/terrain/ttdb_terrain_<n>_7.ttpf" <work>/ttpf_terrain  # n = 0..7
+arc9dump models "<package>/levels.arc" <work>/assets
+arc9dump ttpf "<package>/data/ttdb/maps/ttdb_maps_<n>_7.ttpf" <work>/ttpf_maps          # n = 0..7
+arc9dump ttpf "<package>/data/ttdb/terrain/ttdb_terrain_<n>_7.ttpf" <work>/ttpf_terrain  # n = 0..7
 cmake --build runtime/build --target vk_sandbox
 python -I tools/sandbox.py --work <work> --entities <work>/entities.jsonl --models <work>/assets \
     --textures <work>/ttpf_maps --textures <work>/ttpf_terrain [--center X Y] --window
@@ -69,8 +69,8 @@ Esc quit. `--center` is in RAGE world metres; without it the densest 50 m cell o
 | | |
 |---|---|
 | map pools (8) | 133,697 textures exported, 0 failed, 7,030 skipped |
-| terrain pools (8) | 46,115 exported, 0 failed, 26,903 skipped (`rpf9dump`'s limits in [textures.md](textures.md)) |
-| test scene (one `levels.rpf` window) | 600 entities within 120 m, 150 placed (402 have no exported model in that window), 446 draws, 178 meshes, 345,782 triangles |
+| terrain pools (8) | 46,115 exported, 0 failed, 26,903 skipped (`arc9dump`'s limits in [textures.md](textures.md)) |
+| test scene (one `levels.arc` window) | 600 entities within 120 m, 150 placed (402 have no exported model in that window), 446 draws, 178 meshes, 345,782 triangles |
 | albedo | the material's DiffuseTex reference (`Param` = `joaat("DiffuseTex")` = `C8E8C282`): 422 of 446 draws textured with 93 textures from the map and terrain pools (69 with the map pools alone). Two-layer blend materials have no DiffuseTex: 11 references each, two albedos, two normal maps, packed maps and a blend mask; the first layer's albedo (`Param` `346394EA`, name unknown) brings it to 442 of 446 draws and 107 textures |
 | `--check` (640×360) | 114,503 pixels covered, 4,736 distinct colours (147 with the textures left out) |
 | window | about 90 frames per second with a `vkQueueWaitIdle` per frame; a 60-frame windowed run ends on the same pixels as the headless render |

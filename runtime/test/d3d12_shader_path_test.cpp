@@ -41,16 +41,16 @@ Result read(const std::filesystem::path& config, std::string_view bytes) {
 }  // namespace
 
 int main() {
-    // shader_path.txt is only read when LEONIDA_SHADERS is unset.
-    ::SetEnvironmentVariableW(L"LEONIDA_SHADERS", nullptr);
-    const testfiles::ScratchDir scratch("leonida_d3d12_shader_path_test");
+    // shader_path.txt is only read when PALMETTO_SHADERS is unset.
+    ::SetEnvironmentVariableW(L"PALMETTO_SHADERS", nullptr);
+    const testfiles::ScratchDir scratch("palmetto_d3d12_shader_path_test");
     const auto config = scratch.path() / "shader_path.txt";
 
     // As make_game writes it: UTF-8, no line ending.
     {
-        const Result r = read(config, "C:\\Leonida work \xce\xbb\\shaders\\spirv");
+        const Result r = read(config, "C:\\Palmetto work \xce\xbb\\shaders\\spirv");
         EXPECT(!r.threw && r.error.empty());
-        EXPECT(r.path.wstring() == L"C:\\Leonida work \u03bb\\shaders\\spirv");
+        EXPECT(r.path.wstring() == L"C:\\Palmetto work \u03bb\\shaders\\spirv");
     }
     // No file, or an empty one, names no folder and is no error.
     {
@@ -63,7 +63,7 @@ int main() {
 
     // Not UTF-8: the reason comes back (the device prints it and fails the pipeline), nothing is thrown.
     {
-        const Result r = read(config, "C:\\Leonida\\\xff\xfe\\spirv");
+        const Result r = read(config, "C:\\Palmetto\\\xff\xfe\\spirv");
         EXPECT(!r.threw);
         EXPECT(r.path.empty() && !r.error.empty());
     }

@@ -1,4 +1,4 @@
-"""Unit tests for tools/shader_library.py (the pipeline library in the zlib part of shaders.rpf).
+"""Unit tests for tools/shader_library.py (the pipeline library in the zlib part of shaders.arc).
 
     python -I tests/test_shader_library.py
 
@@ -107,7 +107,7 @@ def sample():
 
 def archive(lib, junk=b"\x78\x9c not a stream " * 50):
     """An archive-like file: unrelated bytes (with false zlib headers), then the library as 64 KiB zlib blocks with
-    small gaps between them, as in shaders.rpf."""
+    small gaps between them, as in shaders.arc."""
     out = bytearray(b"9FPR" + bytes(60) + junk)
     for k in range(0, len(lib), sl.BLOCK):
         out += zlib.compress(lib[k:k + sl.BLOCK], 9)
@@ -195,7 +195,7 @@ class Main(unittest.TestCase):
 
     def test_unpack_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
-            src = os.path.join(tmp, "shaders.rpf")
+            src = os.path.join(tmp, "shaders.arc")
             with open(src, "wb") as f:
                 f.write(archive(sample()))
             out = os.path.join(tmp, "out")

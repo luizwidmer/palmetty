@@ -2,7 +2,7 @@
 
 The archive scanners count the bytes they could not read as either zero padding or unread data: a gap counts as
 padding only when every byte in it is zero. Slicing an mmap copies the slice, so `gap = m[last:s]` allocates the
-whole gap at once. On a large archive a gap can run to gigabytes (story000.rpf, about 20 GB, cannot be indexed on
+whole gap at once. On a large archive a gap can run to gigabytes (story000.arc, about 20 GB, cannot be indexed on
 a 16 GB machine that way), so the gap is compared against zeros one window at a time instead, and the first
 non-zero window ends the check.
 

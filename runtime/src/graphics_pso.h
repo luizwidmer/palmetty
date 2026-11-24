@@ -48,10 +48,10 @@ namespace rt::graphics_pso {
 // bindings; else the first. Null when there is none. Shared by create_graphics and create_compute, so a translated
 // FSSM program and a native graphics program are chosen by the same rule.
 template<typename Fits>
-const leonida::ShaderEntry* pick_entry(const std::vector<const leonida::ShaderEntry*>& candidates, Fits&& fits) {
-    const leonida::ShaderEntry* fitting = nullptr;
-    const leonida::ShaderEntry* unbound = nullptr;
-    for (const leonida::ShaderEntry* e : candidates) {
+const palmetto::ShaderEntry* pick_entry(const std::vector<const palmetto::ShaderEntry*>& candidates, Fits&& fits) {
+    const palmetto::ShaderEntry* fitting = nullptr;
+    const palmetto::ShaderEntry* unbound = nullptr;
+    for (const palmetto::ShaderEntry* e : candidates) {
         const bool fit = fits(*e);
         if (fit && !e->binding_count) return e;
         if (fit && !fitting) fitting = e;
@@ -67,9 +67,9 @@ struct NativeStage {
     // The program the bytecode named: its kind-6 bytes - which the pipeline copies to the GPU address arena as the
     // stage's code base, exactly as create_compute does - and its kind-0 dispatch state, when the bytecode carried one
     // (an FSPX payload or a DXBC container with an ACCC part). Empty when nothing was classified.
-    leonida::ComputeProgram program;
+    palmetto::ComputeProgram program;
     // The library entry to build the stage from, or null when the program did not resolve (then `why` says why).
-    const leonida::ShaderEntry* entry = nullptr;
+    const palmetto::ShaderEntry* entry = nullptr;
     // True when the bytes were not a program compute_program() recognises (no FSPX prologue) and were looked up by
     // the SHA-256 of their own bytes instead: the publication's key for the library's graphics programs
     // (docs/pipeline_program_source.md). Recorded so the caller's log says which identity matched.
@@ -86,8 +86,8 @@ struct NativeStage {
 // their refusal, apply. Returns true when they are one; then NativeStage::entry is the entry to build, or null with
 // `why` naming the refusal. `why` is cleared on entry and set only on a refusal; both may be null when unneeded.
 bool resolve_native_stage(std::span<const std::uint8_t> bytecode, const char* stage,
-                          const leonida::ShaderLibrary& library,
-                          const std::function<bool(const leonida::ShaderEntry&)>& fits, NativeStage* out,
+                          const palmetto::ShaderLibrary& library,
+                          const std::function<bool(const palmetto::ShaderEntry&)>& fits, NativeStage* out,
                           std::string* why);
 
 // The fixed-function state a PC graphics pipeline needs and the console record's 380..520-byte state blob has not

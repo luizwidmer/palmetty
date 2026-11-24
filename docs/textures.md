@@ -1,6 +1,6 @@
 # Textures: TTPF pools and BCPack decoding
 
-Measured on 2026-11-21 from one retail Xbox Series install (1.0.2.1). The corpus is all 57
+Measured on 2026-11-21 from one retail target console install (1.0.2.1). The corpus is all 57
 RDS5 texture pools: 46 under `data/ttdb/**` and 11 under `pack/<name>/data/ttdb/**`, 57.94 GiB
 of files. Nothing below reproduces game data; every number is an aggregate or a descriptor
 field.
@@ -24,7 +24,7 @@ history references exceed the consistency budget (see §5 below).*
 
 A skipped row has `File: null` and a `Limitation`. Either the catalog marks the texture as
 unextractable, or its content does not decode (`NotSupportedException`, `InvalidDataException`).
-Both are properties of the pool, so `rpf9dump` still exits 0 and publishes the manifest. A failure
+Both are properties of the pool, so `arc9dump` still exits 0 and publishes the manifest. A failure
 to read the pool or write a DDS is different. It exits 1 and withholds `manifest.json`, and a rerun
 resumes from the DDS files already written.
 
@@ -40,10 +40,10 @@ the stream's header, entropy statistics and validation results; `decode <in.bin>
 the default; `--allow-provisional` enables the
 provisional and last-resort history entries, and `--history <path>` supplies locally
 calibrated BC6H/BC7 initial history JSON tables at run time (no fitted BC6H/BC7 history
-data is embedded in the repository). `rpf9dump`'s C# `TtpfReader` (submodule pin `e293917`,
-`breadbbbb/rpf9-explorer#7`) now decodes compact 2D mip tails, multi-slice layouts, DXGI 11,
+data is embedded in the repository). `arc9dump`'s C# `TtpfReader` (submodule pin `e293917`,
+`breadbbbb/arc9-explorer#7`) now decodes compact 2D mip tails, multi-slice layouts, DXGI 11,
 and BCPack BC1, BC3, BC4 and BC5 chunks in strict mode; BC6H, BC7 and provisional-history
-chunks remain skipped by `rpf9dump` and can be completed by `tools/ttpf_assets.py`.
+chunks remain skipped by `arc9dump` and can be completed by `tools/ttpf_assets.py`.
 
 The compact layout rule moves 206,661 2D textures into complete exports and 1,218 more into
 partial exports (`305,264` complete, `16,419` partial, `35,432` skipped under zlib/raw).
@@ -418,7 +418,7 @@ section decodes BCPack.
 
 ## What BCPack is
 
-BCPack is the Xbox Series hardware decompression codec for BCn texture data. The public GDK
+BCPack is the target console hardware decompression codec for BCn texture data. The public GDK
 enum exposes seven modes, one per BCn format (BC1–BC7); DirectStorage applies it after DEFLATE
 and before the optional swizzle. It is not a replacement for BCn: it is an entropy-coded
 preconditioner whose output is a standard BCn block stream. That is why a BCPack chunk has a
@@ -570,7 +570,7 @@ hash, role and texture name, resolves only the five measured character slots, an
 other hash as `unknown 0x...`. A garment-shader material (`d5ed50f4`, `ea8d09d0`, `39ddb9ca`)
 with no `0xC8E8C282` binding is flagged `garment-no-albedo`, so a renderer keeps that part clay
 instead of painting `speculartex` as colour. The `texture` column retains the display value,
-including the eight-digit `Name` hash from `rpf9dump models`. The appended `asset_key` column
+including the eight-digit `Name` hash from `arc9dump models`. The appended `asset_key` column
 holds the 16-digit `Id64` for matching against a texture pool's `AssetKey`. An absent or malformed
 ID appears as `-` in the terminal, an empty CSV cell and JSON `null`. Report paths must be
 distinct from the inputs:
@@ -581,7 +581,7 @@ distinct from the inputs:
 
 The character table above covers 246 records. Map drawables (buildings, roads, terrain, props) use more
 parameters. Five more names come from the case-sensitive joaat of the parameter name, the same check that
-names `0xC8E8C282` (`diffusetex`) in rpf9-explorer's `ModelTextureBindings`:
+names `0xC8E8C282` (`diffusetex`) in arc9-explorer's `ModelTextureBindings`:
 
 | Parameter | Name (joaat) |
 |---|---|
@@ -787,19 +787,19 @@ or dispatcher was found.
 
 | Source | Facts used | Licence / use |
 |---|---|---|
-| [DSTORAGE_BCPACK_MODE](https://learn.microsoft.com/en-us/gaming/gdk/docs/reference/system/dstorage/enums/dstorage_bcpack_mode) | Modes 1–7 are BC1, BC2, BC3, BC4, BC5, BC6H, BC7; Xbox Series only | [Microsoft Learn Terms of Use](https://learn.microsoft.com/en-us/legal/termsofuse): informational, personal/non-commercial use; linked and paraphrased, no text or code copied |
+| [DSTORAGE_BCPACK_MODE](https://learn.microsoft.com/en-us/gaming/gdk/docs/reference/system/dstorage/enums/dstorage_bcpack_mode) | Modes 1–7 are BC1, BC2, BC3, BC4, BC5, BC6H, BC7; target console only | [Microsoft Learn Terms of Use](https://learn.microsoft.com/en-us/legal/termsofuse): informational, personal/non-commercial use; linked and paraphrased, no text or code copied |
 | [DirectStorage overview](https://learn.microsoft.com/en-us/gaming/gdk/docs/features/console/storage/directstorage/directstorage-overview) | BCPack is a custom entropy coder for BCn data; colour endpoints are separated from palette indices and coded with rANS; decompression order is DEFLATE, BCPack, swizzle | Same Microsoft Learn terms; linked and paraphrased |
 | [US Patent 11,234,023](https://patents.google.com/patent/US11234023B2) | Public MDU rANS architecture, fragment-header/model/lane-schedule description, and banded exponential frequency model structure | Public patent disclosure; concepts only, linked and paraphrased |
 | [silicon-rans](https://github.com/microsoft/silicon-rans) | Exact MDU rANS tables (`mdu_minirans.v`) and legal end states used for the 200-chunk entropy check | [MIT](https://github.com/microsoft/silicon-rans/blob/main/LICENSE); tables used as facts, no Verilog copied into this repository |
 | [Khronos Data Format Specification (BPTC / S3TC / RGTC)](https://registry.khronos.org/DataFormat/specs/1.3/dataformat.1.3.html) | Standard BC1, BC3, BC4, BC5, BC6H and BC7 block layouts and partition/anchor tables | Public specification |
-| [SixNG, `formats/06-bcpack.md`](https://github.com/walkthestars/GTA6-Asset-Info/blob/main/formats/06-bcpack.md) | Independent container/header observations and the exact-end-state hard check | [GPL-3.0](https://github.com/walkthestars/GTA6-Asset-Info/blob/main/LICENSE); notes only, no code copied |
-| [SixNG, `formats/05-ttpf.md`](https://github.com/walkthestars/GTA6-Asset-Info/blob/main/formats/05-ttpf.md) | Independent codec-id table and pool structure | GPL-3.0; notes only |
-| [rpf9-explorer](https://github.com/breadbbbb/rpf9-explorer) | The `TtpfReader` catalog checks, limitation strings, and lack of a BCPack decoder | [MIT](https://github.com/breadbbbb/rpf9-explorer/blob/main/README.md); no code copied |
+| [SixNG, `formats/06-bcpack.md`](https://github.com/walkthestars/the target title-Asset-Info/blob/main/formats/06-bcpack.md) | Independent container/header observations and the exact-end-state hard check | [GPL-3.0](https://github.com/walkthestars/the target title-Asset-Info/blob/main/LICENSE); notes only, no code copied |
+| [SixNG, `formats/05-ttpf.md`](https://github.com/walkthestars/the target title-Asset-Info/blob/main/formats/05-ttpf.md) | Independent codec-id table and pool structure | GPL-3.0; notes only |
+| [arc9-explorer](https://github.com/breadbbbb/arc9-explorer) | The `TtpfReader` catalog checks, limitation strings, and lack of a BCPack decoder | [MIT](https://github.com/breadbbbb/arc9-explorer/blob/main/README.md); no code copied |
 | [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs) | Candidate BC1 entropy/endpoint/index research cited in the prior 200-chunk check above | [MIT OR Apache-2.0](https://github.com/Ahmet-Dedeler/bcpack-rs/blob/master/LICENSE-MIT); research only, no code copied |
-| SCARAB | No public GTA VI source found; the public SCARAB repositories are an unrelated GPL-3.0 Hollow Knight mod manager | Search on 2026-11-21; no facts used |
+| SCARAB | No public the target title source found; the public SCARAB repositories are an unrelated GPL-3.0 Hollow Knight mod manager | Search on 2026-11-21; no facts used |
 
 Microsoft's documentation gives the algorithm class and the mode enum, not the bitstream. The
-public enum is documented for Xbox Series consoles; this note does not cover an Xbox One
+public enum is documented for target console consoles; this note does not cover an Xbox One
 variant.
 
 ## Clean-room BCPack bitstream specification and decoder
@@ -976,9 +976,9 @@ provisional/last-resort entries (inspectable via `bcpack.decode_with_info`).
   - **BC6H (`codec 6`):** **268 / 268** chunks (100%) decode in provisional mode (`0` strict because every chunk references built-in history, `0` refused).
   - **BC7 (`codec 7`):** **583 / 5,167** chunks (11.3%) decode in strict mode; **5,150 / 5,167** (99.67%) decode in provisional mode; **17 / 5,167** (0.33%) cleanly refuse when unknown built-in history references exceed the consistency budget.
 
-## What `textures.rpf` holds
+## What `textures.arc` holds
 
-The 192.6 MB archive has no composition table elsewhere in the docs (only census rows). `tools/rpf9_carve.py`
+The 192.6 MB archive has no composition table elsewhere in the docs (only census rows). `tools/arc9_carve.py`
 reads 97.8% of its data span as 2,749 checksum-validated zlib streams (188.3 MB stored, 487.9 MB inflated;
 1.8% zero padding, 0.5% unread). By inflated size the streams fall into two groups:
 
@@ -1015,7 +1015,7 @@ than four distinct byte values; the other 36 start with near-constant bytes and 
 | No match | 114 |
 
 Sizes of the 121: 62 below 64 KiB, 16 of exactly 64 KiB, 32 from 64 KiB to 16 MiB, 11 of 16 MiB or more. So,
-apart from one 4 KiB stream, the opaque data of `textures.rpf` is not pool texture data, and three of the large
+apart from one 4 KiB stream, the opaque data of `textures.arc` is not pool texture data, and three of the large
 streams share a long identical start with a pool chunk and then diverge.
 
 Following them past the divergence with an in-order alignment (extend identical runs; on a mismatch, resync on a
@@ -1042,10 +1042,10 @@ All 1,315 system streams are RAGE `pgDictionary<grcTexture>` pages containing de
 
 ## Next step
 
-1. **Port BC6H/BC7 BCPack decoders to `TtpfReader` (`rpf9-explorer` / `tools/rpf9dump`).**
+1. **Port BC6H/BC7 BCPack decoders to `TtpfReader` (`arc9-explorer` / `tools/arc9dump`).**
    Compact 2D mip tails, multi-slice layouts, DXGI 11, and strict BCPack BC1/BC3/BC4/BC5
-   decoding are now live in `rpf9-explorer` (carried by the `e293917` submodule pin,
-   `breadbbbb/rpf9-explorer#7`; `ASSET-44`). Remaining C# follow-ups are BC6H/BC7 block
+   decoding are now live in `arc9-explorer` (carried by the `e293917` submodule pin,
+   `breadbbbb/arc9-explorer#7`; `ASSET-44`). Remaining C# follow-ups are BC6H/BC7 block
    rebuilders (plus optional external history tables), preserving lower-mip zlib/raw
    fallback when a higher mip is refused in strict mode, and fixing `Core/TtpfReader.cs:70`
    (`Patterns[2]`), which currently uses Navi 1x's `(-3, 3)` at bits 6..7 instead of
@@ -1099,7 +1099,7 @@ The earlier BCPack header counts and 200-chunk entropy check came from a read-on
 aggregation over the same `Pool` parser using the public MDU tables from `silicon-rans`;
 those probes are not committed because `tools/bcpack.py` supersedes them.
 
-`rpf9dump ttpf` writes one `manifest.json` per pool with a `Limitation` field for every
+`arc9dump ttpf` writes one `manifest.json` per pool with a `Limitation` field for every
 catalog record, and its summary line has the same `ok` / `skip` totals. The first split above
 came from a read-only mirror of `TtpfReader`'s catalog checks: it mmapped each pool and read
 only the 24-byte RDS5 header, the chunk table, the ETPF records and the chunk ranges, and it
@@ -1108,7 +1108,7 @@ compact-layout and BCPack work; it reproduces the baseline split and adds the re
 columns.
 
 A pool's `manifest.json` is published only when the DDS of every `CanExtract` record was
-written or already present. If any write fails, `rpf9dump ttpf` keeps the DDS it did write,
+written or already present. If any write fails, `arc9dump ttpf` keeps the DDS it did write,
 removes an older `manifest.json` for that pool and exits 1. Records with `File: null` are
 deliberate skips and do not fail the pool. The assets stage exports a pool again when its
 manifest is missing, unreadable or lists a `File` that is not on disk, so a manifest from an

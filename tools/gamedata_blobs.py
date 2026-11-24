@@ -1,10 +1,10 @@
-"""Decode the non-XML text and binary payloads of common.rpf and join to shaders.rpf.
+"""Decode the non-XML text and binary payloads of common.arc and join to shaders.arc.
 
 Targets the 3 plain-text payloads (0x640000 VFX_SETTINGS_FILE, 0x64e000 and
 0x64f1c0 .fx shader preload lists) and the 2 fixed/grid binary tables
 (0xad000 801x1296 B table and 0x23c000 3-region spatial grid / record table):
 
-    python -I tools/gamedata_blobs.py <carve_dir_or_rpf> [--shaders PATH/TO/shaders.rpf] [--json FILE]
+    python -I tools/gamedata_blobs.py <carve_dir_or_arc> [--shaders PATH/TO/shaders.arc] [--json FILE]
 
 Only payload types, offsets, byte sizes, structural counts and SGD5 match counts
 are printed or written; shader/setting names and raw bytes stay local. Standard
@@ -249,14 +249,14 @@ def _analyze_from_source(source) -> list[dict]:
 
 
 def check_carve_index(directory: str) -> list[dict]:
-    """Name the index and the bad row of a folder that is not an rpf9_carve.py carve, before the scan.
+    """Name the index and the bad row of a folder that is not an arc9_carve.py carve, before the scan.
 
     DirectorySource reads `index['files']` and each row's `off` and `stored` straight through, so a hand-edited
     or half-written index fails as `error: 'files'` and names nothing.
     """
     index_path = os.path.join(directory, "index.json")
     if not os.path.isfile(index_path):
-        raise ValueError(f"{directory} is not an rpf9_carve.py folder (no index.json)")
+        raise ValueError(f"{directory} is not an arc9_carve.py folder (no index.json)")
     try:
         with open(index_path, encoding="utf-8-sig") as f:
             index = json.load(f)
@@ -274,7 +274,7 @@ def check_carve_index(directory: str) -> list[dict]:
 
 
 def read_payloads(target: str) -> list[dict]:
-    """Decode all text and binary payloads from an rpf9_carve.py dir or .rpf archive."""
+    """Decode all text and binary payloads from an arc9_carve.py dir or .arc archive."""
     if os.path.isdir(target):
         check_carve_index(target)
         source = gi.DirectorySource(target)
@@ -293,9 +293,9 @@ def _is_subsequence(subseq: list[str], target_seq: list[str]) -> bool:
     return all(item in it for item in subseq)
 
 
-def cross_reference_sgd5(payloads: list[dict], shaders_rpf: str) -> dict:
-    """Compare .fx preload lists and vfx prefixes against shaders.rpf SGD5 DB0/DB1."""
-    with open(shaders_rpf, "rb") as stream:
+def cross_reference_sgd5(payloads: list[dict], shaders_arc: str) -> dict:
+    """Compare .fx preload lists and vfx prefixes against shaders.arc SGD5 DB0/DB1."""
+    with open(shaders_arc, "rb") as stream:
         db0_list = [m["effect"].lower() for m in se.read_database(stream, se.DATABASES[0], list_effects=True)["matches"]]
         db1_list = [m["effect"].lower() for m in se.read_database(stream, se.DATABASES[1], list_effects=True)["matches"]]
 
@@ -339,13 +339,13 @@ def cross_reference_sgd5(payloads: list[dict], shaders_rpf: str) -> dict:
     }
 
 
-def check_report_path(out_path: str, target: str, shaders_rpf: str | None = None,
+def check_report_path(out_path: str, target: str, shaders_arc: str | None = None,
                       rows: list[dict] | None = None) -> None:
     """Refuse a --json destination that is a directory or aliases any input file."""
     if os.path.isdir(out_path):
         raise ValueError(f"--json is a directory: {out_path}")
-    if shaders_rpf and same_report_path(out_path, shaders_rpf):
-        raise ValueError(f"--json would overwrite the input {shaders_rpf}")
+    if shaders_arc and same_report_path(out_path, shaders_arc):
+        raise ValueError(f"--json would overwrite the input {shaders_arc}")
     if os.path.isdir(target):
         gm.check_report_path(out_path, target, rows=rows)
     elif same_report_path(out_path, target):
@@ -358,8 +358,8 @@ def _public(payload: dict) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("target", help="rpf9_carve.py directory or common.rpf archive")
-    ap.add_argument("--shaders", help="shaders.rpf archive to verify preload lists against SGD5 DB0/DB1")
+    ap.add_argument("target", help="arc9_carve.py directory or common.arc archive")
+    ap.add_argument("--shaders", help="shaders.arc archive to verify preload lists against SGD5 DB0/DB1")
     ap.add_argument("--json", help="write aggregate decoded counts to this JSON")
     a = ap.parse_args(argv)
 

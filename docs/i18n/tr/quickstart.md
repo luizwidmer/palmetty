@@ -1,4 +1,4 @@
-# Leonida — Hızlı Başlangıç (`tr`)
+# Palmetto — Hızlı Başlangıç (`tr`)
 
 > [!NOTE]
 > İngilizce dokümantasyon ([`README.md`](../../../README.md), [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) ve
@@ -6,9 +6,9 @@
 > yönergelerini kapsar (`561b65a` commit'ine göre eşitlenmiştir). Günlük değişen proje durumu için
 > [`README.md`](../../../README.md) dosyasına bakın.
 
-## Leonida Nedir?
+## Palmetto Nedir?
 
-Leonida, Grand Theft Auto VI'nın Xbox Series sürümünü Windows üzerinde yerel olarak çalıştırmayı hedefleyen statik
+Palmetto, the target title'nın target console sürümünü Windows üzerinde yerel olarak çalıştırmayı hedefleyen statik
 yeniden derleme (recompilation) projesidir. Port, **kendi bilgisayarınızda ve kendi oyun kopyanızdan** oluşturulur.
 Konsolun önceden derlenmiş RDNA2 GPU shader'ları Vulkan için SPIR-V'ye çevrilir, oyun varlıkları doğrudan kendi
 paketinizden okunur ve konsolun sistem yazılımları shim katmanlarıyla yeniden uygulanır.
@@ -24,7 +24,7 @@ Proje henüz erken aşamadadır: **oyun şu an açılmıyor**.
 
 ## Gereksinimler
 
-- **Kendi Xbox Series paket kopyanız**, sürüm `1.0.2.1` (`MicrosoftGame.Config` dosyasını ve `.rpf` arşivlerini diskte
+- **Kendi target console paket kopyanız**, sürüm `1.0.2.1` (`MicrosoftGame.Config` dosyasını ve `.arc` arşivlerini diskte
   düz dosyalar olarak barındıran klasör).
 - **Windows 10/11 x64** ve çalışma dosyaları için yaklaşık **400 GB boş disk alanı** (`--work` ile başka bir diske
   yönlendirilebilir). Bu rakam tam derleme içindir: yalnızca çalıştırmak için `--stages check,shaders,runtime`
@@ -62,14 +62,14 @@ Proje henüz erken aşamadadır: **oyun şu an açılmıyor**.
 1. Yukarıdaki gereksinimleri kurun.
 2. Depoyu **alt modülüyle birlikte** klonlayın:
    ```powershell
-   git clone --recursive https://github.com/ItsNotRexed/Leonida
+   git clone --recursive https://github.com/the original project
    ```
 3. **`Build.bat`** dosyasına çift tıklayın.
 
 Betik oyun kopyanızı kendisi arar (İndirilenler, Masaüstü, Belgeler, Games, kullanıcı klasörünüz ve her sürücünün kök
 dizininden iki seviye derine kadar). Büyük dosyaları okumadan yalnızca birkaç dosya boyutundan sürümü tanır. Birden
 fazla kopya bulursa hangisini kullanacağınızı, hiç bulamazsa klasör yolunu yapıştırmanızı ister. Başlamadan önce
-gereksinimleri ve boş disk alanını denetleyip eksikleri tek seferde listeler. Çıktı `Documents\Leonida` klasörüne
+gereksinimleri ve boş disk alanını denetleyip eksikleri tek seferde listeler. Çıktı `Documents\Palmetto` klasörüne
 yazılır; yarım kalan bir derleme kaldığı yerden devam eder.
 
 ### Terminalden (`make_game.py`)
@@ -79,7 +79,7 @@ python -I make_game.py --find                          # bilgisayarda bulunan ko
 python -I make_game.py --pick                          # oyun klasörünü bir klasör penceresinde seç
 python -I make_game.py --check                         # kopyayı doğrula, derleme yapma
 python -I make_game.py --check --full-check            # ayrıca her dosyanın SHA-256 özetini karşılaştır (yavaş)
-python -I make_game.py --game "D:\paket\yolu" --out "D:\Games\Leonida" --work "E:\leonida-work"
+python -I make_game.py --game "D:\paket\yolu" --out "D:\Games\Palmetto" --work "E:\palmetto-work"
 python -I make_game.py --stages shaders,assets         # yalnızca seçili aşamaları çalıştır
 python -I make_game.py --game "D:\paket\yolu" --wav    # Opus akışlarını ayrıca PCM WAV'a çöz (büyük boyut)
 python -I make_game.py --wave64-emulate off            # auto (varsayılan), on veya off
@@ -94,17 +94,17 @@ Aşamalar şu sırayla çalışır: `check` → `shaders` → `assets` → `runt
   30 GB, `assets` aşaması için yaklaşık 370 GB yeterlidir). En uzun adım shader çevirisidir ve varsayılan olarak
   CPU iş parçacıklarının yarısını kullanır (`--jobs` ile değiştirilebilir).
 - **`--wav`**: Varsayılan olarak kapalıdır; 16-bit PCM WAV dosyaları Ogg Opus'tan birkaç kat daha büyüktür.
-- **Linux ve Wine/Proton**: `make_game.py` Linux'ta da çalışır. Yükleyici (`gta6rt.exe`) bir Windows programıdır ve
+- **Linux ve Wine/Proton**: `make_game.py` Linux'ta da çalışır. Yükleyici (`palmetto.exe`) bir Windows programıdır ve
   Wine veya Proton altında çalışır. Linux'ta `runtime` aşaması, `clang-cl` + `lld-link` (LLVM 19+) ve
   [xwin](https://github.com/Jake-Shadle/xwin) (`XWIN_DIR` veya `~/.local/share/xwin-sdk`; tek seferlik kurulum için
   bkz. [`docs/testing.md`](../../testing.md#the-windows-runtime-on-linux-under-wine-or-proton)) ile `runtime/build/windows`
   içine çapraz derleme yapabilir ya da `--runtime-build <klasör>` ile önceden derlenmiş bir Windows runtime'ını
-  (`gta6rt.exe` ve `gta6rt_tls_host.dll`, örn. CI'daki `runtime-windows` paketi) doğrudan kopyalayabilir. Her iki durumda
-  da çıkış klasörüne `gta6rt.sh` başlatıcısını yazar (`wine` veya `WINE` ortam değişkeni ile çalıştırılır).
+  (`palmetto.exe` ve `palmetto_tls_host.dll`, örn. CI'daki `runtime-windows` paketi) doğrudan kopyalayabilir. Her iki durumda
+  da çıkış klasörüne `palmetto.sh` başlatıcısını yazar (`wine` veya `WINE` ortam değişkeni ile çalıştırılır).
 
 ## Sık Karşılaşılan Sorunlar
 
-- **GitHub'dan "Download ZIP" ile indirdiniz**: ZIP arşivi `third_party/rpf9-explorer` alt modülünü içermez.
+- **GitHub'dan "Download ZIP" ile indirdiniz**: ZIP arşivi `third_party/arc9-explorer` alt modülünü içermez.
   `git clone --recursive` kullanın veya depo klasöründe `git submodule update --init --recursive` çalıştırın.
 - **`llvm-mc`, `gfx1013` veya AMDGPU hedefini reddediyor**: Büyük olasılıkla resmi Windows LLVM kurulumu kullanılıyor.
   `scripts\build_llvm_mc.ps1` ile yerel derleyin veya `LLVM_MC` değişkenini WSL içindeki `llvm-21` `llvm-mc` yoluna
@@ -112,7 +112,7 @@ Aşamalar şu sırayla çalışır: `check` → `shaders` → `assets` → `runt
 - **CMake "needs the Windows SDK 10.0.26100 or newer" hatası veriyor** (veya MSVC `Desc_1_2` üyesini bulamıyor):
   Visual Studio Installer üzerinden ya da `winget install Microsoft.WindowsSDK.10.0.26100` komutuyla Windows SDK'yı
   güncelleyin, `runtime/build` klasörünü silip yeniden yapılandırın.
-- **`C:` sürücüsünde yer kalmadı**: Çalışma dosyalarını başka bir sürücüye taşımak için `--work "D:\leonida-work"`
+- **`C:` sürücüsünde yer kalmadı**: Çalışma dosyalarını başka bir sürücüye taşımak için `--work "D:\palmetto-work"`
   parametresini verin.
 - **Windows yeni derlenen test programlarını engelliyor** (*"An Application Control policy has blocked this file"*):
   Windows 11 Akıllı Uygulama Denetimi kaynaklıdır; bkz. [`docs/testing.md`](../../testing.md#known-problems).
@@ -127,7 +127,7 @@ Aşamalar şu sırayla çalışır: `check` → `shaders` → `assets` → `runt
    [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) dosyasına bakın.
 
 [GPU test rehberi](../../testing.md), oyun dosyası olmadan testlerin nasıl çalıştırılacağını açıklar. GPU test
-sonuçlarını [issue #166](https://github.com/ItsNotRexed/Leonida/issues/166) altında (GPU ve sürücü başına bir yorum)
+sonuçlarını [issue #166](https://github.com/the original project/issues/166) altında (GPU ve sürücü başına bir yorum)
 paylaşabilirsiniz.
 
-[coord]: https://github.com/ItsNotRexed/Leonida/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Coordinating%20who%20works%20on%20what%22
+[coord]: https://github.com/the original project/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Coordinating%20who%20works%20on%20what%22

@@ -6,7 +6,7 @@ internal `(block = ptr & 0xfffff, offset = ptr >> 20)` pointer encoding:
 1. Standalone `PSIN` containers (e.g. player/wardrobe catalogues):
    Standard `PSIN` block table + `LSCH`/`LENM`/`LRSC` sections (`tools/psin_data.py`), with root
    struct `0x8dcb4cf5`.
-2. Resource-packed `0DRP` v122 containers (compiled per-archetype ped catalogues inside RPF9):
+2. Resource-packed `0DRP` v122 containers (compiled per-archetype ped catalogues inside ARC9):
    Standard `0x60`-byte `0DRP`/`0x7a` resource header (`tools/odrp_7a.py`): 16-byte RAGE system
    prefix (`8` zero bytes + `0x50000000` page-map pointer), `b"0DRP"` + version `122` at `+0x10`,
    1-based root block index at `+0x20`, struct table at `+0x28`, enum table at `+0x30`, block
@@ -34,10 +34,10 @@ Synthetic map-slot block IDs (`0x100..0x1ff`) depend on per-file schema emission
 never hardcoded to `0x100` or `0x101`. Standard library only; no game data is bundled.
 
 Usage:
-    python -I tools/ped_catalogues.py census  <file|dir|archive.rpf> [--json] [--out FILE]
+    python -I tools/ped_catalogues.py census  <file|dir|archive.arc> [--json] [--out FILE]
                                               [--start N] [--limit BYTES] [--max-inflate BYTES]
     python -I tools/ped_catalogues.py inspect <file> [--json] [--out FILE] [--limit N]
-    python -I tools/ped_catalogues.py resolve <file|dir|archive.rpf> [--name NAME ...]
+    python -I tools/ped_catalogues.py resolve <file|dir|archive.arc> [--name NAME ...]
                                               [--names-file FILE] [--hash HEX ...] [--cull-only]
                                               [--require-textures] [--json] [--out FILE]
                                               [--start N] [--limit BYTES] [--max-inflate BYTES]
@@ -63,7 +63,7 @@ import psin_data  # noqa: E402
 from report_paths import same_report_path, path_key  # noqa: E402
 import world_names  # noqa: E402
 
-# Schema & struct hashes (measured over retail packs.rpf 0DRP + PSIN catalogues).
+# Schema & struct hashes (measured over retail packs.arc 0DRP + PSIN catalogues).
 CATALOG_ROOT_HASH = 0x8DCB4CF5
 CATALOG_ROOT_SIZE = 192
 PRESET_BUCKET_HASH = 0x60BCB6F3
@@ -101,7 +101,7 @@ MAX_TAG_VALUES = 256
 MAX_PARENT_DEPTH = 16
 MAX_INFLATE = 64 << 20
 MAX_CONTINUATIONS = 2048
-RPF9_MAGIC = b"9FPR"
+ARC9_MAGIC = b"9FPR"
 ZHDR = re.compile(rb"\x78[\x01\x5e\x9c\xda]|KB2[a-z]")
 
 
@@ -978,11 +978,11 @@ def resolve_preset_bindings(
 # ---------------------------------------------------------------- source scanners
 
 
-def _is_rpf_file(path: str) -> bool:
+def _is_arc_file(path: str) -> bool:
     if not os.path.isfile(path) or os.path.getsize(path) < 4:
         return False
     with open(path, "rb") as fh:
-        return fh.read(4) == RPF9_MAGIC
+        return fh.read(4) == ARC9_MAGIC
 
 
 def _inflate_at(buf: mmap.mmap | bytes, pos: int, end: int, max_inflate: int) -> tuple[bytes, int] | None:
@@ -1152,14 +1152,14 @@ def iter_catalogues_in_dir(path: str, *, max_inflate: int = MAX_INFLATE) -> Iter
             yield from iter_catalogues_in_file(fpath, max_inflate=max_inflate)
 
 
-def iter_catalogues_in_rpf(
+def iter_catalogues_in_arc(
     path: str,
     *,
     start: int | None = None,
     limit: int | None = None,
     max_inflate: int = MAX_INFLATE,
 ) -> Iterator[CatalogueContainer]:
-    """Walk an RPF9 archive data area and yield every `0x8dcb4cf5` `0DRP` and `PSIN` catalogue.
+    """Walk an ARC9 archive data area and yield every `0x8dcb4cf5` `0DRP` and `PSIN` catalogue.
 
     Uses a 96-byte zlib header peek to skip non-`PSIN`/non-`0DRP` streams without inflating them,
     and joins contiguous continuation streams automatically when a catalogue spans multiple zlib blocks.
@@ -1238,11 +1238,11 @@ def iter_catalogues(
     limit: int | None = None,
     max_inflate: int = MAX_INFLATE,
 ) -> Iterator[CatalogueContainer]:
-    """Dispatch `source` (file, carved directory, or `.rpf` archive) to the matching scanner."""
+    """Dispatch `source` (file, carved directory, or `.arc` archive) to the matching scanner."""
     if os.path.isdir(source):
         yield from iter_catalogues_in_dir(source, max_inflate=max_inflate)
-    elif _is_rpf_file(source):
-        yield from iter_catalogues_in_rpf(source, start=start, limit=limit, max_inflate=max_inflate)
+    elif _is_arc_file(source):
+        yield from iter_catalogues_in_arc(source, start=start, limit=limit, max_inflate=max_inflate)
     elif os.path.isfile(source):
         yield from iter_catalogues_in_file(source, max_inflate=max_inflate)
     else:
@@ -1394,8 +1394,8 @@ def _cmd_census(args: argparse.Namespace) -> int:
     if not os.path.exists(args.source):
         print(f"ERROR: {args.source}: no such file or folder", file=sys.stderr)
         return 2
-    if (args.start is not None or args.limit is not None) and not _is_rpf_file(args.source):
-        print("ERROR: --start and --limit apply to an .rpf archive only", file=sys.stderr)
+    if (args.start is not None or args.limit is not None) and not _is_arc_file(args.source):
+        print("ERROR: --start and --limit apply to an .arc archive only", file=sys.stderr)
         return 2
     try:
         report = census(args.source, start=args.start, limit=args.limit, max_inflate=args.max_inflate)
@@ -1496,8 +1496,8 @@ def _cmd_resolve(args: argparse.Namespace) -> int:
     if not os.path.exists(args.source):
         print(f"ERROR: {args.source}: no such file or folder", file=sys.stderr)
         return 2
-    if (args.start is not None or args.limit is not None) and not _is_rpf_file(args.source):
-        print("ERROR: --start and --limit apply to an .rpf archive only", file=sys.stderr)
+    if (args.start is not None or args.limit is not None) and not _is_arc_file(args.source):
+        print("ERROR: --start and --limit apply to an .arc archive only", file=sys.stderr)
         return 2
 
     names: list[str] = list(args.name or ())
@@ -1577,11 +1577,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="command", required=True)
 
     p_cen = sub.add_parser("census", help="count 0x8dcb4cf5 catalogues, presets, states, and cull_drawable links")
-    p_cen.add_argument("source", help=".pso/.0drp file, carved directory, or .rpf archive")
+    p_cen.add_argument("source", help=".pso/.0drp file, carved directory, or .arc archive")
     p_cen.add_argument("--json", action="store_true", help="print counts as JSON")
     p_cen.add_argument("--out", help="write JSON report to FILE")
-    p_cen.add_argument("--start", type=_nonneg_int, help="first RPF archive offset to scan")
-    p_cen.add_argument("--limit", type=_pos_int, help="maximum RPF archive bytes to scan")
+    p_cen.add_argument("--start", type=_nonneg_int, help="first ARC archive offset to scan")
+    p_cen.add_argument("--limit", type=_pos_int, help="maximum ARC archive bytes to scan")
     p_cen.add_argument("--max-inflate", type=_pos_int, default=MAX_INFLATE, help="inflate cap in bytes (default 64 MiB)")
     p_cen.set_defaults(func=_cmd_census)
 
@@ -1593,7 +1593,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ins.set_defaults(func=_cmd_inspect)
 
     p_res = sub.add_parser("resolve", help="resolve preset inheritance, textures, and cull_drawable swaps")
-    p_res.add_argument("source", help=".pso/.0drp file, carved directory, or .rpf archive")
+    p_res.add_argument("source", help=".pso/.0drp file, carved directory, or .arc archive")
     p_res.add_argument("--name", action="append", help="drawable name to filter by (repeatable)")
     p_res.add_argument("--names-file", help="newline-delimited drawable name list")
     p_res.add_argument("--hash", action="append", help="32-bit joaat or 64-bit murmur64 hex hash to filter by (repeatable)")
@@ -1601,8 +1601,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_res.add_argument("--require-textures", action="store_true", help="keep only states with non-zero albedo or normal")
     p_res.add_argument("--json", action="store_true", help="print resolved bindings as JSON")
     p_res.add_argument("--out", help="write JSON result to FILE")
-    p_res.add_argument("--start", type=_nonneg_int, help="first RPF archive offset to scan")
-    p_res.add_argument("--limit", type=_pos_int, help="maximum RPF archive bytes to scan")
+    p_res.add_argument("--start", type=_nonneg_int, help="first ARC archive offset to scan")
+    p_res.add_argument("--limit", type=_pos_int, help="maximum ARC archive bytes to scan")
     p_res.add_argument("--max-inflate", type=_pos_int, default=MAX_INFLATE, help="inflate cap in bytes (default 64 MiB)")
     p_res.set_defaults(func=_cmd_resolve)
 

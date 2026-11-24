@@ -1,6 +1,6 @@
 """A report tool must never truncate the file it was asked to index.
 
-Run with ``python -I tests/test_report_source_collision.py``. Set ``LEONIDA_TOOLS_DIR``
+Run with ``python -I tests/test_report_source_collision.py``. Set ``PALMETTO_TOOLS_DIR``
 to compare against another revision of the tools (used as the negative control:
 on main these tests fail because the source file is replaced by the report).
 
@@ -15,7 +15,7 @@ import unittest
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOOLS_DIR = os.environ.get("LEONIDA_TOOLS_DIR", os.path.join(ROOT, "tools"))
+TOOLS_DIR = os.environ.get("PALMETTO_TOOLS_DIR", os.path.join(ROOT, "tools"))
 SENTINEL = b"SYNTHETIC-SOURCE-DO-NOT-OVERWRITE\n" * 4
 
 
@@ -23,7 +23,7 @@ def make_bink():
     return SENTINEL
 
 
-def make_rpf(payload, head_size=0x40):
+def make_arc(payload, head_size=0x40):
     head = bytearray(head_size)
     head[0:4] = b"9FPR"
     struct.pack_into("<I", head, 4, len(head))
@@ -64,20 +64,20 @@ class ReportSourceCollisionTest(unittest.TestCase):
 
     def test_bvh_index_refuses_out_equal_to_source(self):
         self.assert_refused_without_touching(
-            "bvh_index.py", ["{src}", "--out", "{src}"], "x.rpf", make_rpf(make_bvh_payload()))
+            "bvh_index.py", ["{src}", "--out", "{src}"], "x.arc", make_arc(make_bvh_payload()))
 
     def test_bvh_index_refuses_csv_equal_to_source(self):
         self.assert_refused_without_touching(
-            "bvh_index.py", ["{src}", "--csv", "{src}"], "x.rpf", make_rpf(make_bvh_payload()))
+            "bvh_index.py", ["{src}", "--csv", "{src}"], "x.arc", make_arc(make_bvh_payload()))
 
     def test_anim_index_refuses_out_equal_to_source(self):
         self.assert_refused_without_touching(
-            "anim_index.py", ["{src}", "{src}"], "x.rpf", make_rpf(b"\0" * 64, 0x40))
+            "anim_index.py", ["{src}", "{src}"], "x.arc", make_arc(b"\0" * 64, 0x40))
 
     def test_anim_index_refuses_rigs_equal_to_source(self):
         with tempfile.TemporaryDirectory() as folder:
-            src = os.path.join(folder, "x.rpf")
-            contents = make_rpf(b"\0" * 64, 0x40)
+            src = os.path.join(folder, "x.arc")
+            contents = make_arc(b"\0" * 64, 0x40)
             with open(src, "wb") as fh:
                 fh.write(contents)
             out = os.path.join(folder, "out.csv")
@@ -89,16 +89,16 @@ class ReportSourceCollisionTest(unittest.TestCase):
 
     def test_rbf0_index_refuses_out_equal_to_source(self):
         self.assert_refused_without_touching(
-            "rbf0_index.py", ["{src}", "{src}"], "x.rpf", make_rpf(b"RBF0" + bytes(128), 0x100))
+            "rbf0_index.py", ["{src}", "{src}"], "x.arc", make_arc(b"RBF0" + bytes(128), 0x100))
 
     def test_rbf0_index_refuses_a_different_spelling_of_the_same_path(self):
-        # realpath/normcase, not string equality: .\x.rpf and x.rpf are one file on Windows.
+        # realpath/normcase, not string equality: .\x.arc and x.arc are one file on Windows.
         with tempfile.TemporaryDirectory() as folder:
-            src = os.path.join(folder, "x.rpf")
-            contents = make_rpf(b"RBF0" + bytes(128), 0x100)
+            src = os.path.join(folder, "x.arc")
+            contents = make_arc(b"RBF0" + bytes(128), 0x100)
             with open(src, "wb") as fh:
                 fh.write(contents)
-            other = os.path.join(folder, ".", "x.rpf")
+            other = os.path.join(folder, ".", "x.arc")
             result = self.run_tool("rbf0_index.py", [src, other])
             with open(src, "rb") as fh:
                 self.assertEqual(fh.read(), contents)

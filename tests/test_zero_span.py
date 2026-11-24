@@ -1,6 +1,6 @@
 """The archive scanners classify the bytes between streams without copying the whole gap.
 
-`gap = m[last:s]` on an mmap copies the gap, so one large gap costs as much memory as its size: story000.rpf
+`gap = m[last:s]` on an mmap copies the gap, so one large gap costs as much memory as its size: story000.arc
 (about 20 GB) could not be indexed on a 16 GB machine. tools/zero_span.py compares the gap with zeros a window
 at a time. This checks its counts against the old expression, then runs every scanner that used it on an archive
 with a 48 MiB gap and measures the Python heap peak with tracemalloc.
@@ -24,8 +24,8 @@ PEAK_LIMIT = 24 << 20   # well under the gap: a whole-gap copy alone would be 48
 
 # Each scanner and its arguments; "{arc}" is the archive and "{out}" a fresh output directory.
 SCANNERS = {
-    "rpf9_carve": ["{arc}", "{out}/carve", "--index-only"],
-    "rpf9_names": ["{arc}", "{out}/names.json", "--quiet"],
+    "arc9_carve": ["{arc}", "{out}/carve", "--index-only"],
+    "arc9_names": ["{arc}", "{out}/names.json", "--quiet"],
     "bvh_index": ["{arc}", "--out", "{out}/bvh.json"],
     "navmesh_index": ["{arc}", "--out", "{out}/navmesh.json"],
     "navmesh_decode": ["{arc}", "--out", "{out}/decode.json", "--quiet"],
@@ -83,7 +83,7 @@ class GapSplitTest(unittest.TestCase):
 
 
 def make_archive(path):
-    """RPF9 data area: one stream, a GAP of zero bytes, one more stream, and a short zero tail."""
+    """ARC9 data area: one stream, a GAP of zero bytes, one more stream, and a short zero tail."""
     a = zlib.compress(b"A" * 1000)
     b = zlib.compress(b"B" * 2000)
     with open(path, "wb") as f:
@@ -98,7 +98,7 @@ class ScannerPeakMemoryTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
-        cls.arc = os.path.join(cls.tmp.name, "gap.rpf")
+        cls.arc = os.path.join(cls.tmp.name, "gap.arc")
         make_archive(cls.arc)
 
     @classmethod

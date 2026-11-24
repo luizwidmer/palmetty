@@ -1,6 +1,6 @@
 """Decode the PSO-style PMAP/PSCH/PSIG/STNS PSIN containers (docs/psin.md).
 
-57 complete PSIN streams (54 in data.rpf, 2 in packs.rpf, 1 in anim.rpf) use the
+57 complete PSIN streams (54 in data.arc, 2 in packs.arc, 1 in anim.arc) use the
 PSO-style `PMAP`/`PSCH`/`PSIG`/`STNS` (plus optional `STFN`/`STDN`) section chain
 instead of `LSCH`/`LENM`/`LSNS`/`LRSC`:
 
@@ -13,7 +13,7 @@ instead of `LSCH`/`LENM`/`LSNS`/`LRSC`:
     STNS:  u32le block_count, `block_count` x (u32le kind, u32le bytes), 16B-aligned blocks (+ 0/4 zero pad)
 
 Usage:
-    python -I tools/psin_psch.py <file_or_carve_dir_or_rpf> [--carve-dir DIR] [--json FILE]
+    python -I tools/psin_psch.py <file_or_carve_dir_or_arc> [--carve-dir DIR] [--json FILE]
 
 Prints and writes aggregate counts, schema validation checks and type histograms
 only; no game payloads or decoded values leave local runs. Standard library only.
@@ -310,7 +310,7 @@ def parse_psch_container(blob: bytes) -> dict:
 
 
 def scan_target(target: str, carve_dir: str | None = None) -> dict:
-    """Collect and summarize all PMAP/PSCH containers in a file, carve folder or .rpf archive."""
+    """Collect and summarize all PMAP/PSCH containers in a file, carve folder or .arc archive."""
     if os.path.isfile(target):
         with open(target, "rb") as f:
             head = f.read(16)
@@ -459,8 +459,8 @@ def check_report_path(out_path: str, target: str, carve_dir: str | None = None,
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("target", help="PSIN file, carve folder, or .rpf archive")
-    ap.add_argument("--carve-dir", help="existing rpf9_carve.py index.json folder for an .rpf archive")
+    ap.add_argument("target", help="PSIN file, carve folder, or .arc archive")
+    ap.add_argument("--carve-dir", help="existing arc9_carve.py index.json folder for an .arc archive")
     ap.add_argument("--json", help="write aggregate decoded counts to this JSON file")
     a = ap.parse_args(argv)
 

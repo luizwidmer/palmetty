@@ -1,7 +1,7 @@
-"""Survey the .rpf archives in a game folder: version magic, header words, and whether the table looks encrypted.
+"""Survey the .arc archives in a game folder: version magic, header words, and whether the table looks encrypted.
 
 Usage:
-    python -I rpf_probe.py <game_dir> [--out FILE]
+    python -I arc_probe.py <game_dir> [--out FILE]
 
 Reads the first 64 KiB of each archive only. It doesn't decrypt or extract anything.
 A directory scan or archive read error stops the survey before it writes the report.
@@ -50,7 +50,7 @@ def _write_json_report(path: str, rows: list) -> None:
 
     staged = tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", newline="\n", delete=False,
-        dir=out_dir, prefix=".rpf_probe-", suffix=".tmp",
+        dir=out_dir, prefix=".arc_probe-", suffix=".tmp",
     )
     try:
         with staged:
@@ -69,7 +69,7 @@ def probe(path: str) -> dict:
     with open(path, "rb") as f:
         head = f.read(0x10000)
     magic = head[:4]
-    # Little-endian 'RPFn' is stored as bytes 'nFPR'.
+    # Little-endian 'ARCn' is stored as bytes 'nFPR'.
     version = magic[::-1].decode("latin-1") if magic[1:] == b"FPR" else None
     words = list(struct.unpack_from("<4I", head, 4)) if len(head) >= 20 else []
     body = head[16:]
@@ -86,7 +86,7 @@ def probe(path: str) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("game_dir")
-    ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "reports", "rpf_probe.json"))
+    ap.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "reports", "arc_probe.json"))
     a = ap.parse_args()
     if os.path.isdir(a.out):
         print(f"ERROR: {a.out}: is a directory, not a file", file=sys.stderr)
@@ -100,7 +100,7 @@ def main() -> int:
         archives = []
         for root, _, files in os.walk(a.game_dir, onerror=scan_failed):
             for name in files:
-                if name.lower().endswith(".rpf"):
+                if name.lower().endswith(".arc"):
                     archives.append(os.path.join(root, name))
         for path in archives:
             if same_report_path(a.out, path):

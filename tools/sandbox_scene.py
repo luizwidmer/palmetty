@@ -2,7 +2,7 @@
 """Pack the placed props around one spot into a scene file for runtime/test/vk_sandbox.
 
 Reads the same inputs as ``world_build.py --placements`` (``world_index.py --entities-out`` rows, the
-``rpf9dump models`` manifests and the ``rpf9dump ttpf`` texture manifests), keeps the entities within
+``arc9dump models`` manifests and the ``arc9dump ttpf`` texture manifests), keeps the entities within
 --radius metres of --center (RAGE world x y, Z-up), and writes one little-endian file:
 
     "LSB1", u32 version 1, u32 textures, u32 meshes, u32 draws, f32 center[3]
@@ -167,8 +167,8 @@ def build(args):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--entities", required=True, help="world_index.py --entities-out file (JSON lines)")
-    ap.add_argument("--models", required=True, help="folder holding rpf9dump models manifests")
-    ap.add_argument("--textures", action="append", default=[], help="folder holding rpf9dump ttpf manifests (repeatable)")
+    ap.add_argument("--models", required=True, help="folder holding arc9dump models manifests")
+    ap.add_argument("--textures", action="append", default=[], help="folder holding arc9dump ttpf manifests (repeatable)")
     ap.add_argument("--center", type=float, nargs=2, metavar=("X", "Y"),
                     help="RAGE world x y (default: densest 50 m cell of resolved model placements)")
     ap.add_argument("--radius", type=float, default=150.0)

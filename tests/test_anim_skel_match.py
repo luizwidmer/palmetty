@@ -64,15 +64,15 @@ class Match(unittest.TestCase):
 class CommandLine(unittest.TestCase):
     def test_a_missing_archive_is_exit_2(self):
         with tempfile.TemporaryDirectory() as tmp:
-            missing = os.path.join(tmp, "anim.rpf")
+            missing = os.path.join(tmp, "anim.arc")
             with redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(sm.main([missing, missing]), 2)
         self.assertIn("anim_skel_match:", err.getvalue())
 
     def test_json_must_not_replace_either_input_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
-            anim = Path(tmp) / "anim.rpf"
-            packs = Path(tmp) / "packs.rpf"
+            anim = Path(tmp) / "anim.arc"
+            packs = Path(tmp) / "packs.arc"
             anim_data = zlib.compress(b"SKEL_Synthetic\x00")
             packs_data = b"\x00"
             args = [str(anim), str(packs), "--stream", "0", "--json"]

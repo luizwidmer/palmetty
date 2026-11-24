@@ -130,7 +130,7 @@ void clear_recorded() {
 }  // namespace
 
 int main() {
-    using namespace leonida;
+    using namespace palmetto;
 
     const VkAccelerationStructureKHR as_src = handle<VkAccelerationStructureKHR>(0xA100);
     const VkAccelerationStructureKHR as_dst = handle<VkAccelerationStructureKHR>(0xA200);

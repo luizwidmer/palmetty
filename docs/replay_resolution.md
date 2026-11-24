@@ -1,7 +1,7 @@
 # Replay resource resolution: why the recorded draws are refused
 
-**Status: measured** on the retail 1.0.2.1 package, Windows 11, RTX 4090, `LEONIDA_D3D12=vulkan`, shader corpus in
-`LEONIDA_SHADERS`, `LEONIDA_SKIP_INT3=1`, `LEONIDA_SEED_GLOBAL=75DF268:D8`, 150 s boots. Counts, pointers-as-classes
+**Status: measured** on the retail 1.0.2.1 package, Windows 11, RTX 4090, `PALMETTO_D3D12=vulkan`, shader corpus in
+`PALMETTO_SHADERS`, `PALMETTO_SKIP_INT3=1`, `PALMETTO_SEED_GLOBAL=75DF268:D8`, 150 s boots. Counts, pointers-as-classes
 and error codes only; no package bytes, paths or shader data.
 
 The boot reaches the draw path (`d0095ca70`): per 150 s, 43,750 `SetPipelineState` and 43,750 `DrawInstanced` are
@@ -17,7 +17,7 @@ submitted.
 [rt] d3d12: ExecuteCommandLists failed: unknown resource; nothing was submitted
 ```
 
-Measured on an unmodified boot (`F:\leonida-work\boot-replay-baseline2`, 150 s): `ExecuteCommandLists` ok 43,755,
+Measured on an unmodified boot (`F:\palmetto-work\boot-replay-baseline2`, 150 s): `ExecuteCommandLists` ok 43,755,
 failed 43,750 — one failed submission per draw, each carrying a separate `[d3d12-trace] ... failed` line. No `Close`
 fails, and the run is ALIVE for the whole timeout with no exception, so the recording side is consistent; only the
 replay's lookup refuses.
@@ -25,7 +25,7 @@ replay's lookup refuses.
 ## 2. Which check fails, with evidence
 
 The replay returns `unresolved_resource` from several places. Bounded diagnostics were added (section 6) and a fresh
-150 s boot (`F:\leonida-work\boot-replay-diag1`) names the one that fails:
+150 s boot (`F:\palmetto-work\boot-replay-diag1`) names the one that fails:
 
 ```
 [rt] replay: buffer_at miss for VA 0x25780b3df10 size 0xff0
@@ -66,7 +66,7 @@ register the returned buffer under the address the resource was placed at (a sma
 re-registers the binding's `va`; no lookup was loosened). The stand-in's bytes still are not the title's writes, which
 the line above the change already says.
 
-Measured with that change (`F:\leonida-work\boot-replay-fix1`; the boot did not reach the timeout):
+Measured with that change (`F:\palmetto-work\boot-replay-fix1`; the boot did not reach the timeout):
 
 | | before (baseline, 150 s) | with the VA registration |
 |---|---:|---:|
@@ -77,8 +77,8 @@ Measured with that change (`F:\leonida-work\boot-replay-fix1`; the boot did not 
 | run | ALIVE 150.2 s, no exception | **GPU reset (TDR)** at 22.95 s, title `0xC0000005` at 27.1 s |
 
 The GPU did not merely refuse the work: it faulted. `Get-WinEvent System` shows two `nvlddmkm` event 153 (GPU error /
-TDR) entries at the minute of that boot, and with the device-lost line added (`F:\leonida-work\boot-replay-val1`,
-`F:\leonida-work\boot-replay-zerovtx`) the replay reports
+TDR) entries at the minute of that boot, and with the device-lost line added (`F:\palmetto-work\boot-replay-val1`,
+`F:\palmetto-work\boot-replay-zerovtx`) the replay reports
 
 ```
 [rt] replay: the Vulkan device was lost
@@ -88,7 +88,7 @@ followed by `ExecuteCommandLists failed: unsupported`, `Signal failed`, and the 
 
 A control run separates the vertex-fetch data from the shader path: with the same VA registration and **every**
 vertex-buffer binding redirected to the replay's zero page (stride 0, so no bytes are fetched from the stand-in), the
-TDR still happens at the same trace point (`F:\leonida-work\boot-replay-zerovtx`). The fault is therefore not the
+TDR still happens at the same trace point (`F:\palmetto-work\boot-replay-zerovtx`). The fault is therefore not the
 fetch of the stand-in's bytes; it is what the draw's shaders and descriptors address.
 
 That is the fault mode `docs/d3d12_vulkan.md` section 3.3 already measures: a translated shader computes
@@ -125,7 +125,7 @@ Bounded, on by default, and behaviour-neutral:
 * `runtime/src/vulkan_replay.h` — `unresolved_at(site, id, extra)` replaces the draw-path `unresolved_resource`
   returns; it prints the first three occurrences per site (`draw.pipeline`, `draw.render_target`, `draw.depth`,
   `draw.vertex_buffer`, `draw.vertex_zero_page`, `draw.index_buffer`, `draw.index_zero_page`) and then counts
-  silently. `LEONIDA_REPLAY_MISS=0` silences it.
+  silently. `PALMETTO_REPLAY_MISS=0` silences it.
 * `runtime/src/vulkan_backend.h` — the first misses of the graphics/compute pipeline maps and of `buffer_at` print
   the id/VA they could not resolve; a list refused in `prepare` prints its index, the `ReplayResult` value and its
   command count; `mark_device_lost()` and a non-`VK_SUCCESS` `vkQueueSubmit` print one line (first three only).

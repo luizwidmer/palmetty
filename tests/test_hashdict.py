@@ -584,7 +584,7 @@ class ContinuationStreamTest(unittest.TestCase):
         self.out = os.path.join(self.tmp.name, "hashes.json")
 
     def write_archive(self, arch, streams):
-        """One archive folder of carved streams laid out back to back, as rpf9_carve.py writes them."""
+        """One archive folder of carved streams laid out back to back, as arc9_carve.py writes them."""
         folder = os.path.join(self.carve, arch)
         os.makedirs(folder)
         rows, off = [], 0

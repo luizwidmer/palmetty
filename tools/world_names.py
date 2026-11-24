@@ -1,8 +1,8 @@
 """Resolve 0x7a placement name hashes against locally recovered model and map names.
 
-The map resources in ``levels.rpf`` store names as hashes. This tool builds a
+The map resources in ``levels.arc`` store names as hashes. This tool builds a
 hash -> name dictionary from names that are already recovered locally (model
-manifests, level-model scan paths, name lists and ``common.rpf`` XML) and
+manifests, level-model scan paths, name lists and ``common.arc`` XML) and
 resolves the hash-only fields without guessing:
 
 * ``archetypeName`` (``0xA023A02C``) is the 32-bit joaat of the model or
@@ -22,7 +22,7 @@ pull requests. Tests use synthetic names only.
 
 Usage:
     python -I tools/world_names.py build --manifest <models> --scan <scan.json> \
-        --names <names.txt> --rpf9-names <rpf9_names.json> --xml <common-concat.txt> --out <names.json>
+        --names <names.txt> --arc9-names <arc9_names.json> --xml <common-concat.txt> --out <names.json>
     python -I tools/world_names.py resolve --dict <names.json> \
         --maps <maps.json> --archetypes <archetypes.json> --out <report.json>
 """
@@ -272,8 +272,8 @@ class NameDictionary:
             added += int(self.add(stem, source=source))
         return added
 
-    def add_rpf9_names(self, path: str, *, source: str = "rpf9_names") -> int:
-        """Names from an ``rpf9_names.py`` index (``files[].names``, spelled ``name.#dr``, ``name.#ft`` ...)."""
+    def add_arc9_names(self, path: str, *, source: str = "arc9_names") -> int:
+        """Names from an ``arc9_names.py`` index (``files[].names``, spelled ``name.#dr``, ``name.#ft`` ...)."""
         with open(path, encoding="utf-8-sig") as handle:
             data = json.load(handle)
         files = data.get("files") if isinstance(data, dict) else None
@@ -399,7 +399,7 @@ class NameDictionary:
 
 
 def build_dictionary(manifests=(), scans=(), names_files=(), xml_files=(), *,
-                     derive_lod: bool = False, rpf9_names=()) -> NameDictionary:
+                     derive_lod: bool = False, arc9_names=()) -> NameDictionary:
     def scan_failed(error):
         raise error
 
@@ -418,8 +418,8 @@ def build_dictionary(manifests=(), scans=(), names_files=(), xml_files=(), *,
         dictionary.add_scan(path)
     for path in names_files:
         dictionary.add_names_file(path)
-    for path in rpf9_names:
-        dictionary.add_rpf9_names(path)
+    for path in arc9_names:
+        dictionary.add_arc9_names(path)
     for path in xml_files:
         dictionary.add_xml(path)
     if derive_lod:
@@ -560,7 +560,7 @@ def _load_json(path: str) -> dict:
 
 
 def _build_input_paths(args):
-    for path in (*args.manifest, *args.scan, *args.names, *args.rpf9_names, *args.xml):
+    for path in (*args.manifest, *args.scan, *args.names, *args.arc9_names, *args.xml):
         yield path
     if os.path.exists(args.out):
         for path in args.manifest:
@@ -572,8 +572,8 @@ def _build_input_paths(args):
 
 
 def _build(args) -> int:
-    if not (args.manifest or args.scan or args.names or args.xml or args.rpf9_names):
-        print("build: at least one --manifest/--scan/--names/--rpf9-names/--xml source is required",
+    if not (args.manifest or args.scan or args.names or args.xml or args.arc9_names):
+        print("build: at least one --manifest/--scan/--names/--arc9-names/--xml source is required",
               file=sys.stderr)
         return 2
     for path in _build_input_paths(args):
@@ -581,7 +581,7 @@ def _build(args) -> int:
             raise ValueError(
                 f"build: --out {args.out} would overwrite input {path}")
     dictionary = build_dictionary(args.manifest, args.scan, args.names, args.xml,
-                                  derive_lod=args.derive_lod, rpf9_names=args.rpf9_names)
+                                  derive_lod=args.derive_lod, arc9_names=args.arc9_names)
     counts = dictionary.counts()
     if counts["exact_names"] == 0:
         print("build: no names recovered from the given sources", file=sys.stderr)
@@ -639,15 +639,15 @@ def main(argv=None) -> int:
 
     build = sub.add_parser("build", help="build a hash -> name dictionary")
     build.add_argument("--manifest", action="append", default=[],
-                       help="rpf9dump models/manifest.json or a directory tree of them")
+                       help="arc9dump models/manifest.json or a directory tree of them")
     build.add_argument("--scan", action="append", default=[],
-                       help="rpf9dump levels scan JSON with entries[].Path")
+                       help="arc9dump levels scan JSON with entries[].Path")
     build.add_argument("--names", action="append", default=[],
                        help="text file with one recovered name per line")
-    build.add_argument("--rpf9-names", action="append", default=[],
-                       help="rpf9_names.py index JSON (files[].names)")
+    build.add_argument("--arc9-names", action="append", default=[],
+                       help="arc9_names.py index JSON (files[].names)")
     build.add_argument("--xml", action="append", default=[],
-                       help="common.rpf XML or a concatenated XML text")
+                       help="common.arc XML or a concatenated XML text")
     build.add_argument("--derive-lod", action="store_true",
                        help="add derived _lod/_slod spellings (verified separately)")
     build.add_argument("--out", required=True, help="dictionary JSON output")

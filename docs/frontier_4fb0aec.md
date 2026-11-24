@@ -1,6 +1,6 @@
 # The 10^9 in the fence proxy's vtable slot (stop `game+0x4fb0aec`)
 
-**Status: measured on one machine, 2026-11-24**, against the 1.0.2.1 Xbox Series executable, one `--run` per
+**Status: measured on one machine, 2026-11-24**, against the 1.0.2.1 target console executable, one `--run` per
 configuration of the Vulkan backend with the shader corpus. This page answers the tracker's O10: who wrote
 `0x3b9aca00` (10^9) into the object at `game+0x4fb0aec`, whose first qword must be a vtable pointer. Nothing here quotes
 executable bytes, game data, package paths or extracted tables: RVAs, structure field offsets, register values, counts
@@ -21,7 +21,7 @@ not (b) or (c); section 6 rules those out with the measurement.
 `game+0x4fb0aec` is `call qword ptr [rax + 0x60]`; `rax` comes from `mov rax, qword ptr [rcx]` at `game+0x4fb0ae0`, so
 the object in `rcx` has 10^9 as its first qword and the call target computes to `0x3b9aca60`. The chain is
 `0x4fb0aec <- 0x4fb0ac4` (the glue wrapper `game+0x4fb0a90`) `<- 0x23cf363` (`game+0x23cf210`, the frame-end wait).
-Measured registers at the fault (one boot, `LEONIDA_DUMP_REGS`): `rcx = 0x249ba60a850`, `rdx = 2`, `rsi = 2`,
+Measured registers at the fault (one boot, `PALMETTO_DUMP_REGS`): `rcx = 0x249ba60a850`, `rdx = 2`, `rsi = 2`,
 `rax = 0x3b9aca00`; the earlier captured values were of the same shape with a different heap address.
 
 The dispatcher above the wait is worth having in one place, because it says what the object is for. `game+0x4fb0a50`
@@ -64,7 +64,7 @@ Measured at the moment the channel stored it (one boot, the write trap on `image
 fields (heap pointers at `+0x08`/`+0x10`, a host code pointer at `+0x18`, `{0xC, 1}` at `+0x20`) that the same proxy
 carries at the fault.
 
-At the fault the same object reads, in its first 0x100 bytes (`LEONIDA_FAULT_MEM`):
+At the fault the same object reads, in its first 0x100 bytes (`PALMETTO_FAULT_MEM`):
 
 | offset | qword | note |
 |---|---|---|
@@ -84,7 +84,7 @@ signature of a single 8-byte store into offset 0, not of a garbage or freed obje
 
 The runtime's PC `ID3D12CommandQueue::GetTimestampFrequency` computes `1e9 / timestampPeriod` and stores it through its
 first argument; the backend's `timestamp_period` is 1.0 ns on this GPU, so the stored value is exactly `0x3b9aca00`.
-A one-shot host probe (`LEONIDA_POKE_HOST`, an `int3` over the store instruction, re-armed on the single-step) caught
+A one-shot host probe (`PALMETTO_POKE_HOST`, an `int3` over the store instruction, re-armed on the single-step) caught
 two hits in one boot on the final build:
 
 | hit | `rax` (value stored) | `rdx` (out pointer) | `r8` | `r9` |
@@ -176,10 +176,10 @@ thing to measure (section 7).
 
 | variable | what it does |
 |---|---|
-| `LEONIDA_FAULT_MEM=1` | at a fault, dumps memory at `rcx`, `rdx`, `r8`, `r9`, `rdi`, `rsi`, `r14`, `r15`, `rax`, the 0x40 bytes below `rcx` and the stack, as hex in the exception event |
-| `LEONIDA_FAULT_MEM_RVA=<hex rva>[,<hex rva>...]` | dumps 0x100 bytes at up to four image RVAs in the same event (this is how `channel+0x10` and `channel+0x20` were read at the fault) |
-| `LEONIDA_WATCH_RVA_WRITE=<hex rva>` | makes the image page holding the rva read-only, logs every store into it with the store instruction and registers, single-steps and re-protects (this named `game+0x5a8619a` as the writer of `channel+0x10`) |
-| `LEONIDA_POKE_HOST=<hex rva>[,<hex rva>...]` | one-shot `int3` over a runtime-image RVA, re-armed after a single-step; logs the registers and 192 words of the guest stack (this named the store inside `GetTimestampFrequency`, the guest return address `game+0x248260E` and the call site `game+0x2482608`) |
+| `PALMETTO_FAULT_MEM=1` | at a fault, dumps memory at `rcx`, `rdx`, `r8`, `r9`, `rdi`, `rsi`, `r14`, `r15`, `rax`, the 0x40 bytes below `rcx` and the stack, as hex in the exception event |
+| `PALMETTO_FAULT_MEM_RVA=<hex rva>[,<hex rva>...]` | dumps 0x100 bytes at up to four image RVAs in the same event (this is how `channel+0x10` and `channel+0x20` were read at the fault) |
+| `PALMETTO_WATCH_RVA_WRITE=<hex rva>` | makes the image page holding the rva read-only, logs every store into it with the store instruction and registers, single-steps and re-protects (this named `game+0x5a8619a` as the writer of `channel+0x10`) |
+| `PALMETTO_POKE_HOST=<hex rva>[,<hex rva>...]` | one-shot `int3` over a runtime-image RVA, re-armed after a single-step; logs the registers and 192 words of the guest stack (this named the store inside `GetTimestampFrequency`, the guest return address `game+0x248260E` and the call site `game+0x2482608`) |
 
 The host RVA of a given store moves with every rebuild; `tools`-side scratch used a pattern search for the
 `GetTimestampFrequency` tail (`cvttsd2si / add / mov [rdx], rax / xor eax, eax / ret`) to find it per build. An earlier
@@ -211,17 +211,17 @@ moves off `game+0x4fb0aec`. The likely next stop is the wait dispatcher's slot 1
 
 ## 9. The measurement
 
-One boot at a time, same environment (`LEONIDA_SHADERS=<shader corpus work folder>`, `LEONIDA_D3D12=vulkan`,
-`LEONIDA_SKIP_INT3=1`, `LEONIDA_SEED_GLOBAL=75DF268:D8`), same harness (`tools/boot_report.py`):
+One boot at a time, same environment (`PALMETTO_SHADERS=<shader corpus work folder>`, `PALMETTO_D3D12=vulkan`,
+`PALMETTO_SKIP_INT3=1`, `PALMETTO_SEED_GLOBAL=75DF268:D8`), same harness (`tools/boot_report.py`):
 
 | run | instrumentation | max traced call | stop |
 |---|---|---:|---|
 | baseline, current tree | none | **#12085** | `game+0x4fb0aec`, read at `0x3b9aca60` |
-| object page at fault | `LEONIDA_DUMP_REGS=1`, `LEONIDA_FAULT_MEM=1` | **#12085** | same |
-| channel field + object at fault | the two above plus `LEONIDA_FAULT_MEM_RVA=75E0E98,75E5E90` | **#12085** | same |
-| writer of `channel+0x10` | `LEONIDA_WATCH_RVA_WRITE=75E0EA8` | **#12085** | same |
-| the frequency write | `LEONIDA_POKE_HOST=<store rva>` | **#12085** | same |
-| final tree, diagnostics armed | `LEONIDA_DUMP_REGS=1`, `LEONIDA_POKE_HOST=<store rva>` | **#12085** | same |
+| object page at fault | `PALMETTO_DUMP_REGS=1`, `PALMETTO_FAULT_MEM=1` | **#12085** | same |
+| channel field + object at fault | the two above plus `PALMETTO_FAULT_MEM_RVA=75E0E98,75E5E90` | **#12085** | same |
+| writer of `channel+0x10` | `PALMETTO_WATCH_RVA_WRITE=75E0EA8` | **#12085** | same |
+| the frequency write | `PALMETTO_POKE_HOST=<store rva>` | **#12085** | same |
+| final tree, diagnostics armed | `PALMETTO_DUMP_REGS=1`, `PALMETTO_POKE_HOST=<store rva>` | **#12085** | same |
 
 Pipeline failures stayed 0 and the stop instruction and fault address were identical in every run. (The page-trap
 attempt into the object's own heap page mentioned in section 7 is the one configuration that changed the outcome —

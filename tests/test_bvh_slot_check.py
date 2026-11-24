@@ -69,9 +69,9 @@ def export_fixture(root, swapped=False):
         struct.pack_into("<12f", desc, 80 + 48 * i, *(v for row in translation(dx) for v in row))
         struct.pack_into("<Q", desc, 176 + 8 * i, len(blocks[i]))
     order = blocks[::-1] if swapped else blocks
-    archive = root / "tiles.rpf"
+    archive = root / "tiles.arc"
     index = root / "index.json"
-    data = bytearray(struct.pack("<4sI", b"RPF9", 8))
+    data = bytearray(struct.pack("<4sI", b"ARC9", 8))
     rows = []
     for stream in (desc, b"".join(order)):
         compressed = zlib.compress(stream)

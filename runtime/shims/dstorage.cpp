@@ -34,7 +34,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include "../src/shader_library.h"  // leonida::zlib_inflate: the runtime's own RFC 1950/1951 inflate
+#include "../src/shader_library.h"  // palmetto::zlib_inflate: the runtime's own RFC 1950/1951 inflate
 #include "dstorage_xs_abi.h"
 #include "shims.h"
 
@@ -73,14 +73,14 @@ std::string hr_text(HRESULT hr) {
     return b;
 }
 
-// LEONIDA_DSTORAGE_TRACE=1: one bounded line per queue call and per entry the worker runs, so a boot shows what the
+// PALMETTO_DSTORAGE_TRACE=1: one bounded line per queue call and per entry the worker runs, so a boot shows what the
 // title asked the queue to do (requests, status, fence signals, events set) and what the shim delivered. Handles,
 // fence pointers, values and HRESULTs only; no file data, no paths (docs/wait_state.md). Off by default.
 bool storage_trace_enabled() {
     static const bool on = [] {
         char value[8] = {};
         size_t length = 0;
-        return getenv_s(&length, value, "LEONIDA_DSTORAGE_TRACE") == 0 && length > 1 && value[0] != '0' &&
+        return getenv_s(&length, value, "PALMETTO_DSTORAGE_TRACE") == 0 && length > 1 && value[0] != '0' &&
                value[0] != 'n';
     }();
     return on;
@@ -1011,7 +1011,7 @@ private:
             return hr;  // E_DSTORAGE_END_OF_FILE or the Win32 error, as an uncompressed request reports it
         }
         std::vector<uint8_t> decompressed;
-        if (!leonida::zlib_inflate(compressed, decompressed, r.DestinationSize) ||
+        if (!palmetto::zlib_inflate(compressed, decompressed, r.DestinationSize) ||
             decompressed.size() != static_cast<size_t>(r.DestinationSize))
             return fail(kDecompressionError, "a malformed stream or a decompressed size that does not match");
         if (!guarded_move(r.Destination, decompressed.data(), decompressed.size()))

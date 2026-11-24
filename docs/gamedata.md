@@ -1,10 +1,10 @@
-# Game data in `common.rpf`
+# Game data in `common.arc`
 
-This note measures the `common.rpf` archive from the Xbox Series 1.0.2.1 package. It records aggregate
+This note measures the `common.arc` archive from the target console 1.0.2.1 package. It records aggregate
 counts, sizes and schema/root names only. No archive, carved file, XML value, entry name or per-file path is
 committed. Everything below comes from a local copy and can be reproduced on any copy of the same version.
 
-`common.rpf` is 6,642,192 bytes. Its RPF9 header is `RPF9` (`9FPR` little-endian) and the data area starts at
+`common.arc` is 6,642,192 bytes. Its ARC9 header is `ARC9` (`9FPR` little-endian) and the data area starts at
 byte 38,272 (`0x9580`). The table of contents is encrypted/opaque; nothing here decrypts it or looks for keys.
 The measurements cover the data area only.
 
@@ -13,11 +13,11 @@ The measurements cover the data area only.
 Use the carver with the short-final-slice fix (advance by the bytes actually read, not by the 1 MiB request):
 
 ```powershell
-python -I tools/rpf9_carve.py common.rpf <work>\carve\common
+python -I tools/arc9_carve.py common.arc <work>\carve\common
 ```
 
 Its `index.json` has `off`, `stored`, `size`, `pre` and `head` per stream. The `.bin` files are named by
-offset and are **zlib streams, not files**. RPF9 splits a large file into 64 KiB inflated blocks, each with
+offset and are **zlib streams, not files**. ARC9 splits a large file into 64 KiB inflated blocks, each with
 its own zlib stream. A logical XML document is the concatenation of consecutive streams until its root element
 closes; 178 of the 257 header-bearing documents are one stream, and the largest document spans 218.
 
@@ -76,7 +76,7 @@ that is an exact multiple of 64 KiB, so their counts are unambiguous too.
 The four non-XML structured payloads are the only readable binary metadata here: two `MHIU` blobs (about
 1.19 MB and 1.21 MB inflated), one `PAMH` blob (48.6 KB) and one `SPS1` shader-preset table (43,791 B).
 The two large opaque blobs (1.04 MB and 3.27 MB) have no recognised header and are left as binary. No model,
-texture or audio signature is present in `common.rpf`; the two opaque blobs are not identified.
+texture or audio signature is present in `common.arc`; the two opaque blobs are not identified.
 
 ## MHIU and PAMH heightmaps
 
@@ -88,11 +88,11 @@ and both scale a value into the header's Z box with
 z = bounds.min.z + value / 255 * (bounds.max.z - bounds.min.z)
 ```
 
-`common.rpf`'s manifest names `common:/data/levels/americas/heightmap.dat` as a
-`WORLD_HEIGHTMAP_FILE`, and the `PAMH` magic is the GTA V `HMAP` magic stored
-little-endian. The row-table layout matches the published GTA V
+`common.arc`'s manifest names `common:/data/levels/americas/heightmap.dat` as a
+`WORLD_HEIGHTMAP_FILE`, and the `PAMH` magic is the TARGET V `HMAP` magic stored
+little-endian. The row-table layout matches the published TARGET V
 `heightmap.dat` reader (`HMAP`, 44-byte header, 8-byte row headers, max/min
-u8 arrays). The measured file is version 1.2; GTA V writes 1.1.
+u8 arrays). The measured file is version 1.2; TARGET V writes 1.1.
 
 ### `MHIU`: 2048 x 2048 single-layer heightmap
 
@@ -135,17 +135,17 @@ and 1,100 x 1,100) was an artifact. The prefix is the zeroed row headers of
 the empty rows, and the grid is 2048 x 2048. The largest square that ends at
 the payload end happened to fit the byte count, but it is not the format.
 
-### `PAMH`: `HMAP` max/min heightmap (`common.rpf` 144 x 164, tiles 64 x 64)
+### `PAMH`: `HMAP` max/min heightmap (`common.arc` 144 x 164, tiles 64 x 64)
 
 | Header | Offset | Type | Measured |
 |---|---|---|---|
 | magic | 0x00 | 4 bytes | `PAMH` (little-endian `HMAP`) |
-| version | 0x04 | 2 x `u8` | 1.2 in `common.rpf`; overwritten in the `levels.rpf` tiles |
-| pad | 0x06 | `u16` | 0 in `common.rpf`; text in the tiles |
-| word at the GTA V `compressed` offset | 0x08 | `u32` | `0x1BBC8CED` in `common.rpf`. Level tiles contain label bytes with bit 0 set. |
-| width, height | 0x0C | 2 x `u16` | 144, 164 in `common.rpf`; 64, 64 in every tile |
+| version | 0x04 | 2 x `u8` | 1.2 in `common.arc`; overwritten in the `levels.arc` tiles |
+| pad | 0x06 | `u16` | 0 in `common.arc`; text in the tiles |
+| word at the TARGET V `compressed` offset | 0x08 | `u32` | `0x1BBC8CED` in `common.arc`. Level tiles contain label bytes with bit 0 set. |
+| width, height | 0x0C | 2 x `u16` | 144, 164 in `common.arc`; 64, 64 in every tile |
 | six bounds | 0x10 | 6 x `f32` | `(-13312, -9728, -302)` to `(5120, 11264, 404)` |
-| data size | 0x28 | `u32` | 48,544 in `common.rpf`; 8,704 in a tile |
+| data size | 0x28 | `u32` | 48,544 in `common.arc`; 8,704 in a tile |
 
 At 0x2C there are 164 row records, then `width * height` **max** bytes and
 `width * height` **min** bytes. The measured max layer runs 110..255 and the
@@ -156,15 +156,15 @@ on land. The min layer is the ground or sea floor.
 The earlier u16 reading interleaved the two arrays: every measured `0x6E6E`
 was a `(110, 110)` max/min pair, not the value 28,270.
 
-### The 1,476 `PAMH` tiles in `levels.rpf`
+### The 1,476 `PAMH` tiles in `levels.arc`
 
-`levels.rpf` holds 1,476 more `PAMH` payloads. All of them decode with the
+`levels.arc` holds 1,476 more `PAMH` payloads. All of them decode with the
 same rules: a 44-byte header, 64 x 64 cells, 64 full-width row records with
 `start = 0`, `count = 64` and `offset = y * 64`, then 4,096 **max** bytes and
 4,096 **min** bytes. That is 6,045,696 cells in total.
 
 - The tiles are a 36 x 41 rectangle with **512 m** spacing, so they cover the
-  same `(-13312, -9728)` to `(5120, 11264)` box as the `common.rpf` payload,
+  same `(-13312, -9728)` to `(5120, 11264)` box as the `common.arc` payload,
   with the same Z box `-302` to `404`.
 - Max values span 0..255 and min values 0..254. `min <= max` in all but 62
   cells, all in the tile at `(-5120, 2048)`, where the encoder wrote a min
@@ -209,7 +209,7 @@ python -I tools/gamedata_maps.py <work>\carve\common --json maps.json
 
 ### Checksum and unknown fields
 
-- The `common.rpf` `PAMH` payload holds `0x1BBC8CED` at GTA V's `compressed`
+- The `common.arc` `PAMH` payload holds `0x1BBC8CED` at TARGET V's `compressed`
   offset, 0x08. The level tiles overlap this word with the coordinate label
   described above. The common value is not CRC32, Adler32, FNV-1a, joaat32 or a hashlib
   digest of the max/min arrays; it is reported as a flag word, not a proven
@@ -218,7 +218,7 @@ python -I tools/gamedata_maps.py <work>\carve\common --json maps.json
   value is 23 in both payloads, the same value the empty rows were measured
   to hold, and the row cropping above uses it. A full scan of all 12 archives
   of package 1.0.2.1 (every zlib stream inflated far enough to read its magic)
-  finds **2 MHIU payloads**, both in `common.rpf`, so N = 2 for the header
+  finds **2 MHIU payloads**, both in `common.arc`, so N = 2 for the header
   values; the cropping rule is measured over all 6,902 span ends.
 - `MHIU` 0x29..0x2B differ between the two files and match none of CRC32,
   Adler32, FNV-1/FNV-1a, joaat32 or an MD5/SHA-1/SHA-256/SHA3/BLAKE2 digest
@@ -230,21 +230,21 @@ python -I tools/gamedata_maps.py <work>\carve\common --json maps.json
 
 ## `SPS1` shader-preset table
 
-The single `SPS1` payload in `common.rpf` (`0x650000`, `43,791` B inflated, 1 stream) is the material shader-preset
+The single `SPS1` payload in `common.arc` (`0x650000`, `43,791` B inflated, 1 stream) is the material shader-preset
 lookup table (`tools/gamedata_sps1.py`), not an `"SPS1Z"` five-byte magic:
 
-| Offset | Type | Meaning | Measured in 1.0.2.1 `common.rpf` |
+| Offset | Type | Meaning | Measured in 1.0.2.1 `common.arc` |
 |---|---|---|---|
 | `0x00` | `char[4]` | Magic | `"SPS1"` |
 | `0x04` | `u32` | `entry_count` | `858` (`0x0000035A`; its low byte `0x5A == 'Z'` caused the old `"SPS1Z"` reading) |
 | `0x08` | `entry[858]` | `{u8 preset_len, char preset[], u8 effect_len, char effect[], u8 render_bucket}` | `43,783` B consuming the entire payload to EOF (`0` extra bytes) |
 
-Measured over all **858** records and cross-checked against `shaders.rpf`'s two `SGD5` databases:
+Measured over all **858** records and cross-checked against `shaders.arc`'s two `SGD5` databases:
 
 - **Presets:** all `858` carry a unique case-insensitive `.sps` path (`8`..`51` bytes), split into `846` root
   names and `12` one-folder paths with zero basename stem collisions.
 - **100% `SGD5` target resolution:** all **858 of 858** records (`539 of 539` distinct target effects, `4`..`47`
-  bytes) match an effect in `shaders.rpf` `SGD5` Database 0 (`0x10E39`, `910` effects; `0` in Database 1).
+  bytes) match an effect in `shaders.arc` `SGD5` Database 0 (`0x10E39`, `910` effects; `0` in Database 1).
 - **Aliases:** `532` presets have `preset_stem == effect` and `326` alias a preset name onto a shared effect; only
   `589` preset stems match an `SGD5` effect name directly (`269` preset stems are defined only in `SPS1`).
 - **Default render buckets (`0..7`):** `0` (`401`), `1` (`161`), `2` (`101`), `3` (`162`), `4` (`1`), `5` (`1`),
@@ -253,7 +253,7 @@ Measured over all **858** records and cross-checked against `shaders.rpf`'s two 
   presets both point to effect hash `0xFC34F08B`, matching [`models.md`](models.md#shader-render-buckets)).
 
 ```powershell
-python -I tools/gamedata_sps1.py <work>\carve\common --shaders shaders.rpf --json sps1.json
+python -I tools/gamedata_sps1.py <work>\carve\common --shaders shaders.arc --json sps1.json
 ```
 
 Only counts, bucket distributions and `--preset-hash` hashes are written; preset and effect names stay local.
@@ -277,11 +277,11 @@ The tile count is the only reading under which the sector override's span matche
 33,792 / 512 = 66, so `width`/`height` are world units, not tile or texel counts.
 
 Which corner `origin` names was tested against entity positions from a local index of map resources: 2,036,542
-placements from 23,361 resources at every LOD level, 2,011,519 of them in `levels.rpf` and the rest in the
+placements from 23,361 resources at every LOD level, 2,011,519 of them in `levels.arc` and the rest in the
 minigame and story packs (x 0.1th to 99.9th percentile -9,955 to 4,577, y -8,096 to 9,440). This is a
 different count from the 1,670,442 entities of the levels census in [world_census.md](world_census.md); it was
 only used for the share below. With `origin` as the grid centre, 99.83% fall inside the grid; as the minimum
-corner, 1.0%; as the top-left corner with y growing downwards, 82.5%. The `levels.rpf` subset alone gives the
+corner, 1.0%; as the top-left corner with y growing downwards, 82.5%. The `levels.arc` subset alone gives the
 same picture: 99.83%, 1.0% and 83.0%. The centre
 reading also gives a minimum x of exactly -13,312, the `PAMH` heightmap's minimum x above.
 
@@ -294,7 +294,7 @@ in the earlier catalog search. `tools/world_grid_atlas.py` (below) finds them in
 ### What the four grids hold
 
 All four are water data. Every count below is in the tool's printed summary or is the named `--json` field;
-`levels` and `textures` are `levels.rpf` and `textures.rpf`.
+`levels` and `textures` are `levels.arc` and `textures.arc`.
 
 | Grid (`clientSystemName`) | Tile texture | Tile dictionaries | Fallback (pixels per tile) | Placed |
 |---|---|---:|---|---:|
@@ -369,12 +369,12 @@ all ground in `MHIU` (-50 m), which would make it a "no water" value. Both readi
 `zInflation` was not observed at runtime. All four documents have origin z = 0 and `zInflation` 1,000, so if the
 runtime turns each 2D tile into a box from origin z - 1,000 to origin z + 1,000 for its stream test, that box
 covers every height the world data describes. The tool reports (`z_check`) that all 3 heightmap Z ranges in
-`common.rpf` (`PAMH` -302 to 404 m, both `MHIU` -50 to 500 m) lie inside -1,000 to 1,000, and the water heights
+`common.arc` (`PAMH` -302 to 404 m, both `MHIU` -50 to 500 m) lie inside -1,000 to 1,000, and the water heights
 above fall inside it as well. This is a consistency check of that reading, not a measurement of the runtime:
 nothing here shows whether the box is used for the stream test, the camera, or something else.
 
 ```powershell
-python -I tools/rpf9_carve.py <game>\common.rpf <work>\carve\common
+python -I tools/arc9_carve.py <game>\common.arc <work>\carve\common
 python -I tools/world_grid_atlas.py <work> --carve <work>\carve\common --json <scratch>\grid_atlas.json
 python -I tests/test_world_grid_atlas.py
 ```
@@ -387,7 +387,7 @@ of every placed tile, derived from your own copy of the game: keep it local.
 
 The shoreline mask matcher can use a dependency-free Rust library for overlap ranking and order-constrained
 alignment. Build it in the default Cargo target directory; the tool picks up the release library automatically.
-Without a usable library, or with `LEONIDA_WORLD_ATLAS_NATIVE=0`, the NumPy/Python matcher still runs. This does
+Without a usable library, or with `PALMETTO_WORLD_ATLAS_NATIVE=0`, the NumPy/Python matcher still runs. This does
 not change image decoding, mask extraction, the other grid matchers, or the report format.
 
 ```powershell
@@ -395,7 +395,7 @@ cargo build --release --locked --offline --manifest-path tools/world_atlas_nativ
 python -I tests/test_world_grid_atlas_native.py
 ```
 
-Set `LEONIDA_WORLD_ATLAS_BENCHMARK=1` to include a synthetic benchmark. It times the matching kernel (including
+Set `PALMETTO_WORLD_ATLAS_BENCHMARK=1` to include a synthetic benchmark. It times the matching kernel (including
 Python-to-Rust packing) separately from the full mask report, where finding the background and extracting the
 masks can dominate runtime. Neither test reads game files.
 
@@ -418,7 +418,7 @@ placements fall inside with `origin` as the centre, 0.01% as the minimum corner 
 corner, so the centre convention holds for both document types.
 
 The tool looks up both fallback names of this document (`texture_grids`): `fallen_snow_cov_fallback_low` is in
-`textures.rpf` and `fallen_snow_cov_fallback_high` is in none of the exported manifests. The document has no tile
+`textures.arc` and `fallen_snow_cov_fallback_high` is in none of the exported manifests. The document has no tile
 name field, so the tool does not look for its tiles, and what this grid holds is not measured.
 
 ## XML documents
@@ -479,7 +479,7 @@ The 118 root elements group into these categories. Counts and bytes cover the 26
 This archive has no root element for popcycle, weapon stats or handling. Weapon-related documents here cover
 loadouts, combat references and animation configuration. Vehicle handling-style values appear under the
 vehicle/tyre roots, and the remaining gameplay tables are not XML. Do not infer a full gameplay schema from
-`common.rpf` alone.
+`common.arc` alone.
 
 ## Fog volumes
 
@@ -513,21 +513,21 @@ built from `Position`, `Rotation` and `Scale` rather than read from `TransformMt
 positions in `ProfileList`, so its order must be kept.
 
 **Package-wide census (ASSET-308, `tools/fog_volumes.py`).** Scanning all `0x7a` resources (assembled via
-`world_census.assemble`, up to 64 MiB and multi-stream, without a 256 KiB per-stream cutoff) in `packs.rpf`,
-`levels.rpf`, `data.rpf`, and `story000.rpf`, plus bounded zlib-stream scans across the remaining package
-archives (`common.rpf`, `anim.rpf`, `navmeshes.rpf`, `textures.rpf`, `script.rpf`, `story000_script.rpf`,
-`core_restofworld.rpf`, `core_restofworld001.rpf`, `story000_restofworld.rpf`, `shared_minigame000.rpf`,
-`core_bvh4.rpf`, `shared_minigame000_bvh4.rpf`, `appdata0.rpf`, `core_licenses_data.rpf`) for XML, RBF0, and
+`world_census.assemble`, up to 64 MiB and multi-stream, without a 256 KiB per-stream cutoff) in `packs.arc`,
+`levels.arc`, `data.arc`, and `story000.arc`, plus bounded zlib-stream scans across the remaining package
+archives (`common.arc`, `anim.arc`, `navmeshes.arc`, `textures.arc`, `script.arc`, `story000_script.arc`,
+`core_restofworld.arc`, `core_restofworld001.arc`, `story000_restofworld.arc`, `shared_minigame000.arc`,
+`core_bvh4.arc`, `shared_minigame000_bvh4.arc`, `appdata0.arc`, `core_licenses_data.arc`) for XML, RBF0, and
 `0x7a` schemas matching `CScatteringTransmittance__FogVolumeListData` (`0x03073767`) or
 `CScatteringTransmittance__FogVolume` (`0x81907918`) finds:
 
-- **`levels.rpf`** (`188,449` complete `0x7a`, `0` incomplete), **`data.rpf`** (`15,768` complete `0x7a`, `0`
-  incomplete — matching `docs/world.md` and `docs/page_directory.md` — plus `1,263` `RBF0`), **`story000.rpf`**
-  (`48,084` complete `0x7a`, `0` incomplete, plus `1` `RBF0`), and all other archives except `common.rpf` and
-  `packs.rpf`: **0** `FogVolumeListData` / `FogVolume` resources.
-- **`common.rpf`**: remains the only archive with the XML `FogVolumeProfileList` (`0x236000`, 43 profiles) and
+- **`levels.arc`** (`188,449` complete `0x7a`, `0` incomplete), **`data.arc`** (`15,768` complete `0x7a`, `0`
+  incomplete — matching `docs/world.md` and `docs/page_directory.md` — plus `1,263` `RBF0`), **`story000.arc`**
+  (`48,084` complete `0x7a`, `0` incomplete, plus `1` `RBF0`), and all other archives except `common.arc` and
+  `packs.arc`: **0** `FogVolumeListData` / `FogVolume` resources.
+- **`common.arc`**: remains the only archive with the XML `FogVolumeProfileList` (`0x236000`, 43 profiles) and
   world-coordinate `CScatteringTransmittance__FogVolumeListData` (`0x64c000`, 14 volumes).
-- **`packs.rpf`** (`4,678` complete `0x7a` resources assembled, `0` incomplete): **231 complete `0x7a`
+- **`packs.arc`** (`4,678` complete `0x7a` resources assembled, `0` incomplete): **231 complete `0x7a`
   resources** (`0x8ae9010..0xc120010`) containing **770 stored** `CScatteringTransmittance__FogVolume`
   (`0x81907918`, 512 bytes, 45 members) records and **384 distinct serialized records**:
   - **230 smaller resources** (`{1: 80, 2: 146, 3: 3, 4: 1}`, median `2`) carrying **385** stored records (`384`
@@ -535,7 +535,7 @@ archives (`common.rpf`, `anim.rpf`, `navmeshes.rpf`, `textures.rpf`, `script.rpf
   - **1 larger resource** carrying **385** stored records (`384` distinct) that match the 385 records from the 230
     smaller resources byte-for-byte (including multiplicities).
 
-| Check (`packs.rpf` 0x7a, 770 stored / 384 distinct across 231 resources) | Result (stored occurrences) |
+| Check (`packs.arc` 0x7a, 770 stored / 384 distinct across 231 resources) | Result (stored occurrences) |
 |---|---|
 | `Position` | `(0, 0, 0)` in all 770 (local-space attachments) |
 | `PositionOffset` | non-zero in 766 of 770: X `-2.46..2.46`, Y `-9.20..20.62`, Z `-6.50..6.66` m |
@@ -547,8 +547,8 @@ archives (`common.rpf`, `anim.rpf`, `navmeshes.rpf`, `textures.rpf`, `script.rpf
 | `ProfileIndex` / `SecondaryProfileIndex` | `{0: 2, 10: 4, 12: 764}` (all in `0..42`) / `0` in all 770; `ProfileInterpolation` is 0 in all 770 |
 | `Type` / `SortKey` | `{0: 768, 2: 2}` / `{0: 768, 10: 2}` |
 
-This resolves the earlier hypothesis: across all 188,449 complete `0x7a` resources in `levels.rpf`, none carries
-`FogVolumeListData` or `FogVolume`. Instead, `packs.rpf` holds 231 resources totalling 770 stored local-space
+This resolves the earlier hypothesis: across all 188,449 complete `0x7a` resources in `levels.arc`, none carries
+`FogVolumeListData` or `FogVolume`. Instead, `packs.arc` holds 231 resources totalling 770 stored local-space
 records (384 distinct serialized 512-byte records: 385 in 230 per-asset resources duplicated by 385 in one larger
 resource; `Position = 0`, non-zero `PositionOffset` and `Shear`, `IntExtMode = 1` in 760/770), and
 `RotationMtx`/`TransformMtx` stay identity there too — confirming a loader must compose the volume transform from
@@ -559,10 +559,10 @@ this list looks like a sample or default set; the placed fog of the map is proba
 or another archive).
 
 **`IntExtMode` and `BlendMode` against placement and interiors (ASSET-312).** Measured on the same 14 volumes
-(`common.rpf`, `CScatteringTransmittance__FogVolumeListData` at `0x64c000`) and on the interior positions of
+(`common.arc`, `CScatteringTransmittance__FogVolumeListData` at `0x64c000`) and on the interior positions of
 `GameShape__Data__LocationNameLoopkup` (`InteriorNames`, 2,280 `Pos`; see [world.md](world.md)), both read with
 `tools/gamedata_reader.py <carve> --root <root> --out <dir>`. That document gives interior points, not bounds; no
-document in `common.rpf` stores interior extents (the `CMloArchetypeDef` bounds in `levels.rpf` are in interior
+document in `common.arc` stores interior extents (the `CMloArchetypeDef` bounds in `levels.arc` are in interior
 space and need the placing instance). So containment cannot be tested: what is measured is only the distance
 from a volume centre (`Position` + `PositionOffset`) to the nearest interior point, and a point nearby would not
 show that a volume is inside an interior.
@@ -575,7 +575,7 @@ show that a volume is inside an interior.
 
 - `BlendMode` splits the list exactly by placement: 0 on the 7 world-placed volumes, 1 on the 7 at the origin.
   The world position of those 7 is unknown: their offsets are local to a parent this document does not name.
-  #3873 reports `BlendMode` 1 on the 385 local-space records of `packs.rpf`; that counts record occurrences in
+  #3873 reports `BlendMode` 1 on the 385 local-space records of `packs.arc`; that counts record occurrences in
   one representation of the pack block, so it agrees with the split without being independent placement
   evidence. Hypothesis: 1 marks a volume attached to (and blended with) a parent transform; what it does in the
   renderer is not measured.
@@ -773,7 +773,7 @@ How the pieces link, checked by name (case-insensitive) over the archive:
   type over an unknown `ModMisc`.
 - `WeatherAppDataName` resolves 151/151 to `WeatherAppTypeDatas`. In the 15 indirection pairs, 14 `From`
   and 14 `To` values are weather type names, and 13 pairs have both.
-- The two `WeatherCycles` names occur in other `common.rpf` documents (2 and 1 documents), not as weather types.
+- The two `WeatherCycles` names occur in other `common.arc` documents (2 and 1 documents), not as weather types.
 
 Measured further in [weather.md](weather.md): the `Mod*` axes against the numeric fields, the exact-case
 vocabulary mismatches, `TimeMult`, and the `Honor*` values.
@@ -814,7 +814,7 @@ The authored curves and locations provide two controls for a runtime capture.
 The ocean simulation technique has six compute programs. Four declare the same nine constant-buffer members
 in the same order and at the same byte offsets. In all four, the pipeline reflection binds one constant buffer
 at `b5, space1`. The other two declare zero members and zero constant buffers. To reproduce the program
-selection, run `python -I tools/sgd5_effects.py <shaders.rpf> --effect OceanWaveSim --technique oceanWaveSim`.
+selection, run `python -I tools/sgd5_effects.py <shaders.arc> --effect OceanWaveSim --technique oceanWaveSim`.
 Compare the member keys and offsets in each program's counted trailer against the other passes, then check
 the constant-buffer register in its `PSV0` reflection.
 
@@ -835,7 +835,7 @@ Two of the three most repeated roots are the timecycle tables: 27 `timecycle_key
 | `cycle/region` | 54 | exactly two per cycle; attribute `name` |
 | `cycle/region/<variable>` | 59,170 | one element per variable, text = **13** space-separated numbers |
 
-Every one of the 59,170 variables has 13 values, the same as GTA V's 13 time-of-day samples, so a keyframe
+Every one of the 59,170 variables has 13 values, the same as TARGET V's 13 time-of-day samples, so a keyframe
 document reads as one weather's day curve per variable and region. In 25 documents each region has
 **1,142 variables**; the other two have 515 and 520. Within every document the two regions list the same
 variables in the same order. The 1,142-variable set and the two short documents together use 1,301 distinct
@@ -856,7 +856,7 @@ bind variables by element name, not by position.
 
 Modifiers come in two shapes:
 
-- **Plain** (4,291): variables are direct children with two numbers each, as in GTA V's modifier files.
+- **Plain** (4,291): variables are direct children with two numbers each, as in TARGET V's modifier files.
   Per modifier: 0 to 407 variables. 1,025 have none: 759 of those only list submodifiers and 266 are empty. The 1,054 modifier variable
   names include 947 keyframe variables and 107 that occur only in modifiers.
 - **Axis-driven** (302): every variable sits inside an `axis` and has exactly `numKeyframes` values; the axis's
@@ -878,12 +878,12 @@ The one unresolved item points outside this archive or at a document lost to the
 hours are integers from 0 to 22 in strictly increasing order, with gaps of 1 hour (7 times), 2 (twice), 3 (once)
 and 4 (twice); `interpolation_type` is `EASE_LINEAR_IN` on 9 samples and `EASE_QUARTIC_INOUT` on 4, and all 13
 `uw_tc_mod` values are the same name, which resolves to one of the 4,592 modifier names. The `region` name equals one of the two keyframe
-region names. So unlike GTA V, where the 13 sample times are compiled in, this build stores them in `time_data`;
+region names. So unlike TARGET V, where the 13 sample times are compiled in, this build stores them in `time_data`;
 their count matches the 13 values of every keyframe variable. The `interpolation_type` labels are stored metadata:
 how the runtime selects the interval between two samples, and whether it applies the label, is not verified.
 
 The `hour` attributes of the 13 `sample` elements, in document order, are **0, 4, 5, 6, 7, 9, 12, 16, 18, 19, 20,
-21, 22**. They come from the one `time_data` payload of the `common.rpf` carve, at archive offset 1,773,568
+21, 22**. They come from the one `time_data` payload of the `common.arc` carve, at archive offset 1,773,568
 (`0x1b1000`): a single zlib stream, 268 B stored and 1,370 B inflated. The samples at hours 4, 20, 21 and 22
 carry the `EASE_QUARTIC_INOUT` label. That value *i* of a keyframe variable belongs to sample *i* is a
 hypothesis: it rests on the equal count and the document order, not on the executable. To export the sample
@@ -894,7 +894,7 @@ python -I tools/gamedata_reader.py <work>/carve/common --root time_data --out <s
 ```
 
 Not measured here (hypothesis): how the two regions are chosen at runtime, what the two plain-modifier numbers
-are (GTA V reads them as a value pair blended by strength), and how `controlValue` maps onto game state.
+are (TARGET V reads them as a value pair blended by strength), and how `controlValue` maps onto game state.
 
 **The two plain-modifier numbers.** Measured over the 29,727 two-number variables of the plain modifiers
 (1,051 variable names, 3,257 modifiers with at least one such variable):
@@ -915,7 +915,7 @@ are (GTA V reads them as a value pair blended by strength), and how `controlValu
 So `0` is the most frequent stored value of the second number. What it means, and how the runtime blends the
 two numbers by strength, is not settled by these counts.
 
-Not measured here (hypothesis): the hour of each of the 13 samples (GTA V's are fixed in code), how the two
+Not measured here (hypothesis): the hour of each of the 13 samples (TARGET V's are fixed in code), how the two
 regions are chosen at runtime, what the two plain-modifier numbers mean and how the runtime blends them (see
 above), and how `controlValue` maps onto game state.
 **Plain-modifier number pairs `(a, b)`** (`tools/timecycle_pairs.py`, measured over all **29,727** two-number
@@ -948,7 +948,7 @@ Three patterns establish what the pair stores (matching RAGE's two-float `tcModD
    `b < 0`, `a` in `-1,000..5,000`, `b` in `-3..5,000`, `a == b` in 94, `a < b` in 89, `a > b` in 7), and
    `fog_isotropic_phase` (`a == b` in all `10/10`, `1.0..6.0`).
 
-Not measured here (hypothesis): the hour of each of the 13 samples (GTA V's are fixed in code), how the two
+Not measured here (hypothesis): the hour of each of the 13 samples (TARGET V's are fixed in code), how the two
 regions are chosen at runtime, the exact runtime rule distinguishing `b == 0` from `b == 1` on the 343 variables
 where both occur, and how `controlValue` maps onto game state.
 ## Vehicle and tyre XML documents
@@ -1039,28 +1039,28 @@ entry combines up to four nested parameter groups with 12 direct scalar `value=`
 hours are integers from 0 to 22 in strictly increasing order, with gaps of 1 hour (7 times), 2 (twice), 3 (once)
 and 4 (twice); `interpolation_type` is `EASE_LINEAR_IN` on 9 samples and `EASE_QUARTIC_INOUT` on 4, and all 13
 `uw_tc_mod` values are the same name, which resolves to one of the 4,592 modifier names. The `region` name equals one of the two keyframe
-region names. So unlike GTA V, where the 13 sample times are compiled in, this build reads them (and the easing
+region names. So unlike TARGET V, where the 13 sample times are compiled in, this build reads them (and the easing
 between them) from `time_data`; their count matches the 13 values of every keyframe variable.
 
 Not measured here (hypothesis): how the two regions are chosen at runtime, the exact runtime rule distinguishing
 `b == 0` from `b == 1` on the 343 plain-modifier variables where both occur (see *Plain-modifier number pairs*
 above), and how `controlValue` maps onto game state.
 
-## Relationship to `data.rpf` and `script.rpf`
+## Relationship to `data.arc` and `script.arc`
 
 | Archive | Size | Streams | Inflated | Dominant payloads | XML | `RBF0` | `PSIN` |
 |---|---:|---:|---:|---|---:|---:|---:|
-| `common.rpf` | 6.6 MB | 954 | 50.2 MB | XML/config, text, `MHIU`, `PAMH`, `SPS1` | 844 streams | 0 | 0 |
-| `data.rpf` | 481.5 MB | 28,509 | 1,403.3 MB | models/GPU pages, 1,263 `RBF0`, 2,281 `PSIN`, 3,132 resource pages | 0 | 1,263 | 2,281 |
-| `script.rpf` | 4.4 MB | 714 | 5.0 MB | 671 `PSIN` plus binary | 0 | 0 | 671 |
+| `common.arc` | 6.6 MB | 954 | 50.2 MB | XML/config, text, `MHIU`, `PAMH`, `SPS1` | 844 streams | 0 | 0 |
+| `data.arc` | 481.5 MB | 28,509 | 1,403.3 MB | models/GPU pages, 1,263 `RBF0`, 2,281 `PSIN`, 3,132 resource pages | 0 | 1,263 | 2,281 |
+| `script.arc` | 4.4 MB | 714 | 5.0 MB | 671 `PSIN` plus binary | 0 | 0 | 671 |
 
-There is **no XML, `RBF0` or `PSIN` duplication** between them: `common.rpf` contains no `RBF0`/`PSIN`, and
-`data.rpf`/`script.rpf` have no XML documents at all — no stream starts as XML and no inflated stream contains
-an XML declaration (the ten `<`-leading `data.rpf` streams are binary). This is a type-level and stream-start
-check, not a byte hash of all 1.4 GB of inflated `data.rpf`; without the table of contents a duplicate stored
+There is **no XML, `RBF0` or `PSIN` duplication** between them: `common.arc` contains no `RBF0`/`PSIN`, and
+`data.arc`/`script.arc` have no XML documents at all — no stream starts as XML and no inflated stream contains
+an XML declaration (the ten `<`-leading `data.arc` streams are binary). This is a type-level and stream-start
+check, not a byte hash of all 1.4 GB of inflated `data.arc`; without the table of contents a duplicate stored
 at a different block boundary would not be recognised.
 
-The manifests in `common.rpf` reference the other archives by path token, not by archive handle. Counted over
+The manifests in `common.arc` reference the other archives by path token, not by archive handle. Counted over
 the 3,315 `<filename>` elements:
 
 | Reference bucket | Count |
@@ -1072,7 +1072,7 @@ the 3,315 `<filename>` elements:
 | `$(target)/data/` | 23 |
 | `$(target)/script/` | 0 |
 
-So `common.rpf` is the XML/config layer that mounts levels content and references 23 `data.rpf` paths; none
+So `common.arc` is the XML/config layer that mounts levels content and references 23 `data.arc` paths; none
 of its `<filename>` entries use the `script` token. It may still reference script content through non-path
 content names, which this count does not cover. The 587 `$(common)/` entries are mostly movie paths (537 end
 in `.bk2`), not XML. Of the 57 `.xml` path entries, 50 are under `$(common)/` and 7 are relative/other; none
@@ -1141,7 +1141,7 @@ Readable: the 266 XML documents, 3 text/INI-like files, and the two `MHIU` 2048 
 heightmaps plus the `PAMH` max/min heightmap and the `SPS1` shader-preset table. The XML is ordinary text
 and can be consumed by any parser. `tools/gamedata_maps.py` decodes the `MHIU` row table and
 packed heights and the `PAMH` row table and max/min arrays, and `tools/gamedata_sps1.py` decodes the
-`858`-entry `SPS1` preset table and joins it to `shaders.rpf`'s `SGD5` effect records.
+`858`-entry `SPS1` preset table and joins it to `shaders.arc`'s `SGD5` effect records.
 
 Not fully readable: the 8.6% unread span, the two opaque binary blobs, and the missing first blocks of the 9
 tail-only documents (their retained tails are readable but incomplete). The encrypted table of contents is
@@ -1149,19 +1149,19 @@ outside this work by rule; names and exact file boundaries stay unknown until a 
 
 ## Text and binary tables (`tools/gamedata_blobs.py`)
 
-`tools/gamedata_blobs.py` decodes all five non-XML text and binary payloads in `common.rpf` (counts and structural
+`tools/gamedata_blobs.py` decodes all five non-XML text and binary payloads in `common.arc` (counts and structural
 bounds only; zero names or raw bytes):
 
 | Payload | Inflated B (streams) | Format & measured structure |
 |---|---:|---|
-| `0x64e000` (`.fx` preload list 0) | 24,285 (1) | `965` unique `<effect>.fx` lines (`0` comments, `0` folder separators): all **910 of 910** `shaders.rpf` `SGD5` Database 0 effect records appear in exact index order (`0..909`), plus `55` unshipped `.fx` names |
+| `0x64e000` (`.fx` preload list 0) | 24,285 (1) | `965` unique `<effect>.fx` lines (`0` comments, `0` folder separators): all **910 of 910** `shaders.arc` `SGD5` Database 0 effect records appear in exact index order (`0..909`), plus `55` unshipped `.fx` names |
 | `0x64f1c0` (`.fx` preload list 1) | 575 (1) | `22` unique `<effect>.fx` lines (`0` comments): all **22 of 22** match `SGD5` Database 1 (`0x10289C81`) in exact index order (`0..21`) |
 | `0x640000` (`VFX_SETTINGS_FILE` `.dat`) | 117,176 (2) | `3,198` lines: `2,566` data lines (`2,537` `<dotted.key> <scalar>` pairs, `2` `key = value` lines, `27` multi-value rows of `5..24` tokens), `248` comments, `384` blanks (`13` of `122` distinct key prefixes, `381` data lines, match an `SGD5` Database 0 effect name) |
 | `0xad000` (fixed table) | 1,038,100 (16) | `u32 count = 801` followed by `801 x 1,296` B records to EOF (`4 + 801 x 1,296 = 1,038,100` B, `0` trailing bytes). Every record opens with `{u32 w0, u32 w1, u32 w2, u32 w3}` where `(w0, w1) == (w2, w3)` in **801 of 801** (`801` distinct pairs) before an undecoded `1,280`-byte record body (arithmetic permits `64 x 20` B; sub-record layout is not decoded by the tool) |
 | `0x23c000` (3-region spatial grid) | 3,274,036 (50) | **Region 1** (`0x000000..0x07FFFF`, `131,072` `u32` cells): `32` empty `0xC0000000` sentinels and `131,040` populated cells whose low 23 bits point (`131,040 / 131,040` aligned) into **Region 3** (`0x166934..0x31F533`, EOF `0x31F534`, `451,328` `u32` words partitioned by the `46,019` distinct cell offsets into spans of `1..24` words); located as the trailing run of 4-byte-aligned offsets matching `min(cell_offs)` (`0x166934`), with every word (`451,328 of 451,328`) falling in **Region 2** (`0x080000..0x166933`, `944,436` B partitioned with zero gaps into `21,662` records: `21,273` of `44` B, `313` of `24` B, `76` of `12` B) |
 
 ```powershell
-python -I tools/gamedata_blobs.py <work>\carve\common --shaders shaders.rpf --json blobs.json
+python -I tools/gamedata_blobs.py <work>\carve\common --shaders shaders.arc --json blobs.json
 ```
 
 ## Dirt and canned colours (`CGraphicsDefinitionsData`)
@@ -1198,14 +1198,14 @@ The keys are plain text, not joaat hashes, and a loader can index each section b
 
 So every dirt preset gets its colour from the canned table, and one weather selects a ped dirt preset. The
 weather's `DirtCannedColor` is a single non-numeric token that matches no canned-colour key, even as a
-substring; where it resolves is unknown. Other `common.rpf` documents share only a few short generic words
+substring; where it resolves is unknown. Other `common.arc` documents share only a few short generic words
 with the `VehSpawnIntensities` keys, which is not evidence of a reference.
 
 `AlphaChannels` probabilities do not sum to 1 in any of the 7 entries, so they are not a probability
 distribution over the listed channels (independent chances or weights would fit). The `Channel` values are 0, 1 or 2.
 
 **`Channel` numbers the mask texture's channels in component order: 0 = R, 1 = G, 2 = B** (ASSET-304). The
-dirt presets are ped presets, and `textures.rpf` holds one texture whose name marks it as the ped dirt masks
+dirt presets are ped presets, and `textures.arc` holds one texture whose name marks it as the ped dirt masks
 (1024×1024 BC7, 11 mips, next to the ped dirt normal/roughness map). `tools/mask_channels.py` on its export:
 
 | Channel | Range | Mean | Cover ≥ 64 / 128 | Blobs ≥ 64 / 128 | Largest blob ≥ 64 |
@@ -1224,7 +1224,7 @@ The three mixed entries combine 0 and 2. Each tie is a name read against measure
 measured, not confirmed against the shader that samples the mask.
 
 Not measured here (hypothesis): how `VehSpawnIntensities` are chosen at spawn.
-**Spawn intensities are keyed by vehicle class.** Measured on 2026-11-23 from one retail Xbox Series
+**Spawn intensities are keyed by vehicle class.** Measured on 2026-11-23 from one retail target console
 1.0.2.1 install with `tools/veh_spawn_intensities.py` (numbers and ranges only; the tool never prints
 entry names). The 31 entries are 30 generic vehicle-class tokens plus one entry whose rain fields differ
 from every other chance-0.5 entry; each carries 7 intensity bands, so the section's own "5 fields" summary
@@ -1311,7 +1311,7 @@ categories use typed polymorphic `<Item type="...">` and keyed map tables:
 | Root | Inflated B (streams) | Status | Measured schema |
 |---|---:|---|---|
 | `CCombatInfoMgr` | 237,621 (4) | well-formed | `CombatInfos/Item` × 66 (`type="CCombatInfo"`), each with `Name`, `CombatMovement`, `BehaviourFlags`, `CombatAbility`, `AttackRanges`, `CoverHeightPreference`, `WeaponShootRateModifier` (`value=`), `FiringPatternSetHash`, `AccuracyProfile`, and `CombatFloats` (`BlindFireChance` and related scalars) |
-| `CFiringPatternInfoManager` | 208,240 (4) | tail-only | One of the 7 start-truncated XML payloads whose first block fell in an unread RPF9 gap; identified by its closing tag |
+| `CFiringPatternInfoManager` | 208,240 (4) | tail-only | One of the 7 start-truncated XML payloads whose first block fell in an unread ARC9 gap; identified by its closing tag |
 | `CFleeDecisionMakerData` | 17,561 (1) | well-formed | `Profiles/Item` × 8 (`key=`), each defining `{Weight, Weights}` blocks for `Cower`, `RunAway`, `Mount`, and `TakeVehicle` (8 each), plus `Fly/Weights` (14 entries) |
 | `Combat__GoalData__Store` | 4,550 (1) | well-formed | `RoleSettings` (`Default` + `DataMap/Item` × 5 keyed `StyleMod` entries) and `PriorityCalculators/DataMap/Item` × 8 (`type="Combat__GoalData__EntityDistanceBasedPriorityCalculator"` with `13` `{MaxDistSq, Priority}` pairs) |
 | `WeaponAnimations__FullbodyControllerData` | 21,281 (1) | well-formed | `AnimRequestConfigMap/Item` × 11 (`type="WeaponAnimations__FBAnimRequestConfig"`, `DefaultRequestType` on 11, polymorphic `RequiredCondition` on 9, `7` `Variants/Item`) and `AnimRequestDataMap/Item` × 17 (`type="WeaponAnimations__FBRequestData"`, `LocoParams` on 16, `ControlGraphParams` on 11), plus `Timeouts` (1) |
@@ -1360,7 +1360,7 @@ Four representative roots in the world/navigation/map category (826,397 B across
 
 ## Door interaction, ped loadouts, climbing, lasso and AI rule schemas
 
-Fourteen previously undocumented well-formed `common.rpf` documents span **1,682,656 inflated bytes** across **32**
+Fourteen previously undocumented well-formed `common.arc` documents span **1,682,656 inflated bytes** across **32**
 streams. Counts, schemas, `type` classes and internal/cross-document key resolutions only; no entry names or values:
 
 ### `CDoorInteractionDataList` (404,957 B, 7 streams, 5,831 elements)
@@ -1428,7 +1428,7 @@ generic.
 python -I tools/gamedata_reader.py <work>/common [--root TAG] [--out DIR]   # counts; --out: one JSON per document (local only)
 ```
 
-On the 1.0.2.1 carve of `common.rpf` the run takes about 5 s, with 0 conversion errors:
+On the 1.0.2.1 carve of `common.arc` the run takes about 5 s, with 0 conversion errors:
 
 | | count |
 |---|---:|

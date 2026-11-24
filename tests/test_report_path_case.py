@@ -95,7 +95,7 @@ class ReportPathCaseTest(unittest.TestCase):
             self.assertFalse(module.same_report_path(str(composed), str(decomposed)))
 
     def test_bvh_index_refuses_case_only_report_pair(self):
-        source = self.dir / "in.rpf"
+        source = self.dir / "in.arc"
         source.write_bytes(bytes(4096))
         out = self.dir / "o"
         r = subprocess.run([sys.executable, "-I", str(TOOLS / "bvh_index.py"), str(source),

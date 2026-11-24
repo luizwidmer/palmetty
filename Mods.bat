@@ -1,5 +1,5 @@
 @echo off
-title Leonida - Mod Manager
+title Palmetto - Mod Manager
 rem Double-click to open the mod manager window. It manages <port>\mods and never touches the game package.
 setlocal
 cd /d "%~dp0"
@@ -20,7 +20,7 @@ if not defined PY (
   pause
   exit /b 1
 )
-%PY% -I "%~dp0tools\leonida_mods.py" gui %*
+%PY% -I "%~dp0tools\palmetto_mods.py" gui %*
 set "RC=%ERRORLEVEL%"
 if not "%RC%"=="0" pause
 exit /b %RC%

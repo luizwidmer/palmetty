@@ -1,6 +1,6 @@
-"""Synthetic tests for tools/rpf9_names.py.
+"""Synthetic tests for tools/arc9_names.py.
 
-    python -I tests/test_rpf9_names.py
+    python -I tests/test_arc9_names.py
 
 Every byte is built by the test; no game file or game asset name is used.
 """
@@ -16,16 +16,16 @@ from unittest import mock
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOOL = os.path.join(ROOT, "tools", "rpf9_names.py")
+TOOL = os.path.join(ROOT, "tools", "arc9_names.py")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-import rpf9_names  # noqa: E402
+import arc9_names  # noqa: E402
 
 
 @contextlib.contextmanager
 def tracked_mmaps():
-    """Record every mmap.mmap opened by rpf9_names and close any leak on exit."""
-    real_mmap = rpf9_names.mmap.mmap
+    """Record every mmap.mmap opened by arc9_names and close any leak on exit."""
+    real_mmap = arc9_names.mmap.mmap
     created = []
 
     def wrap(*args, **kwargs):
@@ -34,7 +34,7 @@ def tracked_mmaps():
         return mapping
 
     try:
-        with mock.patch.object(rpf9_names.mmap, "mmap", side_effect=wrap):
+        with mock.patch.object(arc9_names.mmap, "mmap", side_effect=wrap):
             yield created
     finally:
         for mapping in created:
@@ -48,7 +48,7 @@ def stream(text):
     return zlib.compress(data)
 
 
-def make_archive(path, magic=b"RPF9"):
+def make_archive(path, magic=b"ARC9"):
     a = stream(b"prefix alpha.#dr suffix")
     b = stream(b"bravo.#ft")
     c = stream(b"charlie.#dd")
@@ -74,10 +74,10 @@ def bink2(inner=b"", total=96, w=64, h=48, rev=b"i"):
 
 
 def make_blob(path, *parts):
-    """An RPF9 archive whose data area (at 0x40) is ``parts`` laid end to end, then 4096 zero bytes."""
+    """An ARC9 archive whose data area (at 0x40) is ``parts`` laid end to end, then 4096 zero bytes."""
     body = b"".join(parts)
     data = bytearray(0x40 + len(body) + 4096)
-    data[0:4] = b"RPF9"
+    data[0:4] = b"ARC9"
     struct.pack_into("<I", data, 4, 0x40)
     data[0x40:0x40 + len(body)] = body
     with open(path, "wb") as f:
@@ -91,7 +91,7 @@ class NamesTest(unittest.TestCase):
 
     def test_finds_names_and_counts_streams(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             out = os.path.join(tmp, "index.json")
             make_archive(arc)
             p = self.run_tool(arc, out, "--quiet")
@@ -110,7 +110,7 @@ class NamesTest(unittest.TestCase):
 
     def test_accepts_reversed_magic(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             out = os.path.join(tmp, "index.json")
             make_archive(arc, magic=b"9FPR")
             p = self.run_tool(arc, out, "--quiet")
@@ -122,7 +122,7 @@ class NamesTest(unittest.TestCase):
 
     def test_types_filter(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             out = os.path.join(tmp, "index.json")
             make_archive(arc)
             p = self.run_tool(arc, out, "--types", "ft", "--quiet")
@@ -135,12 +135,12 @@ class NamesTest(unittest.TestCase):
 
     def test_max_inflate_hides_late_name(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             out = os.path.join(tmp, "index.json")
             data = b"x" * 40 + b"late.#dr" + b"y" * 40
             a = zlib.compress(data)
             blob = bytearray(0x40 + len(a) + 4096)
-            blob[0:4] = b"RPF9"
+            blob[0:4] = b"ARC9"
             struct.pack_into("<I", blob, 4, 0x40)
             blob[0x40:0x40 + len(a)] = a
             with open(arc, "wb") as f:
@@ -154,7 +154,7 @@ class NamesTest(unittest.TestCase):
 
     def test_invalid_arguments_do_not_write_output(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             make_archive(arc)
             cases = [
                 ("--start", "-1"),
@@ -174,15 +174,15 @@ class NamesTest(unittest.TestCase):
 
     def test_scan_limit_excludes_crossing_stream(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             streams = make_archive(arc)
             stored = len(streams[0])
-            rows, summary = rpf9_names.scan_archive(arc, start=0x40, limit=stored)
+            rows, summary = arc9_names.scan_archive(arc, start=0x40, limit=stored)
             self.assertEqual(len(rows), 1)
             self.assertEqual(summary["streams"], 1)
             self.assertEqual(summary["unread_bytes"], 0)
 
-            rows, summary = rpf9_names.scan_archive(arc, start=0x40, limit=stored - 1)
+            rows, summary = arc9_names.scan_archive(arc, start=0x40, limit=stored - 1)
             self.assertEqual(rows, [])
             self.assertEqual(summary["streams"], 0)
             self.assertEqual(summary["unread_bytes"], stored - 1)
@@ -191,25 +191,25 @@ class NamesTest(unittest.TestCase):
     def test_missing_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, "out.json")
-            p = self.run_tool(os.path.join(tmp, "missing.rpf"), out, "--quiet")
+            p = self.run_tool(os.path.join(tmp, "missing.arc"), out, "--quiet")
             self.assertEqual(p.returncode, 2, p.stderr)
             self.assertFalse(os.path.exists(out))
 
-    def test_empty_archive_raises_not_rpf9(self):
+    def test_empty_archive_raises_not_arc9(self):
         with tempfile.TemporaryDirectory() as tmp:
-            empty = os.path.join(tmp, "empty.rpf")
+            empty = os.path.join(tmp, "empty.arc")
             open(empty, "wb").close()
             with tracked_mmaps() as created:
-                with self.assertRaisesRegex(ValueError, "not an RPF9 archive"):
-                    rpf9_names.scan_archive(empty)
+                with self.assertRaisesRegex(ValueError, "not an ARC9 archive"):
+                    arc9_names.scan_archive(empty)
                 self.assertEqual(created, [])
 
     def test_scan_archive_closes_mmap_on_success(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             make_archive(arc)
             with tracked_mmaps() as created:
-                rows, summary = rpf9_names.scan_archive(arc)
+                rows, summary = arc9_names.scan_archive(arc)
                 self.assertEqual(len(rows), 3)
                 self.assertEqual(summary["streams"], 4)
                 self.assertEqual(len(created), 1)
@@ -223,9 +223,9 @@ class NamesTest(unittest.TestCase):
         video = bink2(inner, total=0x20 + len(inner) + 16)
         after = stream(b"after.#dd")
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "v.rpf")
+            arc = os.path.join(tmp, "v.arc")
             make_blob(arc, before, bytes(5), video, after)
-            rows, summary = rpf9_names.scan_archive(arc)
+            rows, summary = arc9_names.scan_archive(arc)
         names = sorted(n for row in rows for n in row["names"])
         self.assertEqual(names, ["after.#dd", "before.#dr"], summary)
         self.assertEqual(summary["streams"], 2, summary)
@@ -240,9 +240,9 @@ class NamesTest(unittest.TestCase):
     def test_bink2_gap_before_video_counts_as_unread(self):
         video = bink2()
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "v.rpf")
+            arc = os.path.join(tmp, "v.arc")
             make_blob(arc, b"junk!", video)
-            rows, summary = rpf9_names.scan_archive(arc)
+            rows, summary = arc9_names.scan_archive(arc)
         self.assertEqual(summary["bink2_files"], 1, summary)
         self.assertEqual(summary["unread_bytes"], 5, summary)
         self.assertEqual(summary["zero_padding"], 4096, summary)
@@ -259,9 +259,9 @@ class NamesTest(unittest.TestCase):
         }
         for label, bad in bad_headers.items():
             with self.subTest(case=label), tempfile.TemporaryDirectory() as tmp:
-                arc = os.path.join(tmp, "v.rpf")
+                arc = os.path.join(tmp, "v.arc")
                 make_blob(arc, bad, good)
-                rows, summary = rpf9_names.scan_archive(arc)
+                rows, summary = arc9_names.scan_archive(arc)
                 self.assertEqual(summary["bink2_files"], 0, summary)
                 self.assertEqual(summary["bink2_bytes"], 0, summary)
                 self.assertEqual([n for r in rows for n in r["names"]], ["real.#dr"], summary)
@@ -272,15 +272,15 @@ class NamesTest(unittest.TestCase):
         first = stream(b"first.#dr")
         second = stream(b"second.#ft")
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "l.rpf")
+            arc = os.path.join(tmp, "l.arc")
             make_blob(arc, first, second)
-            rows, summary = rpf9_names.scan_archive(arc, limit=len(first) - 1)
+            rows, summary = arc9_names.scan_archive(arc, limit=len(first) - 1)
             self.assertEqual(rows, [])
             self.assertEqual(summary["streams"], 0, summary)
             self.assertEqual(summary["span"], len(first) - 1)
             self.assertEqual(summary["unread_bytes"], len(first) - 1, summary)
             self.assertEqual(summary["zero_padding"], 0, summary)
-            rows, summary = rpf9_names.scan_archive(arc, limit=len(first))
+            rows, summary = arc9_names.scan_archive(arc, limit=len(first))
             self.assertEqual([n for r in rows for n in r["names"]], ["first.#dr"], summary)
             self.assertEqual(rows[0]["stored"], len(first))
             self.assertEqual(summary["streams"], 1, summary)
@@ -291,7 +291,7 @@ class NamesTest(unittest.TestCase):
         """Assert scan_archive raises ValueError and closes its mmap before returning."""
         with tracked_mmaps() as created:
             with self.assertRaisesRegex(ValueError, message):
-                rpf9_names.scan_archive(arc, start=start)
+                arc9_names.scan_archive(arc, start=start)
             self.assertEqual(len(created), 1)
             self.assertTrue(created[0].closed)
             os.remove(arc)
@@ -301,7 +301,7 @@ class NamesTest(unittest.TestCase):
         # The first stream inflates to 65 bytes and, with a 64-byte feed cap, both compressed
         # streams fit in one read; at completed EOF unconsumed_tail and unused_data both hold
         # the next stream, so a flush would double unused_data and misplace the next offset.
-        real_decompressobj = rpf9_names.zlib.decompressobj
+        real_decompressobj = arc9_names.zlib.decompressobj
         seen = []
 
         class Rec:
@@ -318,12 +318,12 @@ class NamesTest(unittest.TestCase):
         first = zlib.compress(b"alpha.#dr " + b"x" * 55)  # 65 bytes inflated
         nxt = stream(b"bravo.#ft")
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "t.rpf")
+            arc = os.path.join(tmp, "t.arc")
             make_blob(arc, first, nxt)
-            with mock.patch.object(rpf9_names.zlib, "decompressobj",
+            with mock.patch.object(arc9_names.zlib, "decompressobj",
                                    lambda: Rec(real_decompressobj())):
-                with mock.patch.object(rpf9_names, "DECOMPRESS_MAX", 64, create=True):
-                    rows, summary = rpf9_names.scan_archive(arc)
+                with mock.patch.object(arc9_names, "DECOMPRESS_MAX", 64, create=True):
+                    rows, summary = arc9_names.scan_archive(arc)
         self.assertTrue(seen, "decompress should have been called")
         self.assertTrue(all(m > 0 for m in seen), seen)
         self.assertEqual(summary["streams"], 2, summary)
@@ -337,12 +337,12 @@ class NamesTest(unittest.TestCase):
         first = stream(b"alpha.#dr")
         # With level 0 this arrives almost verbatim: the second name straddles
         # the first compressed feed and the final stream shares its last read.
-        text = b" " * (rpf9_names.INITIAL_FEED - 10) + b"bravo.#ft " + b" " * 9000
+        text = b" " * (arc9_names.INITIAL_FEED - 10) + b"bravo.#ft " + b" " * 9000
         second = zlib.compress(text, level=0)
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "t.rpf")
+            arc = os.path.join(tmp, "t.arc")
             make_blob(arc, first, second, stream(b"charlie.#dd"))
-            rows, summary = rpf9_names.scan_archive(arc)
+            rows, summary = arc9_names.scan_archive(arc)
         self.assertEqual(summary["streams"], 3)
         self.assertEqual([r["names"] for r in rows], [["alpha.#dr"], ["bravo.#ft"], ["charlie.#dd"]])
         self.assertEqual(rows[1]["size"], len(text))
@@ -351,14 +351,14 @@ class NamesTest(unittest.TestCase):
 
     def test_scan_archive_closes_mmap_on_validation_errors(self):
         cases = (
-            ("bad_magic", b"NOPE" + bytes(60), None, "not an RPF9 archive"),
-            ("bad_data_start", b"RPF9" + struct.pack("<I", 0x1000) + bytes(56), None,
-             "RPF9 data start is outside the archive"),
+            ("bad_magic", b"NOPE" + bytes(60), None, "not an ARC9 archive"),
+            ("bad_data_start", b"ARC9" + struct.pack("<I", 0x1000) + bytes(56), None,
+             "ARC9 data start is outside the archive"),
             ("bad_start", None, 99999, "--start is outside the archive"),
         )
         with tempfile.TemporaryDirectory() as tmp:
             for name, payload, start, message in cases:
-                arc = os.path.join(tmp, f"{name}.rpf")
+                arc = os.path.join(tmp, f"{name}.arc")
                 if payload is None:
                     make_archive(arc)
                 else:
@@ -369,7 +369,7 @@ class NamesTest(unittest.TestCase):
 
     def test_refuses_output_that_is_the_input_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             make_archive(arc)
             with open(arc, "rb") as f:
                 original = f.read()
@@ -381,7 +381,7 @@ class NamesTest(unittest.TestCase):
 
     def test_refusal_names_the_output_path_as_given(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             make_archive(arc)
             p = self.run_tool(arc, arc, "--quiet")
             self.assertEqual(p.returncode, 2, p.stderr)
@@ -390,7 +390,7 @@ class NamesTest(unittest.TestCase):
 
     def test_write_error_names_the_report_path_as_given(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             make_archive(arc)
             out_dir = os.path.join(tmp, "outdir")
             os.mkdir(out_dir)                      # a directory the report cannot replace
@@ -401,7 +401,7 @@ class NamesTest(unittest.TestCase):
 
     def test_publish_creates_nested_parent_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             make_archive(arc)
             out = os.path.join(tmp, "nested", "missing", "index.json")
             p = self.run_tool(arc, out, "--quiet")
@@ -412,7 +412,7 @@ class NamesTest(unittest.TestCase):
 
     def test_publish_leaves_existing_tmp_sibling_untouched(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             out = os.path.join(tmp, "index.json")
             make_archive(arc)
             sibling = out + ".tmp"

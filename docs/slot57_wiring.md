@@ -47,16 +47,16 @@ by the replay layer on the title VA the draw binds, and registering that VA alon
    The input-layout blob is also described once per (size, count) shape: the element-count word at `+0x4C`, and the
    printable runs with their byte offsets. That description was the measurement that decided the element-table decode
    (section 3); on this boot it is a cross-check, not an open question.
-   A `LEONIDA_XS_SLOT57_LAYOUT_DUMP=1` switch (off by default, measurement only) prints the first 176 bytes of one blob
+   A `PALMETTO_XS_SLOT57_LAYOUT_DUMP=1` switch (off by default, measurement only) prints the first 176 bytes of one blob
    per shape; it was used for the measurement and its bytes are not quoted here.
 
-`LEONIDA_STANDIN_PIPELINES` still works: a refused record can be handed the project's own diagnostic stand-in, so a
+`PALMETTO_STANDIN_PIPELINES` still works: a refused record can be handed the project's own diagnostic stand-in, so a
 boot with the switch on answers the old question ("is the missing PSO the blocker?") without changing what the default
 boot does.
 
 ## 2. The histogram
 
-One boot: retail image, shader corpus, Vulkan backend, `LEONIDA_SKIP_INT3=1`, `LEONIDA_SEED_GLOBAL=75DF268:D8`; one
+One boot: retail image, shader corpus, Vulkan backend, `PALMETTO_SKIP_INT3=1`, `PALMETTO_SEED_GLOBAL=75DF268:D8`; one
 boot at a time, 150 s timeout, a boot runs to the timeout. Harness `tools/boot_report.py`, profile
 `_setup/profile_boot.py`. The "before" column is this page's wiring measurement, the same tree before the element-table
 decode (docs/input_layout.md section 6 has the full before/after boot table and the layout-shape histogram).
@@ -144,7 +144,7 @@ docs/input_layout.md section 5.
 Gates run for this change:
 
 ```
-_setup\build_gta6rt.cmd  -> GTA6RT_OK
+_setup\build_palmetto.cmd  -> PALMETTO_OK
 _setup\build_tests.cmd   -> TESTS_BUILT
 xs_proxy_mock_test       -> PASS (9 allocations refused on purpose)
 unimplemented_policy_test -> 98 checks, 0 failed

@@ -1,6 +1,6 @@
-"""Index RPF9 `0DRP` page directories without the encrypted table of contents.
+"""Index ARC9 `0DRP` page directories without the encrypted table of contents.
 
-The RPF9 data area is a sequence of zlib streams. A directory stream starts with eight zero bytes, a
+The ARC9 data area is a sequence of zlib streams. A directory stream starts with eight zero bytes, a
 `0x50000000`-based self-pointer, `0DRP` at +0x10, version 122 at +0x14, table pointers, and four u16 counts
 at +0x48. The fixed header is 0x60 bytes; the first resource payload starts at +0x60.
 
@@ -24,7 +24,7 @@ predict the boundary (its best byte reading matches 56.7% of `story000` pages), 
 mismatch stays visible as `declared_matches_units`.
 
 Usage:
-    python -I page_index.py <archive.rpf> <out.json|out.csv> [--start N] [--limit BYTES] [--quiet]
+    python -I page_index.py <archive.arc> <out.json|out.csv> [--start N] [--limit BYTES] [--quiet]
     python -I page_index.py <carved-dir> <out.json|out.csv> [--quiet]
 
 --start and --limit apply to a single archive only; with a directory they are an error (exit 2).
@@ -44,7 +44,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from report_paths import same_report_path  # noqa: E402
 
-# zlib stream start. Kept in step with rpf9_carve.py.
+# zlib stream start. Kept in step with arc9_carve.py.
 ZHDR = re.compile(rb"\x78[\x01\x5e\x9c\xda]")
 BASE = 0x50000000
 HEADER_SIZE = 0x60
@@ -85,7 +85,7 @@ def is_page(data):
     return len(data) >= HEADER_SIZE and data[0x10:0x14] == b"0DRP"
 
 
-def scan_rpf(path, start=None, limit=None):
+def scan_arc(path, start=None, limit=None):
     """Yield (archive_offset, stored_bytes, inflated_bytes) for each zlib stream."""
     with open(path, "rb") as fh:
         if os.fstat(fh.fileno()).st_size < 8:   # no header word; mmap also refuses an empty file
@@ -174,12 +174,12 @@ def _q28(data, q28, count):
     """Parse the +0x28 table raw. Unresolved words keep their measured names.
 
     A record whose pointer is null is kept with `target` None: its other words are set, and the records after
-    it are ordinary ones (3,672 such records on 3,511 of 22,823 `anim.rpf` pages). A table that ends past the
+    it are ordinary ones (3,672 such records on 3,511 of 22,823 `anim.arc` pages). A table that ends past the
     streams read for q38 is not read, and says so instead of looking like a page without one.
     """
     if not count:
         return [], ""
-    if q28 is None:   # none on data.rpf, navmeshes.rpf or anim.rpf; named so declared records cannot go missing
+    if q28 is None:   # none on data.arc, navmeshes.arc or anim.arc; named so declared records cannot go missing
         return [], "q28 is not a 0x50000000 pointer"
     if q28 + 32 * count > len(data):
         return [], Q28_UNREAD
@@ -424,8 +424,8 @@ def offset(text):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Index RPF9 0DRP page directories (read-only, no TOC decryption)")
-    ap.add_argument("source", help="archive.rpf or a directory of carved <offset>.bin files")
+    ap = argparse.ArgumentParser(description="Index ARC9 0DRP page directories (read-only, no TOC decryption)")
+    ap.add_argument("source", help="archive.arc or a directory of carved <offset>.bin files")
     ap.add_argument("out", help="output .json or .csv")
     ap.add_argument("--start", type=offset, help="first archive offset (default: header u32@4)")
     ap.add_argument("--limit", type=byte_count, help="stop after this many bytes")
@@ -461,8 +461,8 @@ def main(argv=None):
         streams = scan_dir(a.source)
         mode = "directory"
     elif os.path.isfile(a.source):
-        streams = scan_rpf(a.source, a.start, a.limit)
-        mode = "rpf9"
+        streams = scan_arc(a.source, a.start, a.limit)
+        mode = "arc9"
     else:
         print("not a file or directory: %s" % a.source, file=sys.stderr)
         return 2

@@ -1,4 +1,4 @@
-"""Complete the rpf9dump texture-pool manifest during the assets build."""
+"""Complete the arc9dump texture-pool manifest during the assets build."""
 from contextlib import closing
 import hashlib
 import json

@@ -1,12 +1,12 @@
 // Reading a recovered resource from its own compression blocks, without an ArchiveDocument.
 //
-// The recovery step (Rpf9ModelRecovery/Rpf9TextureRecovery) records, for every entry it recovers, the file offsets
+// The recovery step (Arc9ModelRecovery/Arc9TextureRecovery) records, for every entry it recovers, the file offsets
 // of the zlib blocks that make up its system and graphics segments. ArchiveReader.ReadResourceData reaches the same
 // bytes through an ArchiveDocument, which needs a recognizable archive header. A --start/--length window is a raw
-// slice of an archive, so the header may be at an offset the slice does not contain (a window of levels.rpf) or
+// slice of an archive, so the header may be at an offset the slice does not contain (a window of levels.arc) or
 // absent entirely; these entries are then read from their blocks alone.
 using System.IO.Compression;
-using RpfPreview.Core;
+using ArcPreview.Core;
 
 /// <summary>Reads a recovered resource that has no archive document behind it.</summary>
 public static class RecoveredResource

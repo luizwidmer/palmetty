@@ -1,6 +1,6 @@
 # TTPF arrays, cubemaps, and 3D volumes
 
-Measured across all 57 retail Xbox Series RDS5 texture pools (1.0.2.1; 357,115 TTPF descriptors,
+Measured across all 57 retail target console RDS5 texture pools (1.0.2.1; 357,115 TTPF descriptors,
 1,026,833 chunks) via `python -I tools/ttpf_mips.py scan`. The layouts and decoders described
 below are implemented in `tools/tex_headers.py` and `tools/ttpf_mips.py`. No texture bytes, DDS
 files, or carved payloads are included; every number below is an aggregate, a descriptor field,
@@ -180,7 +180,7 @@ adjacent-Z voxel difference:
 
 The intra-tile bit order (`VOLUME_PATTERNS_4K` in `tools/ttpf_mips.py`) and the tile extents
 (`_VOLUME_4K_TILE` in `tools/tex_headers.py`) are Mesa addrlib's `GFX10_SW_4K_S3_PATINFO` (the RbPlus table is
-identical), the same as rpf9-explorer's `VolumePatterns`. Until this was corrected, the rows for 2-, 4- and
+identical), the same as arc9-explorer's `VolumePatterns`. Until this was corrected, the rows for 2-, 4- and
 16-byte elements matched no GFX10 pattern in addrlib, and the 2-byte tile was taken as 16×8×16 instead of
 8×16×16. Only #901 uses one of those rows. The adjacent-Z check above could not catch it (the wrong order still
 kept most Z neighbours together: 5.3× against the control), but the X/Y neighbours could: as a share of the mean
@@ -226,7 +226,7 @@ With 2D compact layouts plus 2D arrays, cubemaps, and 3D volumes enabled in
 
 `tools/ttpf_mips.py` exports DX10 DDS for 2D arrays (`Texture2DArray`), cubemaps
 (`TextureCube`), and validated float16 3D volumes (`Texture3D`). Upstream C# `TtpfReader` parity
-has landed in `breadbbbb/rpf9-explorer` PRs #5, #6, and #7 (compact layouts, multi-slice shapes,
+has landed in `breadbbbb/arc9-explorer` PRs #5, #6, and #7 (compact layouts, multi-slice shapes,
 and BCPack BC1/BC3/BC4/BC5) and is carried by the `e293917` submodule pin.
 
 ## Preview a DDS plane

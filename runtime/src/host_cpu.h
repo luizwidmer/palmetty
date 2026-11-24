@@ -15,7 +15,7 @@ constexpr uint32_t kCpuid1EcxOsxsave = 1u << 27;  // CPUID.1:ECX.OSXSAVE: the OS
 constexpr uint32_t kCpuid1EcxAvx = 1u << 28;      // CPUID.1:ECX.AVX
 constexpr uint64_t kXcr0SseYmm = 0x6;             // XCR0 bits 1 (SSE state) and 2 (AVX/YMM state)
 
-// gta6rt's exit code when the check fails (2 is a usage error, 3 is LEONIDA_UNIMPLEMENTED=stop).
+// palmetto's exit code when the check fails (2 is a usage error, 3 is PALMETTO_UNIMPLEMENTED=stop).
 constexpr int kExitCode = 4;
 
 constexpr const char* kMissingAvx = "AVX";
@@ -29,10 +29,10 @@ std::vector<const char*> missing_host_features(uint32_t cpuid1_ecx, uint64_t (*r
 // The same for the running host: CPUID leaf 1 and XGETBV(0). Empty on a host that is not x86-64.
 std::vector<const char*> missing_host_features();
 
-// The one stderr line gta6rt prints when the list is not empty.
+// The one stderr line palmetto prints when the list is not empty.
 std::string message(const std::vector<const char*>& missing);
 
-// LEONIDA_SKIP_CPU_CHECK=1 skips the check (for the #UD emulation work).
+// PALMETTO_SKIP_CPU_CHECK=1 skips the check (for the #UD emulation work).
 bool check_skipped();
 
 }  // namespace rt::host_cpu

@@ -123,7 +123,7 @@ NAMES = {"InteriorNames": {
 }}
 
 
-def rpf(parts, start=0x40):
+def arc(parts, start=0x40):
     out = bytearray(start)
     out[:4] = b"9FPR"
     struct.pack_into("<I", out, 4, start)
@@ -319,10 +319,10 @@ class CliTest(unittest.TestCase):
         self.assertNotIn(b"\r\n", raw)
         return json.loads(raw)["summary"]
 
-    def test_rpf9_archive_one_and_several_jobs(self):
-        path = os.path.join(self.tmp.name, "levels.rpf")
+    def test_arc9_archive_one_and_several_jobs(self):
+        path = os.path.join(self.tmp.name, "levels.arc")
         with open(path, "wb") as f:
-            f.write(rpf([interiors(), placements()]))
+            f.write(arc([interiors(), placements()]))
         for jobs in ("1", "3"):
             s = self.run_cli(path, "--jobs", jobs)
             self.assertEqual((s["interior_names"], s["placements"], s["keys_naming_an_interior"]), (2, 3, 2), jobs)
@@ -337,8 +337,8 @@ class CliTest(unittest.TestCase):
         self.assertEqual((s["interior_names"], s["placed_interior_names"]), (2, 2))
 
     def test_out_never_overwrites_an_input(self):
-        path = os.path.join(self.tmp.name, "levels.rpf")
-        archive = rpf([interiors(), placements()])
+        path = os.path.join(self.tmp.name, "levels.arc")
+        archive = arc([interiors(), placements()])
         with open(path, "wb") as f:
             f.write(archive)
         folder = os.path.join(self.tmp.name, "carved")
@@ -378,9 +378,9 @@ class CliTest(unittest.TestCase):
 
     def test_pool_size_goes_through_process_workers(self):
         # Windows refuses a ProcessPoolExecutor above 61 workers; tools/pool_workers.py caps it there.
-        path = os.path.join(self.tmp.name, "levels.rpf")
+        path = os.path.join(self.tmp.name, "levels.arc")
         with open(path, "wb") as f:
-            f.write(rpf([interiors(), placements()]))
+            f.write(arc([interiors(), placements()]))
         asked = []
         saved = getattr(T, "process_workers", None)
         T.process_workers = lambda n: asked.append(n) or 2
@@ -402,8 +402,8 @@ class CliTest(unittest.TestCase):
         self.fails_with_one_line([folder, "--names", folder])  # a folder, not a file
 
     def test_start_outside_the_data_area_is_one_line(self):
-        path = os.path.join(self.tmp.name, "levels.rpf")
-        archive = rpf([interiors(), placements()])
+        path = os.path.join(self.tmp.name, "levels.arc")
+        archive = arc([interiors(), placements()])
         with open(path, "wb") as f:
             f.write(archive)
         for jobs in ("1", "3"):  # with 3 the error used to come back from a worker as a pickled traceback

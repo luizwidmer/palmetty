@@ -24,7 +24,7 @@ Dictionary sources:
                     streams that continue it (docs/page_directory.md), so a pair across that boundary still counts.
 
 Bank sources (positional; each one is reported and thresholded on its own): ``.awc`` files, directories searched
-for ``.awc`` files, or an ``audio_manifest.json`` written by ``rpf9dump audio``. Sources with the same basename
+for ``.awc`` files, or an ``audio_manifest.json`` written by ``arc9dump audio``. Sources with the same basename
 include their parent paths in report labels so they can be selected separately with ``opus_tags.py --source``.
 
 Usage:
@@ -121,7 +121,7 @@ def bank_ids(path: str) -> list:
 
 
 def load_banks(source: str) -> dict:
-    """{bank label: [stream ids]} from AWC banks, a Python inventory, or an rpf9dump manifest."""
+    """{bank label: [stream ids]} from AWC banks, a Python inventory, or an arc9dump manifest."""
     if os.path.isfile(source) and source.lower().endswith(".json"):
         with open(source, encoding="utf-8") as fh:
             doc = json.load(fh)
@@ -209,7 +209,7 @@ def conversation_waves(paths) -> list:
 def _blobs(path: str):
     """The contents of the files under `path`, a carved stream joined with the streams that continue it.
 
-    rpf9_carve.py writes every zlib stream as its own `<offset>.bin`, and a stream that inflates to a whole number
+    arc9_carve.py writes every zlib stream as its own `<offset>.bin`, and a stream that inflates to a whole number
     of 64 KiB blocks continues in the next one: the next `.bin` of the same folder in name (offset) order, unless
     that one starts a stream of its own. Matched apart, a pair across that boundary would be lost."""
     parts, folder, size = [], None, 0
@@ -435,7 +435,7 @@ def write_csv_report(path, rows):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("banks", nargs="+", help="an .awc file, a bank directory, or JSON from awc_manifest.py or rpf9dump audio")
+    ap.add_argument("banks", nargs="+", help="an .awc file, a bank directory, or JSON from awc_manifest.py or arc9dump audio")
     ap.add_argument("--words", action="append", default=[], help="word list or hashdict.py JSON (repeatable)")
     ap.add_argument("--conversations", action="append", default=[],
                     help="file or directory with conversation key/label pairs (repeatable)")

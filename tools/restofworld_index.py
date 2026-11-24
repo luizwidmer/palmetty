@@ -1,7 +1,7 @@
-"""Index the stream signatures in the rest-of-world and script RPF9 archives.
+"""Index the stream signatures in the rest-of-world and script ARC9 archives.
 
-The RPF9 table of contents is encrypted, so this walks the data area the same way
-`rpf9_carve.py` does: find every zlib stream that inflates cleanly to its end, plus
+The ARC9 table of contents is encrypted, so this walks the data area the same way
+`arc9_carve.py` does: find every zlib stream that inflates cleanly to its end, plus
 validated Bink 2 streams, and classify what starts each stream. It reports the
 measured signatures from `docs/restofworld.md` and writes one row per stream. It
 does not decode resources, write payload bytes, or touch the table of contents.
@@ -13,7 +13,7 @@ signature; that distinction matters because `ADAT` occurs inside `METADATA`, and
 `AWC` occurs inside printable names.
 
 Usage:
-    python -I restofworld_index.py <archive.rpf> <out.csv|out.json> [--start N] [--limit BYTES]
+    python -I restofworld_index.py <archive.arc> <out.csv|out.json> [--start N] [--limit BYTES]
     python -I restofworld_index.py <carved-dir> <out.csv|out.json>
 """
 import argparse
@@ -36,7 +36,7 @@ if ROOT not in sys.path:
 from file_mode import published_mode  # noqa: E402
 from zero_span import gap_split  # noqa: E402
 
-# zlib stream start, or Bink 2 video ('KB2' + revision letter). Kept in step with rpf9_carve.py.
+# zlib stream start, or Bink 2 video ('KB2' + revision letter). Kept in step with arc9_carve.py.
 ZHDR = re.compile(rb"\x78[\x01\x5e\x9c\xda]|KB2[a-z]")
 PSIN_TAGS = (b"LSCH", b"LENM", b"LSNS", b"LGID", b"LRSC", b"CHKS")
 COLUMNS = ["offset", "stored", "size", "signature", "version", "count", "detail"]
@@ -218,7 +218,7 @@ def classify(data, offset, stored):
                    detail=f"declared={_u32(data, 8)};flags={_u32(data, 12)}")
         return row
     if data[:4] == b"9FPR":
-        row.update(signature="rpf9-nested",
+        row.update(signature="arc9-nested",
                    detail=f"data_off={_u32(data, 4)};toc={_u32(data, 8)}")
         return row
     if data[:4] == b"AWC\x00":
@@ -280,8 +280,8 @@ def classify(data, offset, stored):
 
 
 
-def scan_rpf(path, start=None, limit=None, max_inflate=MAX_INFLATE):
-    """Walk an RPF9 data area. Returns (rows, summary). No TOC is read or decrypted."""
+def scan_arc(path, start=None, limit=None, max_inflate=MAX_INFLATE):
+    """Walk an ARC9 data area. Returns (rows, summary). No TOC is read or decrypted."""
     rows = []
     zero = unread = skipped = 0
     t0 = time.time()
@@ -366,13 +366,13 @@ def scan_rpf(path, start=None, limit=None, max_inflate=MAX_INFLATE):
             zero += z
             unread += u
     summary = summarise(rows, end - span_start, zero, unread)
-    summary.update(mode="rpf9", archive=path, elapsed_seconds=round(time.time() - t0, 3),
+    summary.update(mode="arc9", archive=path, elapsed_seconds=round(time.time() - t0, 3),
                    skipped_candidates=skipped)
     return rows, summary
 
 
 def _carve_index(path):
-    """rpf9_carve.py's index.json in `path`: ({file name: stored bytes}, summary), or ({}, {}) without one."""
+    """arc9_carve.py's index.json in `path`: ({file name: stored bytes}, summary), or ({}, {}) without one."""
     try:
         with open(os.path.join(path, "index.json"), encoding="utf-8") as f:
             index = json.load(f)
@@ -386,7 +386,7 @@ def _carve_index(path):
 def scan_dir(path, max_inflate=MAX_INFLATE):
     """Index already-carved files. A leading hexadecimal file name supplies the offset.
 
-    With rpf9_carve.py's index.json in the folder, each file's stored (compressed) size and the carve's span,
+    With arc9_carve.py's index.json in the folder, each file's stored (compressed) size and the carve's span,
     zero padding and unread bytes come from it, so compressed_bytes and readable_fraction mean what they mean in
     archive mode. Without it, a file's stored size can only be its length on disk (the inflated size)."""
     rows = []
@@ -516,9 +516,9 @@ def _samefile(source, out):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("source", help="an .rpf archive or a directory of carved .bin/.bk2 files")
+    ap.add_argument("source", help="an .arc archive or a directory of carved .bin/.bk2 files")
     ap.add_argument("out", help="output path ending in .csv or .json")
-    ap.add_argument("--start", type=offset, help="first byte to scan (default: RPF data start)")
+    ap.add_argument("--start", type=offset, help="first byte to scan (default: ARC data start)")
     ap.add_argument("--limit", type=byte_count, help="number of bytes to scan")
     ap.add_argument("--max-inflate", type=byte_count, default=MAX_INFLATE,
                     help="skip a stream that inflates above this many bytes (default: 512 MiB)")
@@ -549,7 +549,7 @@ def main():
         if os.path.isdir(args.source):
             rows, summary = scan_dir(args.source, args.max_inflate)
         else:
-            rows, summary = scan_rpf(args.source, args.start, args.limit, args.max_inflate)
+            rows, summary = scan_arc(args.source, args.start, args.limit, args.max_inflate)
     except ValueError as e:
         sys.exit(f"{args.source}: {e}")
     except OSError as e:

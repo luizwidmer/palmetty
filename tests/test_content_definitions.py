@@ -11,9 +11,9 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from content_definitions import ContentError, carve_documents, parse_content
 
 CHANGE = (b'<?xml version="1.0"?><CDataFileMgr__ContentChangeSetDef><id>fixture</id>'
-          b'<fileList><Item><filename>$(fixture)/alpha.rpf</filename><fileType>SYNTHETIC</fileType>'
+          b'<fileList><Item><filename>$(fixture)/alpha.arc</filename><fileType>SYNTHETIC</fileType>'
           b'<contents><Unknown a="01">unchanged</Unknown></contents><flags>FLAG_A FLAG_B</flags>'
-          b'</Item><Item><filename>platform:/beta.rpf</filename><fileType/></Item></fileList>'
+          b'</Item><Item><filename>platform:/beta.arc</filename><fileType/></Item></fileList>'
           b'<executionConditions><genericConditions><Item ref="fixture"/></genericConditions>'
           b'</executionConditions><mapAddAtPhase value="001"/></CDataFileMgr__ContentChangeSetDef>')
 CONTENT = (b'<?xml version="1.0"?><CDataFileMgr__ContentDef><includedChangesets>'
@@ -30,7 +30,7 @@ class ContentTests(unittest.TestCase):
     def test_change_set_fields_and_unknown_records(self):
         doc = parse_content([CHANGE])
         self.assertEqual(doc.kind, "change_set")
-        self.assertEqual([e.filename for e in doc.files], ["$(fixture)/alpha.rpf", "platform:/beta.rpf"])
+        self.assertEqual([e.filename for e in doc.files], ["$(fixture)/alpha.arc", "platform:/beta.arc"])
         self.assertEqual([e.file_type for e in doc.files], ["SYNTHETIC", ""])
         self.assertEqual(doc.root.scalar("mapAddAtPhase"), "001")
         unknown = doc.files[0].record.select("contents", "Unknown")[0]

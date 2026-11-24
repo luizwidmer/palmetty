@@ -124,7 +124,7 @@ IMAGE_TLS_DIRECTORY64* tls_directory(Module& m) {
 // loader can allocate a module index, so the runtime ships a minimal DLL whose only content is a TLS anchor
 // (src/tls_host.cpp). Loading it makes the OS reserve an index and give every thread a block for it; the native loader
 // reuses that index for the mapped image. When more than one manually mapped module uses static TLS at once, the loader
-// clones gta6rt_tls_host.dll to a per-process temporary path on demand and loads it, so the OS assigns an independent
+// clones palmetto_tls_host.dll to a per-process temporary path on demand and loads it, so the OS assigns an independent
 // module TLS index for each simultaneous module (up to kMaxMappedTlsModules).
 constexpr DWORD kMaxModuleTlsSlots = 64;
 constexpr size_t kMaxMappedTlsModules = 16;
@@ -150,7 +150,7 @@ std::filesystem::path tls_host_base_path() {
         }
         size *= 2;
     }
-    return std::filesystem::path(exe_path).parent_path() / L"gta6rt_tls_host.dll";
+    return std::filesystem::path(exe_path).parent_path() / L"palmetto_tls_host.dll";
 }
 
 std::filesystem::path tls_host_clone_dir() {
@@ -185,9 +185,9 @@ void cleanup_tls_clones_internal() {
 
 void cleanup_tls_clones_at_exit() { cleanup_tls_clones_internal(); }
 
-// The owner process named by "leonida_tls_host_<pid>_<slot>.dll"; 0 when the name does not carry one.
+// The owner process named by "palmetto_tls_host_<pid>_<slot>.dll"; 0 when the name does not carry one.
 DWORD clone_owner_pid(const wchar_t* name) {
-    constexpr wchar_t prefix[] = L"leonida_tls_host_";
+    constexpr wchar_t prefix[] = L"palmetto_tls_host_";
     const wchar_t* p = name;
     for (size_t i = 0; i < sizeof(prefix) / sizeof(wchar_t) - 1; ++i)
         if (*p++ != prefix[i]) return 0;
@@ -215,7 +215,7 @@ bool process_alive(DWORD pid) {
 // (or DeleteFileW fails harmlessly), and a concurrent process between CopyFileW and LoadLibraryExW keeps its file.
 void sweep_stale_tls_clones(const std::filesystem::path& dir) {
     WIN32_FIND_DATAW fd{};
-    const std::filesystem::path pattern = dir / L"leonida_tls_host_*.dll";
+    const std::filesystem::path pattern = dir / L"palmetto_tls_host_*.dll";
     HANDLE h = FindFirstFileW(pattern.c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE) return;
     do {
@@ -262,7 +262,7 @@ TlsHostModule load_tls_host_image(const std::filesystem::path& path, bool hook_t
     if (hook_thread_events) {
         // Only the primary helper reports thread attach/detach events; on_host_thread_event iterates all active slots.
         using SetThreadEvent = void(__cdecl*)(void(__cdecl*)(DWORD));
-        if (auto set = reinterpret_cast<SetThreadEvent>(GetProcAddress(host.module, "gta6rt_tls_host_set_thread_event")))
+        if (auto set = reinterpret_cast<SetThreadEvent>(GetProcAddress(host.module, "palmetto_tls_host_set_thread_event")))
             set(&on_host_thread_event);
     }
     return host;
@@ -287,7 +287,7 @@ TlsHostModule ensure_tls_host(size_t slot) {
         if (g_tls_hosts[0].index == TLS_OUT_OF_INDEXES) return {};
     }
 
-    // Clone gta6rt_tls_host.dll to a distinct path using CopyFileW (Wine 9 lacks CopyFile2 used by std::filesystem).
+    // Clone palmetto_tls_host.dll to a distinct path using CopyFileW (Wine 9 lacks CopyFile2 used by std::filesystem).
     const std::filesystem::path dir = tls_host_clone_dir();
     static bool swept = false;
     if (!swept) {
@@ -296,7 +296,7 @@ TlsHostModule ensure_tls_host(size_t slot) {
         std::atexit(&cleanup_tls_clones_at_exit);
     }
     const std::wstring name =
-        L"leonida_tls_host_" + std::to_wstring(GetCurrentProcessId()) + L"_" + std::to_wstring(slot) + L".dll";
+        L"palmetto_tls_host_" + std::to_wstring(GetCurrentProcessId()) + L"_" + std::to_wstring(slot) + L".dll";
     const std::filesystem::path clone_path = dir / name;
     // The staging name must not match the sweep pattern, which only covers final clone names ending in .dll.
     const std::filesystem::path staging = clone_path.wstring() + L".new";
@@ -483,7 +483,7 @@ void install_thread_block(Module& m) {
 
     void* saved = slots[m.tls_index];
     slots[m.tls_index] = block;
-    if (std::getenv("LEONIDA_TRACE_TLS")) {
+    if (std::getenv("PALMETTO_TRACE_TLS")) {
         std::fprintf(stderr,
                      "[rt] tls: installed %s in thread %lu: block %p, module index %u, ga slot %u, view %p\n",
                      m.name.c_str(), static_cast<unsigned long>(GetCurrentThreadId()), block, m.tls_index,
@@ -532,7 +532,7 @@ size_t patch_ga_tls_reads(Module& m, uint32_t slot) {
 bool ga_tls_patch_enabled() {
     char v[8] = {};
     size_t n = 0;
-    return !(getenv_s(&n, v, "LEONIDA_TLS_GA_PATCH") == 0 && n == 2 && v[0] == '0');
+    return !(getenv_s(&n, v, "PALMETTO_TLS_GA_PATCH") == 0 && n == 2 && v[0] == '0');
 }
 
 void uninstall_thread_block(Module& m) {
@@ -885,7 +885,7 @@ void release_existing_blocks_of_this_thread() {
     state.ended.push_back(self);
 }
 
-// Runs in gta6rt_tls_host.dll's DllMain for each thread the process starts or ends once the helper is loaded, under
+// Runs in palmetto_tls_host.dll's DllMain for each thread the process starts or ends once the helper is loaded, under
 // the Windows loader lock, on that thread. A new thread gets its own copy of each active TLS owner's template; an
 // ending one gives each helper's block back before the Windows loader frees it. TLS callbacks get the thread events
 // only after the module's DLL_PROCESS_ATTACH (initialise()), as the Windows loader orders them.
@@ -1073,7 +1073,7 @@ struct RuntimeLoadScope {
 
 Loader::Loader(std::filesystem::path game_dir) : game_dir_(std::move(game_dir)) {
     std::vector<wchar_t> compat(32768);
-    const DWORD n = GetEnvironmentVariableW(L"LEONIDA_COMPAT_DIR", compat.data(), static_cast<DWORD>(compat.size()));
+    const DWORD n = GetEnvironmentVariableW(L"PALMETTO_COMPAT_DIR", compat.data(), static_cast<DWORD>(compat.size()));
     if (n > 0 && n < compat.size()) compat_dir_ = std::filesystem::path(compat.data());
     shims::add_module_lookup(this, &lookup_in_loader);
     shims::add_bundled_loader(this, &kBundledOps);
@@ -1426,7 +1426,7 @@ Module& Loader::map_image(const std::filesystem::path& path, const std::string& 
     by_name_[module_key(path)] = m;
     order_.push_back(m);
 
-    // Inside the range gta6rt reserved for this image before the process started (base_reservation.h), else as usual.
+    // Inside the range palmetto reserved for this image before the process started (base_reservation.h), else as usual.
     m->base = static_cast<uint8_t*>(base_reservation::commit_reserved(oh.ImageBase, oh.SizeOfImage));
     if (!m->base)
         m->base = static_cast<uint8_t*>(VirtualAlloc(reinterpret_cast<void*>(oh.ImageBase), oh.SizeOfImage,
@@ -1511,7 +1511,7 @@ Module& Loader::map_image(const std::filesystem::path& path, const std::string& 
 // zero-fill size; it has no field naming the TLS block. The Windows loader allocates a block per module per thread and
 // puts it in TEB->ThreadLocalStoragePointer[module index], which is what __declspec(thread) code reads via _tls_index.
 // Only the OS loader can allocate that module index, so the loader reuses the index the OS assigned to
-// gta6rt_tls_host.dll and maps a fresh clone of the helper for every additional simultaneous TLS module, each clone
+// palmetto_tls_host.dll and maps a fresh clone of the helper for every additional simultaneous TLS module, each clone
 // getting its own index. All kMaxMappedTlsModules slots can be live at once; a further module is rejected rather than
 // silently sharing (and corrupting) a slot.
 void Loader::initialize_tls(Module& m) {
@@ -1551,11 +1551,11 @@ void Loader::initialize_tls(Module& m) {
             throw std::runtime_error(m.name + ": all " + std::to_string(kMaxMappedTlsModules) +
                                      " manually mapped static TLS slots are in use");
 
-        // Load/clone gta6rt_tls_host.dll OUTSIDE ExclusiveTlsLock so LoadLibraryExW cannot deadlock with
+        // Load/clone palmetto_tls_host.dll OUTSIDE ExclusiveTlsLock so LoadLibraryExW cannot deadlock with
         // on_host_thread_event (which runs under the Windows loader lock and takes SharedTlsLock).
         index = ensure_tls_host(slot).index;
         if (index == TLS_OUT_OF_INDEXES)
-            throw std::runtime_error(m.name + ": gta6rt_tls_host.dll is missing or has no module TLS index");
+            throw std::runtime_error(m.name + ": palmetto_tls_host.dll is missing or has no module TLS index");
         if (index >= kMaxModuleTlsSlots) throw std::runtime_error(m.name + ": reserved TLS index is out of range");
 
         // The fields are complete before a thread event can see the owner.
@@ -1577,7 +1577,7 @@ void Loader::initialize_tls(Module& m) {
         if (index_rva) *reinterpret_cast<uint32_t*>(m.base + index_rva) = index;
     }
     {
-        // An EXE's code may read its TLS at index 0 directly (/GA); index 0 is gta6rt.exe's here (pe_loader.h,
+        // An EXE's code may read its TLS at index 0 directly (/GA); index 0 is palmetto.exe's here (pe_loader.h,
         // tls_ga_slot). Patched before any of the image's code runs, TLS callbacks included.
         const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(m.base);
         const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(m.base + dos->e_lfanew);
@@ -1729,7 +1729,7 @@ bool Loader::resolve_compat(const std::string& key, const std::string& dll, cons
         // folder. Windows maps it, so its CRT, TLS and SEH work as for any host DLL.
         h = LoadLibraryExW(candidate.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!h)
-            throw std::runtime_error("LEONIDA_COMPAT_DIR: " + path_utf8(candidate) + " exists but Windows could not " +
+            throw std::runtime_error("PALMETTO_COMPAT_DIR: " + path_utf8(candidate) + " exists but Windows could not " +
                                      "load it (error " + std::to_string(GetLastError()) + ")");
         compat_modules_.emplace(key, h);
         std::fprintf(stderr, "[rt] compat: %s -> %s\n", dll.c_str(), path_utf8(candidate).c_str());
@@ -1742,7 +1742,7 @@ void* Loader::resolve(Module& m, const std::string& dll, const std::string& name
     std::string key = lower(dll);
     std::string sym = by_ordinal ? "#" + std::to_string(ordinal) : name;
 
-    // Opt-in compat modules come first: a DLL the player put in LEONIDA_COMPAT_DIR owns all of its imports, so one
+    // Opt-in compat modules come first: a DLL the player put in PALMETTO_COMPAT_DIR owns all of its imports, so one
     // console module is never served half by a shim and half by the drop-in (they would not share state).
     if (void* p = nullptr; resolve_compat(key, dll, name, ordinal, by_ordinal, p)) {
         m.imports.push_back({dll, sym, p ? Binding::Host : Binding::Unimplemented});

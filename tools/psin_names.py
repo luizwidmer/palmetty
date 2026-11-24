@@ -12,12 +12,12 @@ Every run also hashes a salted control: each name with CONTROL_SALT appended, th
 names are not real names, so their matches show how many of the real matches chance alone would give. The summary
 reports both, per field and in total.
 
-Names come from `rpf9_names.py` JSON (the `.#dr`, `.#ft`, `.#dd` suffix is dropped) or from text files with one name
+Names come from `arc9_names.py` JSON (the `.#dr`, `.#ft`, `.#dd` suffix is dropped) or from text files with one name
 per line. They are game-derived: keep the name lists, `--refs` output and `--json` field tables in your local work
 folder. Only aggregate counts belong in git, issues or pull requests.
 
 Usage:
-    python -I psin_names.py <PSIN file or carve directory> --names <rpf9_names.json|names.txt> [--names ...]
+    python -I psin_names.py <PSIN file or carve directory> --names <arc9_names.json|names.txt> [--names ...]
                             [--json] [--fields N] [--refs OUT.tsv] [--limit N]
 
 `--refs` writes one row per resolved value: file, struct hash, field hash, member type, value and name.
@@ -88,8 +88,8 @@ def hash_values(blob):
 
 
 def load_names(paths):
-    """The set of names in rpf9_names.py JSON files and one-name-per-line text files. A .json file that is not
-    JSON, or not the shape rpf9_names.py writes, raises ValueError naming the file (--names is repeatable)."""
+    """The set of names in arc9_names.py JSON files and one-name-per-line text files. A .json file that is not
+    JSON, or not the shape arc9_names.py writes, raises ValueError naming the file (--names is repeatable)."""
     names = set()
     for path in paths:
         if path.endswith(".json"):
@@ -100,7 +100,7 @@ def load_names(paths):
                 raise ValueError(f"{path}: not JSON: {e}") from None
             rows = doc.get("files", []) if isinstance(doc, dict) else None
             if not isinstance(rows, list):
-                raise ValueError(f"{path}: expected rpf9_names.py JSON, an object with a 'files' array")
+                raise ValueError(f"{path}: expected arc9_names.py JSON, an object with a 'files' array")
             for row in rows:
                 listed = row.get("names", []) if isinstance(row, dict) else None
                 if not isinstance(listed, list) or not all(isinstance(n, str) for n in listed):
@@ -192,7 +192,7 @@ def main():
     ap = argparse.ArgumentParser(description="Resolve PSIN name-hash fields against a local name list.")
     ap.add_argument("src", help="PSIN file or directory of carved .bin streams")
     ap.add_argument("--names", action="append", required=True,
-                    help="rpf9_names.py JSON or a text file with one name per line (repeatable)")
+                    help="arc9_names.py JSON or a text file with one name per line (repeatable)")
     ap.add_argument("--json", action="store_true", help="print the summary and the whole field table as JSON")
     ap.add_argument("--fields", type=fields_count, default=10,
                     help="fields to list in the text output (0 for none)")

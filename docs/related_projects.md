@@ -1,6 +1,6 @@
 # Related projects and prior art
 
-Leonida is **GPL-3.0-or-later**. Some useful reverse-engineering work lives under other licences, and some of it
+Palmetto is **GPL-3.0-or-later**. Some useful reverse-engineering work lives under other licences, and some of it
 cannot be mixed with this repository. This page records what we may learn from each project and where the line is.
 
 The rule is the same for every entry: **facts are fine; code is not.** A format layout, an ABI observation or a
@@ -10,7 +10,7 @@ measured behaviour can be reimplemented independently. The source that expressed
 
 <https://github.com/ivall/xcl>
 
-An Xbox Series compatibility layer for Windows. It runs a title's x64 code natively and reimplements the console
+An target console compatibility layer for Windows. It runs a title's x64 code natively and reimplements the console
 system libraries, in the spirit of Wine. It recompiles RDNA2 shaders to HLSL/DXIL instead of SPIR-V. Its README
 reports several retail titles as playable, and its design notes record measured facts relevant here: root-argument
 placement in user SGPRs, thread-group lane layout on PC drivers and GFX10 texture tiling.
@@ -18,19 +18,19 @@ placement in user SGPRs, thread-group lane layout on PC drivers and GFX10 textur
 **Licence:** **GPL-2.0-only**, which is **incompatible with GPL-3.0-or-later**, as for americas-recomp below. **No
 code, tables or comments may be copied.**
 
-**What we use it for:** its measured facts only. Verify each one with Leonida's own census, a synthetic test or a
+**What we use it for:** its measured facts only. Verify each one with Palmetto's own census, a synthetic test or a
 public specification before relying on it. This repository never contains game data, so a fact XCL measured on a retail package is checked here with synthetic inputs or a contributor's own copy.
 
 ## rpatty-dev/PercyStar
 
 <https://github.com/rpatty-dev/PercyStar>
 
-A source-available Rust explorer for RPF9/TTPF, with an RDNA2 disassembler, texture decoders and an `ADAT` Opus audio
+A source-available Rust explorer for ARC9/TTPF, with an RDNA2 disassembler, texture decoders and an `ADAT` Opus audio
 decoder. Its format observations are relevant to the archive, texture and audio work here.
 
 **Licence:** the "PercyStar Non-Commercial Attribution & Copyleft License (v1.2)". It is source-available, says
 "All rights reserved", and adds non-commercial, attribution, naming and share-alike conditions. It is not
-GPL-compatible, so **no PercyStar code, comments or tables may be copied into Leonida**.
+GPL-compatible, so **no PercyStar code, comments or tables may be copied into Palmetto**.
 
 **What we use it for:** reading about format facts, then implementing them independently. If a fact is useful,
 record the observation in our own words, cite the project and verify it against the package or a public
@@ -41,7 +41,7 @@ specification. Do not paste even a small function "to save time".
 <https://github.com/realdody/americas-recomp>
 
 A **GPL-2.0-only** fork of [boykopovar/AnyPS5](https://github.com/boykopovar/AnyPS5), on its `xbox-series` branch. It
-recompiles the same Xbox Series shaders and has run the package's DLLs against a PC D3D12 device behind an Xbox-ABI
+recompiles the same target console shaders and has run the package's DLLs against a PC D3D12 device behind an Xbox-ABI
 proxy. Since 2026-11-22 its pull requests are limited to collaborators and its README points contributors here.
 
 **Licence:** the repository is **GPL-2.0-only** (`LICENSE`), which is **incompatible with GPL-3.0-or-later**: GPLv2-only
@@ -53,9 +53,9 @@ example `xbox_dxil_lower.py`, `d3d12_xs.cpp`, `xmem.cpp`, `xbox_device_proxy.h`)
 tools/xbox/platform/xgr, its 20 tools/tests/test_xbox_*.py tests and its docs/xbox/BVH_CONTAINER.md. Everything else,
 including the recompiler in its core directory and the `xgameruntime` stand-in sources, stays GPL-2.0-only.
 
-**Rule until the maintainer decides:** **no americas-recomp code is copied into Leonida**, MIT-listed or not. MIT is
+**Rule until the maintainer decides:** **no americas-recomp code is copied into Palmetto**, MIT-listed or not. MIT is
 compatible with GPL-3.0-or-later, so the listed files could be used the way `third_party/xtaskqueue` is (per file, only
-paths listed in `REUSE.toml` at the commit used, the MIT notice kept); whether Leonida does that is the maintainer's
+paths listed in `REUSE.toml` at the commit used, the MIT notice kept); whether Palmetto does that is the maintainer's
 decision, not a contributor's.
 
 **What we use it for:** the measured ABI facts only. The useful findings are summarised in
@@ -64,29 +64,29 @@ deviations, the descriptor-heap start-handle return convention, the root-signatu
 compute-pipeline path. Those are observations to verify, not code to port. The document paraphrases them; no code or
 long passages are copied.
 
-## breadbbbb/rpf9-explorer
+## breadbbbb/arc9-explorer
 
-<https://github.com/breadbbbb/rpf9-explorer>
+<https://github.com/breadbbbb/arc9-explorer>
 
-A Windows viewer for RPF archives, and the source of the Core library behind `tools/rpf9dump` (models, textures,
+A Windows viewer for ARC archives, and the source of the Core library behind `tools/arc9dump` (models, textures,
 TTPF pools and AWC audio). It is a `third_party` **submodule**, not code copied into this repository.
 
 **Licence:** the repository has **no licence file** (GitHub reports no licence), so all rights are reserved by
 default. A submodule is an external dependency; it is not a grant to copy its code. Do not paste its functions,
-tables or comments into Leonida. If a format fact learned from it is useful, verify it against the package and
+tables or comments into Palmetto. If a format fact learned from it is useful, verify it against the package and
 write our own implementation. The model-recovery gap measured in [models.md](models.md) is in that submodule; the
 fix should go upstream, not into a copy.
 
 ## meetox80/6stars
 
-<https://github.com/meetox80/6stars> — a macOS Swift/Metal engine that renders the world out of RPF9,
-with a Swift `RPFKit` format library and 44 Python research scripts. Independent work: it likewise
+<https://github.com/meetox80/6stars> — a macOS Swift/Metal engine that renders the world out of ARC9,
+with a Swift `ARCKit` format library and 44 Python research scripts. Independent work: it likewise
 does not decode the TOC.
 
 **Licence: none.** The repository has no `LICENSE` file (GitHub reports `license: null`); only the
 vendored cimgui/imgui carry MIT. With no grant, default copyright applies and the project is
 **all rights reserved** — stricter than PercyStar. **No 6stars code, comment, identifier or table may
-be copied into Leonida.**
+be copied into Palmetto.**
 
 **What we use it for:** corroboration and a small number of hypotheses. As an independent reading of
 the same formats it matches our `CEntityDef` member hashes (9/9), the PRD0 header, the navmesh tile
@@ -96,13 +96,13 @@ Where it disagrees with us (ETPF format and tile mode, the RDS5 codec field, `at
 PSO member hashing) our measurements are the validated ones.
 <https://github.com/meetox80/6stars>
 
-A macOS Swift/Metal engine that reads the world from RPF9, with its own archive index and format readers.
+A macOS Swift/Metal engine that reads the world from ARC9, with its own archive index and format readers.
 
 **Licence: none.** There is no `LICENSE` file and GitHub reports no licence, so all rights are reserved.
-**No 6stars code, comments, identifiers or tables may be copied into Leonida.**
+**No 6stars code, comments, identifiers or tables may be copied into Palmetto.**
 
-**What we use it for:** corroboration. Its RPF9 stream-boundary predicate and PRD0 member type codes were
-re-measured against this package before entering [rpf.md](rpf.md) and [world.md](world.md); its navmesh
+**What we use it for:** corroboration. Its ARC9 stream-boundary predicate and PRD0 member type codes were
+re-measured against this package before entering [arc.md](arc.md) and [world.md](world.md); its navmesh
 road/pavement bit labels did not reproduce and are not used. The navmesh polygon `+4` packing it reads is the one
 our decoder already validates ([navmesh.md](navmesh.md)).
 
@@ -110,7 +110,7 @@ our decoder already validates ([navmesh.md](navmesh.md)).
 
 <https://github.com/p-portela/SCARAB>
 
-A GPL-3.0 "Scarlett Compatibility And Runtime API Bridge" that forwards the console D3D12 runtime to PC D3D12 (and
+A GPL-3.0 "target console Compatibility And Runtime API Bridge" that forwards the console D3D12 runtime to PC D3D12 (and
 to vkd3d-proton on Linux). It carries a measured catalogue of the console `d3d12_xs.dll` export surface, standard
 and console-only IIDs, extension interfaces, command-list interception and presentation entry points.
 
@@ -121,9 +121,9 @@ say in the pull request which file a borrowed fact came from. Do not copy a whol
 licence allows it.
 
 **What we use it for:** the measured console runtime surface (see `docs/d3d12_xs_surface.md` when that study
-lands), the IID/extension tables, and the call-sequence observations that Leonida's own
+lands), the IID/extension tables, and the call-sequence observations that Palmetto's own
 [d3d12_vulkan.md §7](d3d12_vulkan.md#7-prior-art-and-measured-xbox-abi) still lists as unknown. SCARAB forwards to
-D3D12; Leonida translates to Vulkan. The ABI facts carry over, the forwarding architecture does not.
+D3D12; Palmetto translates to Vulkan. The ABI facts carry over, the forwarding architecture does not.
 
 ## holdmysocks/SixNG
 

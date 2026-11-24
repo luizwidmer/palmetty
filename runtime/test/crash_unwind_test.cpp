@@ -169,7 +169,7 @@ std::wstring report_path() {
     wchar_t directory[MAX_PATH] = {};
     const DWORD length = GetTempPathW(MAX_PATH, directory);
     std::wstring path = length != 0 && length < MAX_PATH ? directory : L".\\";
-    path += L"leonida_crash_unwind_test.txt";
+    path += L"palmetto_crash_unwind_test.txt";
     return path;
 }
 

@@ -15,7 +15,7 @@ Reads what the shaders stage of make_game.py leaves in <work>/shaders, and print
   against the translator's typed-buffer table (rdna2spirv.Gen.FORMATS).
 - spirv/index.json (rdna2spirv.py): uses_code_base per stage. A graphics PSO can only need two code bases
   (§5.2) if two of its stages use one; this gives the per-stage counts. Which stages are paired in one PSO is in
-  the executable, not in shaders.rpf.
+  the executable, not in shaders.arc.
 
 InnerCoverage metadata is cross-tabulated by stage: SFI0 set/clear/unknown versus ISG1
 present/absent/unknown. Unknown includes missing or truncated parts; unreadable containers

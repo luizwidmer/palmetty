@@ -1,12 +1,12 @@
-"""Inventory the DXBC shader containers embedded in a PE image, outside `shaders.rpf`.
+"""Inventory the DXBC shader containers embedded in a PE image, outside `shaders.arc`.
 
-The package ships shader programs in two places: the game's own containers inside `shaders.rpf`, which
+The package ships shader programs in two places: the game's own containers inside `shaders.arc`, which
 `tools/shader_carve.py` recovers, and containers embedded in DLLs. This tool scans any binary for the latter,
 validates each container's chunk table, reads the `ILDN` module name, and reports what each container carries:
 
 * `has_xbch`: the `DXIL` chunk's `XDAT` tag 0x0d starts with `XBCH`. This is the console program:
   `tools/fssm_unpack.py` decompresses it to `FSSM` and the game's RDNA2 pipeline (disasm + `rdna2spirv.py`)
-  translates it, exactly like a shader from `shaders.rpf`. `docs/embedded_shaders.md` has the measurement.
+  translates it, exactly like a shader from `shaders.arc`. `docs/embedded_shaders.md` has the measurement.
 * `has_fspx`: the `ACCC` chunk starts with `FSPX`. That is the FidelityFX AOT compute program, a different
   format (`tools/fspx_unpack.py`, `docs/fspx.md`).
 * `has_bitcode`: the `DXIL` chunk contains an LLVM bitcode magic (`BC C0 DE`). Some containers carry both the

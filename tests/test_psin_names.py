@@ -69,7 +69,7 @@ class TestDictionaries(unittest.TestCase):
         self.assertIn(joaat("prop_crate_01" + N.CONTROL_SALT), d32)
         self.assertEqual(set(d64.values()), {"prop_crate_01"})
 
-    def test_names_from_rpf9_names_json_and_text(self):
+    def test_names_from_arc9_names_json_and_text(self):
         with tempfile.TemporaryDirectory() as d:
             j, t = os.path.join(d, "n.json"), os.path.join(d, "n.txt")
             with open(j, "w") as f:
@@ -266,8 +266,8 @@ class TestCli(unittest.TestCase):
         self.assertEqual(len(r.stderr.strip().splitlines()), 1)
 
     def test_names_json_of_another_shape_is_one_line(self):
-        """--names x.json that is not what rpf9_names.py writes used to end in AttributeError or TypeError."""
-        top_message = "expected rpf9_names.py JSON, an object with a 'files' array"
+        """--names x.json that is not what arc9_names.py writes used to end in AttributeError or TypeError."""
+        top_message = "expected arc9_names.py JSON, an object with a 'files' array"
         row_message = "each 'files' row must be an object whose 'names' is an array of strings"
         cases = [
             ([], top_message),

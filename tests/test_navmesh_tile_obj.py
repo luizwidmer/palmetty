@@ -8,7 +8,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from test_navmesh_decode import build_navmesh, make_rpf, nd
+from test_navmesh_decode import build_navmesh, make_arc, nd
 
 TOOL = HERE.parent / "tools" / "navmesh_tile_obj.py"
 
@@ -42,9 +42,9 @@ class ExportTest(unittest.TestCase):
         struct.pack_into("<9H", head, at, 0, 0, 0, 65535, 0, 0, 0, 65535, 65535)
         a, b, c = (-768, 512, 0), (-640, 512, 0), (-768, 640, 16)
         with tempfile.TemporaryDirectory() as directory:
-            archive = Path(directory) / "input.rpf"
+            archive = Path(directory) / "input.arc"
             out = Path(directory) / "tile.obj"
-            make_rpf(archive, [*build_navmesh(flags=5), head, tail, *build_navmesh(corrupt_vidx=True)])
+            make_arc(archive, [*build_navmesh(flags=5), head, tail, *build_navmesh(corrupt_vidx=True)])
 
             def run(tile, dest):
                 return subprocess.run([sys.executable, "-I", TOOL, archive, "--tile", str(tile),

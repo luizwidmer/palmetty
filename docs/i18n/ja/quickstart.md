@@ -1,4 +1,4 @@
-# Leonida クイックスタート（`ja`）
+# Palmetto クイックスタート（`ja`）
 
 > [!NOTE]
 > 英語のドキュメント（[`README.md`](../../../README.md)、[`CONTRIBUTING.md`](../../../CONTRIBUTING.md)、
@@ -6,10 +6,10 @@
 > まとめたもので、commit `003e781` に同期しています。日々の進捗は [`README.md`](../../../README.md)
 > を参照してください。
 
-## Leonida とは
+## Palmetto とは
 
-Leonida は、Xbox Series 版 Grand Theft Auto VI を Windows 上でネイティブに動かすための**静的リコンパイル**
-プロジェクトです。Xbox Series の CPU は PC と同じ x86-64 なので、ゲームのコードはそのまま読み込まれて
+Palmetto は、target console 版 the target title を Windows 上でネイティブに動かすための**静的リコンパイル**
+プロジェクトです。target console の CPU は PC と同じ x86-64 なので、ゲームのコードはそのまま読み込まれて
 ネイティブに実行され、本体側のシステムソフトウェアは shim として再実装されます。本体用にコンパイル済みの
 RDNA2 GPU プログラムは Vulkan 向けの SPIR-V に翻訳され、モデル・テクスチャ・音声はあなたのパッケージから
 直接読み込まれます。これらはすべて**あなたの PC 上で、あなた自身のゲームのコピーから**行われます。
@@ -25,7 +25,7 @@ RDNA2 GPU プログラムは Vulkan 向けの SPIR-V に翻訳され、モデル
 
 ## 前提条件
 
-- **自分用の Xbox Series パッケージ**（バージョン `1.0.2.1`）。`MicrosoftGame.Config` と `.rpf` アーカイブが
+- **自分用の target console パッケージ**（バージョン `1.0.2.1`）。`MicrosoftGame.Config` と `.arc` アーカイブが
   プレーンなファイルとして置かれているフォルダーが、ゲームフォルダーです。
 - **Windows 10/11 x64** と、作業ファイル用に約 **400 GB** の空き容量（`--work` で別ドライブに置けます）。
 - [Python 3.12+](https://www.python.org/downloads/)（インストール時に "Add python.exe to PATH" を有効に）。
@@ -57,10 +57,10 @@ RDNA2 GPU プログラムは Vulkan 向けの SPIR-V に翻訳され、モデル
 2. サブモジュール込みでリポジトリを取得します。
 
    ```powershell
-   git clone --recursive https://github.com/ItsNotRexed/Leonida
+   git clone --recursive https://github.com/the original project
    ```
 
-   GitHub の "Download ZIP" では `third_party/rpf9-explorer` が含まれません。`git` があればビルドが自動で
+   GitHub の "Download ZIP" では `third_party/arc9-explorer` が含まれません。`git` があればビルドが自動で
    取得し、なければ必要な操作を表示します。
 3. **`Build.bat`** をダブルクリックします。
 
@@ -68,7 +68,7 @@ RDNA2 GPU プログラムは Vulkan 向けの SPIR-V に翻訳され、モデル
 Windows が保存する場所を含む）、Games、ホームフォルダー、各ドライブの先頭から 2 階層までを探し、いくつかの
 ファイルサイズからバージョンを判定します（大きなファイルは読みません）。複数ある場合はどれを使うか確認し、
 見つからない場合はフォルダーの貼り付けを求めます。開始前に上記の前提条件と空き容量を確認し、足りないものを
-まとめて表示します。出力先は `Documents\Leonida` です。中断したビルドは続きから再開します。
+まとめて表示します。出力先は `Documents\Palmetto` です。中断したビルドは続きから再開します。
 
 ### コマンドライン（`make_game.py`）
 
@@ -77,7 +77,7 @@ python -I make_game.py --find                          # この PC で見つか�
 python -I make_game.py --pick                          # フォルダーダイアログでゲームフォルダーを選ぶ
 python -I make_game.py --check                         # コピーを確認するだけでビルドしない
 python -I make_game.py --check --full-check            # すべてのファイルの SHA-256 も比較（低速）
-python -I make_game.py --game "D:\path\to\your\package" --out "D:\Games\Leonida" --work "E:\leonida-work"
+python -I make_game.py --game "D:\path\to\your\package" --out "D:\Games\Palmetto" --work "E:\palmetto-work"
 python -I make_game.py --stages shaders,assets         # 一部のステージだけ
 python -I make_game.py --game "D:\path\to\your\package" --wav   # Opus を PCM WAV にもデコード（大容量）
 python -I make_game.py --wave64-emulate off            # auto（既定）、on、off のいずれか
@@ -109,13 +109,13 @@ python -I make_game.py --wave64-emulate off            # auto（既定）、on�
   python3 -I make_game.py --runtime-build ~/Downloads/runtime-windows
   ```
 
-  どちらの場合も `gta6rt.exe` と `gta6rt_tls_host.dll` を `--out` にコピーし、隣に `gta6rt.sh` を書き出します。
-  これは `gta6rt.exe` を `wine`、または `WINE` で指定した Wine（Proton なら `files/bin/wine`）で起動します。
+  どちらの場合も `palmetto.exe` と `palmetto_tls_host.dll` を `--out` にコピーし、隣に `palmetto.sh` を書き出します。
+  これは `palmetto.exe` を `wine`、または `WINE` で指定した Wine（Proton なら `files/bin/wine`）で起動します。
   Windows で同じオプションを指定すると、ビルドは省略されます。
 
 ## よくある問題
 
-- **GitHub の "Download ZIP" を使った**: ZIP には `third_party/rpf9-explorer` サブモジュールが含まれません。
+- **GitHub の "Download ZIP" を使った**: ZIP には `third_party/arc9-explorer` サブモジュールが含まれません。
   `git clone --recursive` を使うか、リポジトリのフォルダーで `git submodule update --init --recursive` を
   実行してください。
 - **`llvm-mc` が `gfx1013` や AMDGPU を拒否する**: Windows 版の公式 LLVM を使っている可能性が高いです。
@@ -125,7 +125,7 @@ python -I make_game.py --wave64-emulate off            # auto（既定）、on�
   `D3D12_VERSIONED_ROOT_SIGNATURE_DESC` のメンバーではないと報告する: Windows SDK を `10.0.26100` 以降に
   更新し（Visual Studio Installer、または `winget install Microsoft.WindowsSDK.10.0.26100`）、
   `runtime/build` を削除してから構成し直してください。
-- **`C:` ドライブの空きが足りない**: `--work "D:\leonida-work"` を指定して中間ファイルを別のドライブに置きます。
+- **`C:` ドライブの空きが足りない**: `--work "D:\palmetto-work"` を指定して中間ファイルを別のドライブに置きます。
 - **Windows がビルド直後のテストプログラムの実行を拒否する**（"An Application Control policy has blocked this
   file"）: Windows 11 のスマート アプリ コントロールです。
   [docs/testing.md](../../testing.md#known-problems) を参照してください。
@@ -133,6 +133,6 @@ python -I make_game.py --wave64-emulate off            # auto（既定）、on�
 ## コントリビュートと GPU テスト
 
 - GPU テストの手順（ゲームファイル不要）: [docs/testing.md](../../testing.md)。結果は
-  [#166](https://github.com/ItsNotRexed/Leonida/issues/166) に、GPU とドライバーごとに 1 コメントで投稿します。
+  [#166](https://github.com/the original project/issues/166) に、GPU とドライバーごとに 1 コメントで投稿します。
 - コントリビュートのルール、ゲームデータを持ち込まない方針、作業の調整:
   [`CONTRIBUTING.md`](../../../CONTRIBUTING.md)。

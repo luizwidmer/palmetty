@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import anim_move  # noqa: E402
 from anim_index import MAX_CHUNK, joaat32  # noqa: E402
-from test_anim_clips import write_rpf  # noqa: E402
+from test_anim_clips import write_arc  # noqa: E402
 
 HASH_SM = joaat32("statemachine")
 HASH_MT = joaat32("motiontree")
@@ -295,12 +295,12 @@ class AnimMoveTest(unittest.TestCase):
         self.assertEqual(c["param_outputs_8b"], 1)
         self.assertEqual(c["param_curves"], 2)
 
-    def test_scan_rpf_joins_64k_continuation_stream(self):
+    def test_scan_arc_joins_64k_continuation_stream(self):
         one = self._sample_state_machine_resource()
         two = self._sample_large_two_stream_resource()
-        rpf = os.path.join(self.tmp.name, "synthetic.rpf")
-        write_rpf(rpf, [one, two[:MAX_CHUNK], two[MAX_CHUNK:]])
-        resources, summary = anim_move.scan(rpf)
+        arc = os.path.join(self.tmp.name, "synthetic.arc")
+        write_arc(arc, [one, two[:MAX_CHUNK], two[MAX_CHUNK:]])
+        resources, summary = anim_move.scan(arc)
         self.assertEqual(summary["move_resources"], 2)
         self.assertEqual(summary["move_streams"], 3)
         self.assertEqual(summary["counts"]["move_resources"], 2)
@@ -338,9 +338,9 @@ class AnimMoveTest(unittest.TestCase):
     def test_corrupt_resource_is_reported_not_raised_in_scan(self):
         bad = bytearray(self._sample_state_machine_resource())
         struct.pack_into("<I", bad, 0x18, 12)  # corrupt body_size
-        rpf = os.path.join(self.tmp.name, "bad.rpf")
-        write_rpf(rpf, [bytes(bad)])
-        resources, summary = anim_move.scan(rpf)
+        arc = os.path.join(self.tmp.name, "bad.arc")
+        write_arc(arc, [bytes(bad)])
+        resources, summary = anim_move.scan(arc)
         self.assertEqual(summary["counts"]["move_resources_unparsed"], 1)
         self.assertIn("size mismatch", resources[0]["error"])
 
@@ -355,12 +355,12 @@ class AnimMoveTest(unittest.TestCase):
 
     def test_cli_refuses_to_overwrite_input_and_creates_missing_parent(self):
         one = self._sample_state_machine_resource()
-        rpf = os.path.join(self.tmp.name, "in.rpf")
-        write_rpf(rpf, [one])
-        same = subprocess.run([sys.executable, "-I", TOOL, rpf, rpf], capture_output=True, text=True)
+        arc = os.path.join(self.tmp.name, "in.arc")
+        write_arc(arc, [one])
+        same = subprocess.run([sys.executable, "-I", TOOL, arc, arc], capture_output=True, text=True)
         self.assertNotEqual(same.returncode, 0)
         nested_out = os.path.join(self.tmp.name, "nested", "dir", "move.json")
-        ok = subprocess.run([sys.executable, "-I", TOOL, rpf, nested_out], capture_output=True, text=True)
+        ok = subprocess.run([sys.executable, "-I", TOOL, arc, nested_out], capture_output=True, text=True)
         self.assertEqual(ok.returncode, 0, ok.stderr)
         self.assertTrue(os.path.isfile(nested_out))
 
@@ -379,15 +379,15 @@ class AnimMoveTest(unittest.TestCase):
 
     def test_cli_refuses_relative_alias_to_input_archive(self):
         one = self._sample_state_machine_resource()
-        rpf = os.path.join(self.tmp.name, "in.rpf")
-        write_rpf(rpf, [one])
-        with open(rpf, "rb") as f:
+        arc = os.path.join(self.tmp.name, "in.arc")
+        write_arc(arc, [one])
+        with open(arc, "rb") as f:
             original = f.read()
-        alias = os.path.join(self.tmp.name, ".", "in.rpf")
-        res = subprocess.run([sys.executable, "-I", TOOL, rpf, alias], capture_output=True, text=True)
+        alias = os.path.join(self.tmp.name, ".", "in.arc")
+        res = subprocess.run([sys.executable, "-I", TOOL, arc, alias], capture_output=True, text=True)
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("refuses to overwrite", res.stderr)
-        with open(rpf, "rb") as f:
+        with open(arc, "rb") as f:
             self.assertEqual(f.read(), original)
 
     def test_json_write_failure_preserves_previous_report(self):

@@ -1,7 +1,7 @@
 """Index the PSIN metadata container used by the game's data and script archives.
 
-PSIN is a small metadata container. It appears at the start of carved zlib streams in `data.rpf` and
-`script.rpf`; it is not a script program and it is not a model or texture resource. Every measured
+PSIN is a small metadata container. It appears at the start of carved zlib streams in `data.arc` and
+`script.arc`; it is not a script program and it is not a model or texture resource. Every measured
 file uses the same header:
 
     +0   50 53 49 4e          "PSIN"
@@ -47,9 +47,9 @@ Names are case-sensitive joaat. A member whose name hash is 0x100 is the element
 (type 0x5c), whose element index points at it; a struct member (type 5) references a struct name hash, and the
 enum members (0x60, 0x62, 0x65, ...) reference an enum name hash in `LENM`.
 
-On the package measured here the `script.rpf` carve contains 671 streams that start with `PSIN`:
+On the package measured here the `script.arc` carve contains 671 streams that start with `PSIN`:
 670 are complete and one is the first 64 KiB of a larger record (its first-section offset is beyond
-the carved block). A complete record in `data.rpf` is validated by the project's existing
+the carved block). A complete record in `data.arc` is validated by the project's existing
 `ArchiveReader` path, not by this tool. The tool deliberately indexes containers; it does not assign
 meaning to the CHKS payload or to the bytes between the header and the first section.
 

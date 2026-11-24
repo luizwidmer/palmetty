@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Run one `gta6rt` boot attempt and print a compact, comparable summary.
+"""Run one `palmetto` boot attempt and print a compact, comparable summary.
 
 Usage:
-    python -I tools/boot_report.py --exe <gta6rt.exe> --image <game exe>
+    python -I tools/boot_report.py --exe <palmetto.exe> --image <game exe>
         --game-dir <package> --overlay <dir> [--timeout S] [--trace <jsonl>]
         [--out <dir>] [--env NAME=VALUE ...]
 
-The harness starts the runtime itself (`gta6rt --run <image> --game-dir ... --overlay ... --trace-d3d12
+The harness starts the runtime itself (`palmetto --run <image> --game-dir ... --overlay ... --trace-d3d12
 --trace <jsonl>`), captures its stdout and stderr to files under `--out` (default
-`%TEMP%\\leonida-boot-<timestamp>`), and prints:
+`%TEMP%\\palmetto-boot-<timestamp>`), and prints:
 
   * the exit code, the wall time, and whether the timeout had to kill the process;
   * the number of `[d3d12-trace] #N` lines the runtime wrote to stderr and the largest N;
@@ -22,7 +22,7 @@ parsed, even when the game itself crashed; a non-zero exit means the harness cou
 a missing path, an existing `--trace` file, or a capture directory inside the repository).
 
 The harness inherits the environment; `--env NAME=VALUE` overrides one variable per use. Set
-`LEONIDA_D3D12=vulkan` (and `LEONIDA_SHADERS`) to select the backend that writes the `[d3d12-trace]` lines,
+`PALMETTO_D3D12=vulkan` (and `PALMETTO_SHADERS`) to select the backend that writes the `[d3d12-trace]` lines,
 or pass them with `--env`. The summary only aggregates lines the runtime itself prints: no game file,
 executable bytes, package address, shader data or extracted asset is read or emitted. The captured logs
 and the trace stay under `--out` and are never written into the repository.
@@ -232,7 +232,7 @@ def run(args: argparse.Namespace) -> int:
         out_dir = Path(args.out).expanduser().resolve()
     else:
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-        out_dir = Path(tempfile.gettempdir()) / f"leonida-boot-{stamp}"
+        out_dir = Path(tempfile.gettempdir()) / f"palmetto-boot-{stamp}"
     if inside_repo(out_dir):
         raise HarnessError(f"--out is inside the repository ({repo}); choose a folder outside it")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -313,7 +313,7 @@ def run(args: argparse.Namespace) -> int:
 
     paths = _path_pattern([
         str(exe), str(image), str(game_dir), str(overlay), str(trace), str(out_dir),
-        os.environ.get("LEONIDA_SHADERS", ""),
+        os.environ.get("PALMETTO_SHADERS", ""),
     ])
     try:
         stderr_info = parse_stderr(stderr_path, paths)
@@ -344,7 +344,7 @@ def run(args: argparse.Namespace) -> int:
     else:
         lines.append(
             "d3d12: no [d3d12-trace] line recorded (the Vulkan backend writes them: "
-            "LEONIDA_D3D12=vulkan; was the device reached?)"
+            "PALMETTO_D3D12=vulkan; was the device reached?)"
         )
     tail = stderr_info["rt_lines"][-RT_TAIL:]
     if tail:
@@ -376,15 +376,15 @@ def run(args: argparse.Namespace) -> int:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
-        description="Run one gta6rt boot attempt and print a compact summary."
+        description="Run one palmetto boot attempt and print a compact summary."
     )
-    parser.add_argument("--exe", required=True, help="path to gta6rt.exe")
+    parser.add_argument("--exe", required=True, help="path to palmetto.exe")
     parser.add_argument("--image", required=True, help="the game executable to run")
     parser.add_argument("--game-dir", required=True, help="the package folder passed as --game-dir")
     parser.add_argument("--overlay", required=True, help="the write overlay folder")
     parser.add_argument("--timeout", type=float, default=300.0, help="seconds before the attempt is killed")
     parser.add_argument("--trace", help="JSONL trace path (default: <out>/boot.jsonl; must not exist)")
-    parser.add_argument("--out", help="capture folder (default: %%TEMP%%\\leonida-boot-<timestamp>)")
+    parser.add_argument("--out", help="capture folder (default: %%TEMP%%\\palmetto-boot-<timestamp>)")
     parser.add_argument(
         "--env", action="append", default=[], metavar="NAME=VALUE",
         help="set one environment variable for the runtime (repeatable)",

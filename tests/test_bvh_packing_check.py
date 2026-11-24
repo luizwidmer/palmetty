@@ -215,11 +215,11 @@ def payload(structure):
 
 
 class TestArchive(unittest.TestCase):
-    def write_rpf(self, streams):
+    def write_arc(self, streams):
         body = b"".join(zlib.compress(s) + bytes(16) for s in streams)
-        fd, path = tempfile.mkstemp(suffix=".rpf")
+        fd, path = tempfile.mkstemp(suffix=".arc")
         with os.fdopen(fd, "wb") as f:
-            f.write(b"RPF9" + struct.pack("<I", 16) + bytes(8) + body)
+            f.write(b"ARC9" + struct.pack("<I", 16) + bytes(8) + body)
         self.addCleanup(os.unlink, path)
         return path
 
@@ -227,7 +227,7 @@ class TestArchive(unittest.TestCase):
         good = payload(build())
         bad = payload(build(orders=[GOOD_ORDER, 0x05, GOOD_ORDER, GOOD_ORDER]))
         big = payload(build(total=0x20000))          # 0x20100 bytes: split into a 64 KiB chunk and the rest
-        path = self.write_rpf([good, b"<?xml version='1.0'?><a/>" + bytes(64), bad, big[:0x10000], big[0x10000:]])
+        path = self.write_arc([good, b"<?xml version='1.0'?><a/>" + bytes(64), bad, big[:0x10000], big[0x10000:]])
         for workers, window in ((1, 1 << 20), (2, 64)):
             tally, _ = C.scan_archive(path, workers, window, progress=False)
             rep = tally.report()
@@ -250,8 +250,8 @@ class TestArchive(unittest.TestCase):
         if next_boundary == after_good:
             next_boundary += window
         pad_before_bad = next_boundary - after_good
-        raw = b"RPF9" + struct.pack("<I", 16) + bytes(8) + bytes(pad_before_good) + good_z + bytes(pad_before_bad) + bad_z + bytes(16)
-        fd, path = tempfile.mkstemp(suffix=".rpf")
+        raw = b"ARC9" + struct.pack("<I", 16) + bytes(8) + bytes(pad_before_good) + good_z + bytes(pad_before_bad) + bad_z + bytes(16)
+        fd, path = tempfile.mkstemp(suffix=".arc")
         with os.fdopen(fd, "wb") as f:
             f.write(raw)
         self.addCleanup(os.unlink, path)

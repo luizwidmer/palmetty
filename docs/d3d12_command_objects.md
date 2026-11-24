@@ -1,6 +1,6 @@
 # D3D12 command objects: the measured queue, list, fence and `PresentX` surface
 
-Status: gap analysis, sourced. This page records what can be measured about the Xbox Series
+Status: gap analysis, sourced. This page records what can be measured about the target console
 `ID3D12CommandQueue`, `ID3D12GraphicsCommandList` (and 4/6/8), `ID3D12Fence`,
 `ID3D12CommandAllocator` and `PresentX` from the shipped package and from the Windows SDK, and
 separates that from prior-art claims. It does not propose a vtable and does not copy code.
@@ -27,7 +27,7 @@ The package root contains **16 DLLs** and no D3D12 runtime DLL:
 
 | Group | Modules |
 |---|---|
-| Middleware | `amd_fidelityfx_loader_xbox.dll`, `amd_fidelityfx_upscaler_xbox.dll`, `Bink2Scarlett.dll`, `libHttpClient.GDK.dll`, `XboxBvhBuilder.dll`, `XCurl.dll` |
+| Middleware | `amd_fidelityfx_loader_xbox.dll`, `amd_fidelityfx_upscaler_xbox.dll`, `Bink2Console.dll`, `libHttpClient.GDK.dll`, `XboxBvhBuilder.dll`, `XCurl.dll` |
 | CRT | `concrt140.dll`, `msvcp140.dll`, `msvcp140_1.dll`, `msvcp140_2.dll`, `msvcp140_atomic_wait.dll`, `msvcp140_codecvt_ids.dll`, `vccorlib140.dll`, `vcomp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll` |
 
 The following files are **absent** from the package root and from every subdirectory:
@@ -35,7 +35,7 @@ The following files are **absent** from the package root and from every subdirec
 - `d3d12_xs.dll` — the console D3D12 runtime that owns the queue/list/fence/allocator vtables
   and the `PresentX` method;
 - `xgameruntime.dll` — the GDK runtime;
-- `game_scarlett_master.exe` — the executable that imports the runtime and calls the command
+- `game.exe` — the executable that imports the runtime and calls the command
   objects.
 
 The package layout XML lists the executable at
@@ -58,7 +58,7 @@ A PE import scan (normal and delay-load) of all 16 DLLs gives the complete stati
 |---|---|---|---|
 | `XboxBvhBuilder.dll` | `D3D12SerializeVersionedRootSignature` (1) | none | `XMemVirtualQuery` (1) |
 | `amd_fidelityfx_upscaler_xbox.dll` | `D3D12CreateRootSignatureDeserializer` (1) | none | `XMemAlloc`, `XMemFree`, `XMemGetWorkingSetStatistics` (3) |
-| `Bink2Scarlett.dll` | none | none | `XMemAlloc`, `XMemFree` (2) |
+| `Bink2Console.dll` | none | none | `XMemAlloc`, `XMemFree` (2) |
 | the other 13 DLLs | none | none | none |
 
 No shipped module imports `d3d12.dll`, `dxgi.dll` or `xgameruntime.dll`. No shipped module
@@ -121,7 +121,7 @@ these four slots. Measured on 1.0.2.1 (counts only):
 |---|---|---|---|
 | `XboxBvhBuilder.dll` | `PipelineState`, `RootSignature` | `D3D12SerializeVersionedRootSignature` | none: no indirect call at any of the four offsets |
 | `amd_fidelityfx_upscaler_xbox.dll` | `CommandSignature`, `DescriptorHeap`, `Device`, `Heap`, `PipelineState`, `Resource`, `RootSignature`, `RootSignatureDeserializer` | `D3D12CreateRootSignatureDeserializer` | none: the 3 calls at `0x40` are `ID3D12Resource::Map` on a resource it has just created, the 29 at `0x48` are `Close`/`Unmap`-shaped calls with no `(type, &IID, &out)` arguments, the 4 at `0x60` are a function-pointer field in a plain struct (no vtable load), and there are none at `0x120` |
-| `amd_fidelityfx_loader_xbox.dll`, `Bink2Scarlett.dll` | none | none | — |
+| `amd_fidelityfx_loader_xbox.dll`, `Bink2Console.dll` | none | none | — |
 
 Neither image contains the IID of `ID3D12CommandQueue`, `ID3D12CommandAllocator`,
 `ID3D12CommandList`, `ID3D12GraphicsCommandList`, `ID3D12Fence` or `ID3D12Fence1`, and neither
@@ -338,11 +338,11 @@ call: one `D3D12_BARRIER_GROUP` of type `D3D12_BARRIER_TYPE_GLOBAL` (0) holding 
 `AccessBefore = AccessAfter = D3D12_BARRIER_ACCESS_UNORDERED_ACCESS` (`0x10`), values as in SDK 10.0.26100
 `d3d12.h`. The public PC equivalent is GCL7 slot 80.
 
-@MoonYueya's static enumeration of the Xbox Series 1.0.2.1 builder found 29 calls through console slot 146
+@MoonYueya's static enumeration of the target console 1.0.2.1 builder found 29 calls through console slot 146
 across seven functions. It counted 11 direct calls through the vtable entry and 18 calls through a register
 loaded from that entry. All 29 passed one global barrier group containing one `D3D12_GLOBAL_BARRIER` with
 the same compute-shading and unordered-access arguments described above. The counts cover the two
-enumerated dispatch forms in the builder's `.text`. [Static corroboration and coverage details](https://github.com/ItsNotRexed/Leonida/issues/1626)
+enumerated dispatch forms in the builder's `.text`. [Static corroboration and coverage details](https://github.com/the original project/issues/1626)
 
 The same two inner functions (`0x1d540` and `0x1d7c0`) contain the `+0x70`, `+0xc8`, `+0x108`,
 `+0x138`, `+0x168` and `+0x490` calls; the outer batched function contains the `+0xd0` barrier.
@@ -514,7 +514,7 @@ vtable pointer of a public object.
 - **Slot 62** (call at `0x5825`) takes the measured `(D3D12_COMPUTE_PIPELINE_STATE_DESC*, 0, 0, riid, out)`. The PC
   runtime refuses the DLL's code (`E_FAIL`): it is not a PC shader. The DLL's pipeline function then returns
   `0x8000000d` (`0x4b85`), but the dispatch goes on, records the null pipeline and faults (`0x65ff`), which is where a
-  PC device stops. The Vulkan device (`LEONIDA_D3D12=vulkan`) takes the container: it hashes the kind-6 bytes of the
+  PC device stops. The Vulkan device (`PALMETTO_D3D12=vulkan`) takes the container: it hashes the kind-6 bytes of the
   `ACCC` part and creates the pipeline from the translated module, for the programs the build translated; others,
   and a malformed `FSPX` directory, are refused with `E_INVALIDARG`.
 - **Pipeline slot 11 sizes the compute scratch.** After either path succeeds (slot 67 jumps to `0x5833`), the DLL
@@ -789,7 +789,7 @@ Command allocators get the same kind of proxy: device slot 9 (`CreateCommandAllo
   only show up in the game executable, which the package doesn't contain, so such a slot stays logged and refused.
 - **Where a list takes it.** A list takes an allocator from the title in `CreateCommandList` and `Reset`, so
   the proxy is safe only where the list side resolves it. Slot 9 therefore wraps an allocator only when it
-  answers `kLeonidaCommandAllocatorTag` (`d3d12_xs_device.h`). That is the Vulkan layer's own allocator, whose
+  answers `kPalmettoCommandAllocatorTag` (`d3d12_xs_device.h`). That is the Vulkan layer's own allocator, whose
   `CommandAllocator::from()` resolves the proxy for both list calls.
 - **On the host runtime.** A PC runtime allocator comes back unwrapped, logged once, because the PC runtime's
   lists would take a proxy for their own allocator. A command-list proxy that unwraps at `Reset` (§3.5a) is
@@ -814,7 +814,7 @@ the fence proxy, reads the data back, and makes residency calls that carry the h
 `device_proxy_test` gets its queue and fence through the registered `D3D12XboxCreateDevice` shim.
 
 The package-gated `bvh_builder_test` and `fsr_dispatch_test` stay at `SKIP (no package)` without
-`LEONIDA_GAME_DIR`, and they would not cover these paths if they ran. Neither creates a queue or a fence:
+`PALMETTO_GAME_DIR`, and they would not cover these paths if they ran. Neither creates a queue or a fence:
 the BVH builder's constructor calls device slots only, and `fsr_dispatch_test` records into a logging list it
 never executes. Neither DLL calls the device slots the proxies change (§3.5, §3.5a).
 
@@ -897,7 +897,7 @@ existing device proxy already follows that rule (`runtime/shims/d3d12_xs_device.
 
 ### 8.1 Licence
 
-Leonida is GPL-3.0-or-later. SCARAB is GPL-3.0-only and `americas-recomp` is GPL-2.0-only; both
+Palmetto is GPL-3.0-or-later. SCARAB is GPL-3.0-only and `americas-recomp` is GPL-2.0-only; both
 are cited for ABI facts only. No code, headers, generated stubs, comments or tables were copied
 from either project. The PE and disassembly facts in section 3 were produced locally from the
 shipped `XboxBvhBuilder.dll`; the public slot table was parsed from the installed Windows SDK

@@ -1,13 +1,13 @@
-"""Index named RPF9 resources without the encrypted table of contents.
+"""Index named ARC9 resources without the encrypted table of contents.
 
-The RPF9 data area is mostly zlib streams laid end to end. This walks it the same way
-``rpf9_carve.py`` does, but inflates only a bounded prefix of each stream and records the
+The ARC9 data area is mostly zlib streams laid end to end. This walks it the same way
+``arc9_carve.py`` does, but inflates only a bounded prefix of each stream and records the
 measured resource-name spelling (``name.#dr``, ``name.#ft``, ``name.#dd``, ...). The result is
 a lightweight lookup index for targeted model/animation extraction; it does not decode a model
 and it never writes game data.
 
 Usage:
-    python -I rpf9_names.py <archive.rpf> <out.json> [--start N] [--limit BYTES]
+    python -I arc9_names.py <archive.arc> <out.json> [--start N] [--limit BYTES]
                             [--max-inflate BYTES] [--types dr,ft,dd] [--quiet]
 
 The output contains archive offsets, compressed sizes, inflated sizes and the names found in
@@ -71,21 +71,21 @@ def extract_names(prefix, types):
 
 def scan_archive(archive, start=None, limit=None, max_inflate=1 << 20, types=("dr", "ft", "dd"),
                  progress=None):
-    """Scan an RPF9 data area and return ``(rows, summary)``.
+    """Scan an ARC9 data area and return ``(rows, summary)``.
 
     ``rows`` only contains streams with at least one matching name. ``summary`` counts every
     valid zlib stream so the coverage of the pass is explicit.
     """
     with open(archive, "rb") as fh:
         if os.fstat(fh.fileno()).st_size < 8:
-            raise ValueError("not an RPF9 archive")
+            raise ValueError("not an ARC9 archive")
         with mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
             size = len(m)
-            if size < 8 or m[:4] not in (b"RPF9", b"9FPR"):
-                raise ValueError("not an RPF9 archive")
+            if size < 8 or m[:4] not in (b"ARC9", b"9FPR"):
+                raise ValueError("not an ARC9 archive")
             data_start = struct.unpack_from("<I", m, 4)[0]
             if not 8 <= data_start <= size:
-                raise ValueError("RPF9 data start is outside the archive")
+                raise ValueError("ARC9 data start is outside the archive")
             pos = data_start if start is None else start
             if not 0 <= pos <= size:
                 raise ValueError("--start is outside the archive")
@@ -106,7 +106,7 @@ def scan_archive(archive, start=None, limit=None, max_inflate=1 << 20, types=("d
                     break
                 s = mt.start()
                 if m[s:s + 3] == b"KB2":
-                    # Same header test as rpf9_carve.py: u32 size-8 at +4, width/height at +0x14.
+                    # Same header test as arc9_carve.py: u32 size-8 at +4, width/height at +0x14.
                     if s + 0x1C > end:   # header cut off by the end of the window: not a video
                         pos = s + 1
                         continue
@@ -205,7 +205,7 @@ def publish_report(path, rows, summary):
     path = os.path.abspath(path)
     directory = os.path.dirname(path)
     os.makedirs(directory, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=directory, prefix=".rpf9_names-") as stage_dir:
+    with tempfile.TemporaryDirectory(dir=directory, prefix=".arc9_names-") as stage_dir:
         temp = os.path.join(stage_dir, "report.json")
         with open(temp, "w", encoding="utf-8", newline="\n") as f:
             json.dump({"summary": summary, "files": rows}, f, indent=1)
@@ -223,9 +223,9 @@ def _int_arg(text):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("archive", help="an .rpf archive")
+    ap.add_argument("archive", help="an .arc archive")
     ap.add_argument("out", help="output JSON path")
-    ap.add_argument("--start", type=_int_arg, help="first byte to scan (default: RPF data start)")
+    ap.add_argument("--start", type=_int_arg, help="first byte to scan (default: ARC data start)")
     ap.add_argument("--limit", type=_int_arg, help="number of bytes to scan")
     ap.add_argument("--max-inflate", type=_int_arg, default=1 << 20,
                     help="maximum inflated prefix to inspect per stream (default: 1 MiB)")

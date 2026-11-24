@@ -29,7 +29,7 @@ python -I tools/isa_coverage.py --isa amdgpu_isa_rdna2.xml --json
 python -I tools/isa_coverage.py --isa amdgpu_isa_rdna2.xml --llvm-mc llvm-mc   # classify non-RDNA2 names with llvm-mc
 ```
 
-`--isa` defaults to `$LEONIDA_RDNA2_ISA_XML`. With that variable set,
+`--isa` defaults to `$PALMETTO_RDNA2_ISA_XML`. With that variable set,
 `python -I tests/test_isa_coverage.py` also checks the real translator against the real XML; without it those tests
 skip and the rest runs on a small hand-written fixture in the same schema.
 
@@ -94,7 +94,7 @@ not settle the hardware question.
 python -I tools/op_reach.py <work>/shaders/dxbc/disasm --index <work>/shaders/dxbc/index.json v_cos_f16 v_log_f16 ...
 ```
 
-Measured on the 26,503 1.0.2.1 listings (`shaders.rpf`, LLVM gfx1013; 12,101 PS, 9,282 MS, 2,689 CS, 2,236 VS,
+Measured on the 26,503 1.0.2.1 listings (`shaders.arc`, LLVM gfx1013; 12,101 PS, 9,282 MS, 2,689 CS, 2,236 VS,
 195 GS). The 2,035 decoded instructions after a listing's last `s_endpgm` are left out: they are data words, and
 the only place `s_cmov_b32` appears (4 listings). The embedded programs (the BVH builder's 52 FSSM programs,
 [embedded_shaders.md](embedded_shaders.md), and the 29 FidelityFX programs, [fspx.md](fspx.md)) are not counted,

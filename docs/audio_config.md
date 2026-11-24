@@ -1,6 +1,6 @@
 # Audio config music records
 
-`audio.rpf` starts with a zlib-compressed **audio config**, then the raw AWC banks begin at archive
+`audio.arc` starts with a zlib-compressed **audio config**, then the raw AWC banks begin at archive
 offset `0x129B000` (19,509,248). On the package measured here the config is 837 zlib streams and
 54,143,493 inflated bytes. It is not a script resource and it is not part of the encrypted table of
 contents. It holds the game's music/radio record table, the station record blocks and the mixer
@@ -12,7 +12,7 @@ boundary isn't specific to one build; the summary in `<out>/index.json` records 
 (`0x129B000` on the package measured here, the same window as `--limit 0x129B000`):
 
 ```powershell
-python -I tools/rpf9_carve.py audio.rpf <out> --until-adat
+python -I tools/arc9_carve.py audio.arc <out> --until-adat
 python -I tools/audio_config.py <out> --join --json
 ```
 
@@ -78,7 +78,7 @@ the bank itself carries track markers: see [Marker events](#marker-events-awc-ta
 
 The cue times the config lacks are partly in the banks. AWC tag `0xBD` is a headerless array of
 16-byte cue records; [rsc8_audio.md](rsc8_audio.md#the-0xbd-cue-records) has the layout over all 420,168 tags of
-`audio.rpf`, counted by `tools/rsc8_audio.py`. This section is about the 945 of them in the streamed-music banks,
+`audio.arc`, counted by `tools/rsc8_audio.py`. This section is about the 945 of them in the streamed-music banks,
 which that count does not separate, and about what their records mark. The fields are the same four; the names
 used here (with the other page's in brackets) are type (`name`), value, time (`offset`) and flags (`extra`).
 
@@ -110,7 +110,7 @@ channels declare 48,000 Hz.
 
 ### Whole-corpus counts
 
-Every `ADAT` bank of `audio.rpf` (7,162 banks, 1,606,241 streams), split by whether the bank has a `0x48`
+Every `ADAT` bank of `audio.arc` (7,162 banks, 1,606,241 streams), split by whether the bank has a `0x48`
 descriptor:
 
 | | Streamed-music banks | Other banks |
@@ -211,7 +211,7 @@ The three types found in both groups are `0x00000000`, `0x0C801D6C` and `0x7A495
 ### Reproduce
 
 ```powershell
-python -I tools/awc_markers.py <game>\audio.rpf --out <temp>\awc_markers.json
+python -I tools/awc_markers.py <game>\audio.arc --out <temp>\awc_markers.json
 ```
 
 `tools/awc_markers.py` walks the archive for `ADAT` banks with the header parser of `tools/rsc8_audio.py`
@@ -259,7 +259,7 @@ hashes, so a title with an accented character resolves to the hash a record carr
   duration and the contiguous station ranges are the only built-in signals.
 - Hash A is unresolved, and hash B resolves only through a supplied name pool or an AWC manifest.
 - The first ~19.5 MiB bound is specific to this package. A different build can put the AWC start at
-  another offset; `rpf9_carve.py --until-adat` finds it (the first AWC bank whose header parses).
+  another offset; `arc9_carve.py --until-adat` finds it (the first AWC bank whose header parses).
 - No start offsets, no play order and no playlists are stored here. The config's station content
   lists reference records, but the mix order is assembled at runtime. Five long mixes carry track
   markers in their own bank (tag `0xBD`, above).

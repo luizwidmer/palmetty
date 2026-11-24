@@ -215,7 +215,7 @@ class GamedataSps1Test(unittest.TestCase):
         self.finish()
 
         archive_bytes, layouts = synthetic_sgd5_archive(["alpha_fx", "beta_fx"], ["gamma_missing"])
-        shaders_path = os.path.join(self.root, "synthetic_shaders.rpf")
+        shaders_path = os.path.join(self.root, "synthetic_shaders.arc")
         with open(shaders_path, "wb") as f:
             f.write(archive_bytes)
 
@@ -274,7 +274,7 @@ class GamedataSps1Test(unittest.TestCase):
     def test_refuses_json_colliding_with_inputs_and_rejects_bad_archive(self):
         self.add(sps1_payload([("a.sps", "a", 0)]))
         self.finish()
-        shaders_file = os.path.join(self.root, "shaders.rpf")
+        shaders_file = os.path.join(self.root, "shaders.arc")
         with open(shaders_file, "wb") as f:
             f.write(b"dummy")
         out_dir = os.path.join(self.root, "existing_dir")
@@ -294,13 +294,13 @@ class GamedataSps1Test(unittest.TestCase):
             self.assertIn("error:", p.stderr)
             self.assertNotIn("Traceback", p.stderr)
 
-        bad_file = os.path.join(self.root, "not_rpf.bin")
+        bad_file = os.path.join(self.root, "not_arc.bin")
         with open(bad_file, "wb") as f:
             f.write(b"NOPE1234")
         p = subprocess.run([sys.executable, "-I", TOOL, bad_file], cwd=self.root,
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(p.returncode, 1)
-        self.assertIn("neither an SPS1 payload nor an RPF9 archive", p.stderr)
+        self.assertIn("neither an SPS1 payload nor an ARC9 archive", p.stderr)
 
 
 if __name__ == "__main__":

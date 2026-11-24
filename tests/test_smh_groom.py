@@ -309,7 +309,7 @@ class ParsingTests(unittest.TestCase):
             sentinel_2c=0x0001FFFF,
             include_ext_3c=True,
         )
-        groom = smh_groom.parse(sysd, gpu, archive="synth.rpf", offset=0x1000)
+        groom = smh_groom.parse(sysd, gpu, archive="synth.arc", offset=0x1000)
         self.assertEqual(groom.guides, 4)
         self.assertEqual(groom.nodes_per_guide, 4)
         self.assertEqual(groom.nodes, 16)
@@ -479,8 +479,8 @@ class ParsingTests(unittest.TestCase):
         found = list(smh_groom.scan_offsets(bytes(blob)))
         self.assertEqual(found, [off1, off2])
 
-        g1 = smh_groom.read_resource(blob, off1, archive="mem.rpf")
-        g2 = smh_groom.read_resource(blob, off2, archive="mem.rpf")
+        g1 = smh_groom.read_resource(blob, off1, archive="mem.arc")
+        g2 = smh_groom.read_resource(blob, off2, archive="mem.arc")
         self.assertEqual(g1.flags, 0x440)
         self.assertEqual(g2.flags, 0x460)
         self.assertEqual(g1.seed(0), 0x111)
@@ -557,14 +557,14 @@ class ParsingTests(unittest.TestCase):
         sysd, gpu = build_synthetic_groom_buffers()
         native = pack_native_resource(sysd, gpu)
         raw_zlib = native[16:]
-        rpf_like = b"9FPR" + b"\x00" * 0x3C + native
+        arc_like = b"9FPR" + b"\x00" * 0x3C + native
 
         with tempfile.TemporaryDirectory() as tmp:
             for name, payload in (
                 ("native.smh", native),
                 ("zlib.smh", raw_zlib),
                 ("gpu.smh", gpu),
-                ("pack.rpf", rpf_like),
+                ("pack.arc", arc_like),
             ):
                 p = os.path.join(tmp, name)
                 with open(p, "wb") as f:
@@ -574,7 +574,7 @@ class ParsingTests(unittest.TestCase):
                 self.assertEqual(g.triangles_n, 2, name)
 
             # Explicit offset into archive.
-            g_off = smh_groom.load_groom(os.path.join(tmp, "pack.rpf"), offset=0x40)
+            g_off = smh_groom.load_groom(os.path.join(tmp, "pack.arc"), offset=0x40)
             self.assertEqual(g_off.offset, 0x40)
 
     def test_group_lod_chains_contiguous_and_split(self):
@@ -949,16 +949,16 @@ class CliTests(unittest.TestCase):
             style_params_f16={0xE8: 0.1, 0xEA: 0.12, 0xEE: 0.12, 0xF0: 0.5, 0x10A: 0.003, 0x10C: 70.0},
         )
         native = pack_native_resource(sysd, gpu)
-        rpf_like = b"9FPR" + b"\x00" * 0x3C + native
+        arc_like = b"9FPR" + b"\x00" * 0x3C + native
 
         with tempfile.TemporaryDirectory() as tmp:
             smh_path = os.path.join(tmp, "sample.smh")
-            rpf_path = os.path.join(tmp, "sample.rpf")
+            arc_path = os.path.join(tmp, "sample.arc")
             glb_path = os.path.join(tmp, "out.glb")
             with open(smh_path, "wb") as f:
                 f.write(native)
-            with open(rpf_path, "wb") as f:
-                f.write(rpf_like)
+            with open(arc_path, "wb") as f:
+                f.write(arc_like)
 
             # inspect plain-text and --json via isolated Python subprocess
             proc_txt = subprocess.run(
@@ -985,7 +985,7 @@ class CliTests(unittest.TestCase):
             self.assertAlmostEqual(info["styleParams"]["strandWidth"], 0.1, places=3)
             self.assertAlmostEqual(info["styleParams"]["curlFrizz1"]["frequenciesPerM"][0], 70.0, places=1)
 
-            # census --json across directory (finds both .rpf and .smh) and --limit 1
+            # census --json across directory (finds both .arc and .smh) and --limit 1
             proc_c = subprocess.run(
                 [sys.executable, "-I", os.path.join(TOOLS, "smh_groom.py"), "census", tmp, "--json"],
                 capture_output=True, text=True, check=True,
@@ -1008,7 +1008,7 @@ class CliTests(unittest.TestCase):
             proc_g = subprocess.run(
                 [
                     sys.executable, "-I", os.path.join(TOOLS, "smh_groom.py"),
-                    "export-glb", rpf_path, glb_path, "--offset", "0x40", "--curves", "--strands", "10",
+                    "export-glb", arc_path, glb_path, "--offset", "0x40", "--curves", "--strands", "10",
                 ],
                 capture_output=True, text=True, check=True,
             )

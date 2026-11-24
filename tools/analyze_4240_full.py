@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Analyze `42 40 00 00` vertex blocks in RPF9 archives (ASSET-57).
+"""Analyze `42 40 00 00` vertex blocks in ARC9 archives (ASSET-57).
 
 These blocks use the same 0x60-byte slot-word header as `63 30 00 00` mesh blocks,
 but with different vertex formats. This tool finds and measures their strides.
@@ -160,7 +160,7 @@ def parse_4240_block(data, at, stream_end):
     return record, at + HEADER_SIZE
 
 def process_archive(archive_path, limit=None):
-    """Process an RPF9 archive and return stats on 4240 blocks."""
+    """Process an ARC9 archive and return stats on 4240 blocks."""
     stats = {
         "archive": archive_path,
         "streams": 0,
@@ -259,8 +259,8 @@ def positive_int(text):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Analyze 42 40 00 00 vertex blocks in RPF9 archives")
-    parser.add_argument("inputs", nargs="+", help="RPF9 archive paths")
+    parser = argparse.ArgumentParser(description="Analyze 42 40 00 00 vertex blocks in ARC9 archives")
+    parser.add_argument("inputs", nargs="+", help="ARC9 archive paths")
     parser.add_argument("--json", help="Write results to JSON file")
     parser.add_argument("--limit", type=positive_int, help="Limit streams per archive")
     args = parser.parse_args()

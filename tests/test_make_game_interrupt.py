@@ -14,7 +14,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 import make_game  # noqa: E402
 
-COPY = {"title": "Xbox Series package", "version": "1.0.2.1"}
+COPY = {"title": "target console package", "version": "1.0.2.1"}
 
 
 class PromptWithoutInput(unittest.TestCase):

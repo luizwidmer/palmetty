@@ -1,4 +1,4 @@
-"""Census every 0x7a map resource in an RPF9 archive, with measured byte coverage.
+"""Census every 0x7a map resource in an ARC9 archive, with measured byte coverage.
 
 The archive table of contents is encrypted, but file payloads are zlib streams (and some graphics pages are
 stored raw). This walks the data area in independent byte shards, inflates every stream, validates the 0x7a
@@ -7,7 +7,7 @@ rows, accepted stream intervals and 0x6 page extents; the merge step counts maps
 payloads, measures unread bytes, and audits the gaps for a 0x7a signature the walker did not read.
 
 Usage:
-    python -I world_census.py <archive.rpf> [--out DIR] [--shard-size BYTES] [--jobs N]
+    python -I world_census.py <archive.arc> [--out DIR] [--shard-size BYTES] [--jobs N]
                               [--start N] [--limit BYTES] [--resume] [--merge-only]
 
 Only aggregate metadata is written: resource offsets/sizes, map/entity counts, extents and content hashes.
@@ -814,7 +814,7 @@ def main(argv=None):
         print(str(e), file=sys.stderr)
         return 1
     if len(head) < 8 or head[:4] != b"9FPR":  # the header ends with the u32 data start at +4
-        print("not an RPF9 archive", file=sys.stderr)
+        print("not an ARC9 archive", file=sys.stderr)
         return 2
     data_start = struct.unpack_from("<I", head, 4)[0]
     start = a.start if a.start is not None else data_start

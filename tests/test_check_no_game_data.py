@@ -38,7 +38,7 @@ def pe_header(e_lfanew=0x80):
 
 # file name (deliberately not the format's extension), contents, format the script must report
 CAUGHT = [
-    ("archive.bin", b"9FPR" + bytes(12), "RPF9 archive"),
+    ("archive.bin", b"9FPR" + bytes(12), "ARC9 archive"),
     ("pool.dat", b"TTPF" + bytes(12), "TTPF texture pool"),
     ("resource.dat", b"RSC8" + bytes(12), "RAGE resource"),
     ("page.dat", b"0DRP" + bytes(12), "RAGE page directory"),
@@ -79,7 +79,7 @@ CAUGHT = [
 ]
 
 PASSED = [
-    ("README.md", b"# Notes\n\nThe RPF9 magic is stored as 9FPR; DDS files start with 'DDS '.\n"),
+    ("README.md", b"# Notes\n\nThe ARC9 magic is stored as 9FPR; DDS files start with 'DDS '.\n"),
     ("logo.png", b"\x89PNG\r\n\x1a\n" + bytes(16)),
     ("mz.txt", b"MZ is not enough on its own\n"),
     ("metadata.txt", b"METADATA ADAT later in the line\n"),
@@ -135,16 +135,16 @@ def corrupt_deflate(archive):
 
 DDS = b"DDS " + (124).to_bytes(4, "little") + bytes(8)
 FSSM = b"FSSM" + bytes(12)
-RPF = b"9FPR" + bytes(12)
+ARC = b"9FPR" + bytes(12)
 
 # file name, contents, the line the script must print after "<name>: "
 CAUGHT_IN_ARCHIVES = [
     ("notes.zip.txt", zipped({"readme.txt": b"text\n", "tex/a.png": DDS}), "DDS texture in zip archive (tex/a.png)"),
     ("data.bin", gzip.compress(FSSM), "FSSM shader in gzip stream"),
     ("tool.bin", bz2.compress(pe_header()), "PE executable in bzip2 stream"),
-    ("pack.bin", lzma.compress(RPF), "RPF9 archive in xz stream"),
+    ("pack.bin", lzma.compress(ARC), "ARC9 archive in xz stream"),
     ("far.bin", gzip.compress(pe_header(0x400)), "PE executable in gzip stream"),
-    ("nested.bin", gzip.compress(zipped({"inner/x.bin": RPF})), "RPF9 archive in zip archive (inner/x.bin) in gzip stream"),
+    ("nested.bin", gzip.compress(zipped({"inner/x.bin": ARC})), "ARC9 archive in zip archive (inner/x.bin) in gzip stream"),
     ("a.bin", b"7z\xbc\xaf\x27\x1c" + bytes(26), "7-Zip archive (contents can't be checked)"),
     ("b.bin", b"\x28\xb5\x2f\xfd" + bytes(12), "Zstandard stream (contents can't be checked)"),
     ("c.bin", b"Rar!\x1a\x07\x01\x00" + bytes(8), "RAR archive (contents can't be checked)"),
@@ -159,11 +159,11 @@ CAUGHT_IN_ARCHIVES = [
     ("x.tar", tarred({"x.dds": DDS}), "DDS texture in tar archive (x.dds)"),
     ("x.tar.gz", gzip.compress(tarred({"a.txt": b"text\n", "y.bin": FSSM})),
      "FSSM shader in tar archive (y.bin) in gzip stream"),
-    ("x.tar.xz", lzma.compress(tarred({"z.bin": RPF})), "RPF9 archive in tar archive (z.bin) in xz stream"),
+    ("x.tar.xz", lzma.compress(tarred({"z.bin": ARC})), "ARC9 archive in tar archive (z.bin) in xz stream"),
     ("prefixed.txt", b"JUNK" + zipped({"a.png": DDS}), "DDS texture in zip archive (a.png)"),
-    ("sfx.exe.txt", b"#!/bin/sh\nexit 0\n" + zipped({"b.bin": RPF}), "RPF9 archive in zip archive (b.bin)"),
-    ("nested_prefixed.zip", zipped({"inner.bin": bytes(8) + zipped({"x.bin": RPF})}),
-     "RPF9 archive in zip archive (x.bin) in zip archive (inner.bin)"),
+    ("sfx.exe.txt", b"#!/bin/sh\nexit 0\n" + zipped({"b.bin": ARC}), "ARC9 archive in zip archive (b.bin)"),
+    ("nested_prefixed.zip", zipped({"inner.bin": bytes(8) + zipped({"x.bin": ARC})}),
+     "ARC9 archive in zip archive (x.bin) in zip archive (inner.bin)"),
     ("bad_deflate.zip", corrupt_deflate(zipped({"a.bin": DDS * 64})),
      "zip archive that can't be opened (contents can't be checked)"),
     ("newline.zip", zipped({"a\nb.png": DDS}), "DDS texture in zip archive (a?b.png)"),
@@ -174,7 +174,7 @@ PASSED_ARCHIVES = [
     ("docs.tar", tarred({"a.txt": b"plain text\n"})),
     ("docs.tar.bz2", bz2.compress(tarred({"a.txt": b"plain text\n"}))),
     ("prefixed_clean.bin", b"JUNK" + zipped({"a.txt": b"text\n"})),
-    ("notes.gz", gzip.compress(b"The RPF9 magic is stored as 9FPR.\n")),
+    ("notes.gz", gzip.compress(b"The ARC9 magic is stored as 9FPR.\n")),
     ("notes.bz2", bz2.compress(b"plain text\n")),
     ("notes.xz", lzma.compress(b"plain text\n")),
     ("nested_clean.gz", gzip.compress(zipped({"a.txt": b"text\n"}))),

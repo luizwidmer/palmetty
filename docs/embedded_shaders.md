@@ -1,13 +1,13 @@
 # Shader containers embedded in the package's DLLs
 
 **Status: measured** on the 1.0.2.1 package. This note covers the shader programs that ship outside
-`shaders.rpf`: the DXBC containers inside the package's DLLs, what each one carries, and what the measurement
+`shaders.arc`: the DXBC containers inside the package's DLLs, what each one carries, and what the measurement
 changes for the ray-tracing and upscaling paths. No container, shader or payload is reproduced here; the tables
 hold counts, offsets, chunk names and module identifiers.
 
 ## 1. Why they matter
 
-`tools/shader_carve.py` carves `shaders.rpf` only. Two DLLs in the same package carry compute programs of their
+`tools/shader_carve.py` carves `shaders.arc` only. Two DLLs in the same package carry compute programs of their
 own, and `make_game.py`'s `shaders` stage translates both sets after the game's shaders (section 7 for the
 builder, [fspx.md](fspx.md) for FidelityFX):
 
@@ -26,20 +26,20 @@ python -I tools/pe_shader_containers.py <dll> --json <work>/containers.json --ex
 
 ## 2. Inventory
 
-The 16 DLLs and the package's root files were scanned first (`XboxBvhBuilder.dll` and `amd_fidelityfx_upscaler_xbox.dll`); `game_scarlett_master.exe` (RT-5) adds 10 more console containers:
+The 16 DLLs and the package's root files were scanned first (`XboxBvhBuilder.dll` and `amd_fidelityfx_upscaler_xbox.dll`); `game.exe` (RT-5) adds 10 more console containers:
 
 | image | containers | bytes | min / median / max | chunks |
 |---|---:|---:|---:|---|
 | `XboxBvhBuilder.dll` | 52 | 674,404 | 4,072 / 7,454 / 74,508 | `SFI0 ISG1 OSG1 PSV0 RTS0 STAT ILDN HASH DXIL` |
 | `amd_fidelityfx_upscaler_xbox.dll` | 29 | 289,656 | 1,764 / 5,176 / 42,616 | `SFI0 ISG1 OSG1 PSV0 RTS0 HASH ACCC` |
 | other 14 DLLs | 0 | 0 | — | — |
-| `game_scarlett_master.exe` | 10 | 9,520 | 924 / 936 / 992 | `SFI0 ISG1 OSG1 PSV0 HASH DXIL PRIV` |
+| `game.exe` | 10 | 9,520 | 924 / 936 / 992 | `SFI0 ISG1 OSG1 PSV0 HASH DXIL PRIV` |
 
 The 29 `ACCC` containers hold `FSPX` payloads ([fspx.md](fspx.md)); the 52 `DXIL` containers are the subject of
 this note. The FSR DLL has one rejected `DXBC` hit: the bytes are an immediate in its own magic check, and the
 validator rejects it (the scan reports both counts).
 
-### Retail executable (`game_scarlett_master.exe`, RT-5)
+### Retail executable (`game.exe`, RT-5)
 
 Scanning the retail executable (120,181,760 bytes, SHA-256 `e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993`)
 with `tools/pe_shader_containers.py` finds **10** valid DXBC containers (9,520 bytes total, file offsets
@@ -87,7 +87,7 @@ the **whole container** to the compute-PSO call: at `0x180021330` it loads `DAT_
 `XDXR GetBVHCompactedSize` PSO (0x14a4 bytes; measured below). `bvh_builder_test` measures **53** PSO
 creations during construction over the **52** containers ([d3d12_vulkan.md](d3d12_vulkan.md) A.2), so one
 container is created twice. It is **`GetBVHCompactedSize`** (5,284 bytes = 0x14a4): creations **#47 and #53** pass
-byte-identical containers (RT-182, `LEONIDA_BVH_RECORD62=1`, which now prints each creation's module from its `ILDN`
+byte-identical containers (RT-182, `PALMETTO_BVH_RECORD62=1`, which now prints each creation's module from its `ILDN`
 part and says when a container repeats). The test now also prints each creation's call site and the name the builder
 gives the returned PSO (RT-266, WARP, default constructor flag): the builder names every one of the 53 PSOs with
 `SetName`, `XDXR <module>` (for example `XDXR InitPartitionedHeaders`; some modules are shortened, as
@@ -117,7 +117,7 @@ the PSO for it is created twice (under one name, `XDXR GetBVHCompactedSize`, per
 
 The `ILDN` PDB path gives one module per container, all under
 `X:\americas\src\dev\rage\3rdparty\Microsoft\XboxBvhBuilder\Build\Release\Output\XboxBvhBuilder\` (Microsoft's
-component integrated into RAGE, not Rockstar shader code). Grouped by phase:
+component integrated into RAGE, not the publisher shader code). Grouped by phase:
 
 | phase | modules |
 |---|---|
@@ -258,9 +258,9 @@ The last line also gets `--wave64-emulate` and the fallback flags of the build, 
 
 * **The key is the game shaders' key.** The programs are `FSSM` (section 4), so each index entry gets
   `fssm_sha256`, the SHA-256 of the blob `fssm_unpack.py` inflates from the container's `XBCH` record. That is what
-  the runtime computes from the container the DLL passes to slot 62, as it does for a shader of `shaders.rpf`. No
+  the runtime computes from the container the DLL passes to slot 62, as it does for a shader of `shaders.arc`. No
   second key or name table was added. The 52 blobs are 52 different programs, and none of them is in a translated
-  1.0.2.1 corpus of `shaders.rpf` (0 of 52 hashes among its 26,501 index entries), so the two indexes do not meet;
+  1.0.2.1 corpus of `shaders.arc` (0 of 52 hashes among its 26,501 index entries), so the two indexes do not meet;
   if a program were in both, both entries would be candidates, the game's first.
 * **One folder, redone as a whole.** The step is reused only when both indexes, every module the translation index
   names and a matching `bvh_build.json` (written last) are there. It runs again when the DLL, one of the three
@@ -298,8 +298,8 @@ by `(cs, fssm_sha256)`). A missing or unreadable `bvh/index.json` leaves the oth
 index is still required. `bvh_size()` counts the entries, which `shader_library_corpus_test` leaves out of the
 entries a carved container must reach, like the FSPX ones.
 
-**Measured: `LEONIDA_BVH_DEVICE=vulkan bvh_builder_test`** (package 1.0.2.1, `LEONIDA_BVH_RECORD62=1`,
-`LEONIDA_SHADERS` on a folder holding this step's output and an empty main index, since only this step was run).
+**Measured: `PALMETTO_BVH_DEVICE=vulkan bvh_builder_test`** (package 1.0.2.1, `PALMETTO_BVH_RECORD62=1`,
+`PALMETTO_SHADERS` on a folder holding this step's output and an empty main index, since only this step was run).
 Before the step, on `main` `3faac557`, creation #1 failed on both GPUs: `0x80004005` with no library, `0x80070057`
 with a translated corpus of 26,521 entries, none of them the builder's.
 
@@ -335,7 +335,7 @@ row of the table above is that translation, and `vk_pipeline_check` creates all 
 (18.4 s on one thread, `LoadInstances` 8.6 s the slowest; the 51 emulated ones 26.9 s, `LeafRehydration` 11.6 s the
 slowest). No build option is involved, and the step needed no change. @Jadiac5 measured the same translation on an
 RX 9070 XT (RDNA4, AMD 32.0.32029.2010): 51 of 51 native and 51 of 51 emulated, the slowest module in 19 to 35 s
-([their comment](https://github.com/ItsNotRexed/Leonida/pull/5680#issuecomment-7101091229)). Those are the
+([their comment](https://github.com/the original project/pull/5680#issuecomment-7101091229)). Those are the
 structured modules too, so the dispatch-loop module below has only been tried on the gfx1036 and the RTX 3070.
 
 Measured on the Radeon (gfx1036, AMD 32.0.21042.62) with `vk_pipeline_check --jobs 1`, one module in the driver at

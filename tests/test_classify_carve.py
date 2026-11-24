@@ -37,7 +37,7 @@ def counts(entry):
 
 class ClassifyTests(unittest.TestCase):
     def test_bink2_rows_do_not_need_a_head(self):
-        # rpf9_carve writes bink2 rows with dimensions and no head field.
+        # arc9_carve writes bink2 rows with dimensions and no head field.
         self.assertEqual(carve.classify({"type": "bink2", "size": 12}), "bink2")
 
     def test_bink2_wins_over_a_signature(self):

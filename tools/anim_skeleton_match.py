@@ -1,8 +1,8 @@
-"""Match `anim.rpf` `SKEL_*` bone lists against decoded skeleton name tables in `packs.rpf` (ASSET-231).
+"""Match `anim.arc` `SKEL_*` bone lists against decoded skeleton name tables in `packs.arc` (ASSET-231).
 
-    python -I tools/anim_skeleton_match.py <packs.rpf> <anim.rpf> [--out <report.json>]
+    python -I tools/anim_skeleton_match.py <packs.arc> <anim.arc> [--out <report.json>]
 
-Reads both archives in place using `anim_index.scan_rpf`, extracts `SKEL_[A-Za-z0-9_]+` tokens from
+Reads both archives in place using `anim_index.scan_arc`, extracts `SKEL_[A-Za-z0-9_]+` tokens from
 inflated streams, and compares the animation bone set against the model skeletons (both exact and
 case-insensitive, plus `joaat32` of lowercased ASCII). Writes counts only (no bone names, offsets
 or archive bytes) when `--out` is given. Standard library only; no game data.
@@ -50,8 +50,8 @@ def extract_skel_tokens(data: bytes) -> set[str]:
 
 
 def scan_archive_skel(path: str) -> dict:
-    """Scan an RPF archive's zlib streams and return stream/token counts and the `SKEL_*` token sets."""
-    rows, _ = anim_index.scan_rpf(path)
+    """Scan an ARC archive's zlib streams and return stream/token counts and the `SKEL_*` token sets."""
+    rows, _ = anim_index.scan_arc(path)
     per_stream = []
     all_tokens = set()
     with open(path, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
@@ -152,9 +152,9 @@ def _write_json_report(path: str, text: str) -> None:
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Match anim.rpf SKEL_* bone lists against packs.rpf skeletons (ASSET-231).")
-    ap.add_argument("packs", help="Path to packs.rpf")
-    ap.add_argument("anim", help="Path to anim.rpf")
+    ap = argparse.ArgumentParser(description="Match anim.arc SKEL_* bone lists against packs.arc skeletons (ASSET-231).")
+    ap.add_argument("packs", help="Path to packs.arc")
+    ap.add_argument("anim", help="Path to anim.arc")
     ap.add_argument("--out", help="Optional JSON output path (counts only)")
     a = ap.parse_args(argv)
     _check_input(ap, "packs", a.packs)

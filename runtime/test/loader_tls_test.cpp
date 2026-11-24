@@ -6,7 +6,7 @@
 // template (and the thread events once the module is initialised), and that a thread which outlives its Loader
 // gives its copy back when it ends.
 //
-// The loader reserves its module TLS index with gta6rt_tls_host.dll, so that DLL must sit next to this EXE; CTest
+// The loader reserves its module TLS index with palmetto_tls_host.dll, so that DLL must sit next to this EXE; CTest
 // builds and places both in the build directory. No game files are needed and no real package DLL is mapped.
 #include <windows.h>
 #include <intrin.h>
@@ -31,7 +31,7 @@ namespace fs = std::filesystem;
 int g_checks = 0;
 int g_failures = 0;
 
-// The process EXE owns module TLS index 0, as gta6rt.exe does for the mapped game EXE. A /GA fixture only needs
+// The process EXE owns module TLS index 0, as palmetto.exe does for the mapped game EXE. A /GA fixture only needs
 // the rewrite that this test covers when its own index is not 0, so the test EXE keeps index 0 with this variable.
 __declspec(thread) int g_host_tls_sentinel = 1;
 
@@ -57,7 +57,7 @@ void write_file(const fs::path& path, const void* data, size_t size) {
 struct TempDir {
     fs::path path;
     TempDir() {
-        path = fs::temp_directory_path() / ("leonida_loader_tls_test_" + std::to_string(GetCurrentProcessId()));
+        path = fs::temp_directory_path() / ("palmetto_loader_tls_test_" + std::to_string(GetCurrentProcessId()));
         std::error_code ec;
         fs::remove_all(path, ec);
         fs::create_directories(path);
@@ -701,7 +701,7 @@ struct ChildProcess {
 
 // Clone files live in the temp root (the loader's clone directory), named with this process's PID.
 std::vector<fs::path> own_clone_files() {
-    const std::wstring own = L"leonida_tls_host_" + std::to_wstring(GetCurrentProcessId()) + L"_";
+    const std::wstring own = L"palmetto_tls_host_" + std::to_wstring(GetCurrentProcessId()) + L"_";
     std::vector<fs::path> found;
     WIN32_FIND_DATAW fd{};
     HANDLE h = FindFirstFileW((fs::temp_directory_path() / (own + L"*.dll")).c_str(), &fd);
@@ -726,9 +726,9 @@ void test_purge_ownership_scoping(const fs::path& dll, const fs::path& temp) {
     const fs::path clone_root = fs::temp_directory_path();
     // An own-PID name stands in for a leftover of a dead run whose PID this process reused: the sweep runs before
     // this process has created any clone, so such a file is always ownerless here.
-    const fs::path stale_file = clone_root / (L"leonida_tls_host_" + std::to_wstring(GetCurrentProcessId()) + L"_31.dll");
-    const fs::path held_file = clone_root / (L"leonida_tls_host_" + std::to_wstring(dead.pid) + L"_32.dll");
-    const fs::path live_file = clone_root / (L"leonida_tls_host_" + std::to_wstring(live.pid) + L"_33.dll");
+    const fs::path stale_file = clone_root / (L"palmetto_tls_host_" + std::to_wstring(GetCurrentProcessId()) + L"_31.dll");
+    const fs::path held_file = clone_root / (L"palmetto_tls_host_" + std::to_wstring(dead.pid) + L"_32.dll");
+    const fs::path live_file = clone_root / (L"palmetto_tls_host_" + std::to_wstring(live.pid) + L"_33.dll");
     const char bytes[8] = "purgeXX";
     write_file(stale_file, bytes, 8);
     write_file(held_file, bytes, 8);

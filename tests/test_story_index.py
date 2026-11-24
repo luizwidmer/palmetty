@@ -115,7 +115,7 @@ def bink():
 
 PAYLOADS = [psin(), page(), rsc8(), nested(), rbf0(), chunks(), clip(), aux([(0x101, 40), (0x207, 20)]),
             xml(), raw(), zero(), text(), bink()]
-EXPECTED = ["psin", "page-directory", "rsc8", "rpf9-nested", "rbf0", "typehash", "clip-stream",
+EXPECTED = ["psin", "page-directory", "rsc8", "arc9-nested", "rbf0", "typehash", "clip-stream",
             "clip-stream", "xml", "raw:11223344", "zero-prefix", "text", "bink2"]
 
 
@@ -168,10 +168,10 @@ class ClassifyTest(unittest.TestCase):
     def test_aux_table_in_an_archive_scan(self):
         data = clip()
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "a.rpf")
+            path = os.path.join(tmp, "a.arc")
             with open(path, "wb") as fh:
                 fh.write(struct.pack("<II", 0, 16) + bytes(8) + zlib.compress(data))
-            rows, _ = story_index.scan_rpf(path)
+            rows, _ = story_index.scan_arc(path)
         self.assertEqual([(r["signature"], r["count"]) for r in rows], [("clip-stream", 3)])
 
     def test_psin_section_chain(self):
@@ -199,9 +199,9 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual((r["signature"], r["version"]), ("rsc8", 8001))
         self.assertEqual(r["detail"], "declared_size=4660 flags=1")
 
-    def test_nested_rpf9_header(self):
+    def test_nested_arc9_header(self):
         r = story_index.classify(nested(), 0x400, 60)
-        self.assertEqual(r["signature"], "rpf9-nested")
+        self.assertEqual(r["signature"], "arc9-nested")
         self.assertEqual(r["detail"], "data_off=2208 toc=2064")
 
     def test_xml(self):
@@ -212,7 +212,7 @@ class ArchiveTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = self.tmp.name
-        self.rpf = os.path.join(self.root, "synthetic.rpf")
+        self.arc = os.path.join(self.root, "synthetic.arc")
         header = bytearray(0x100)
         header[:4] = b"9FPR"
         struct.pack_into("<I", header, 4, len(header))
@@ -223,7 +223,7 @@ class ArchiveTest(unittest.TestCase):
             body += payload if payload[:3] == b"KB2" else zlib.compress(payload)
             body += bytes((-len(body)) % 16)
         body += bytes(64)
-        with open(self.rpf, "wb") as f:
+        with open(self.arc, "wb") as f:
             f.write(header + body)
         self.span = len(body)
 
@@ -231,7 +231,7 @@ class ArchiveTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_scan_offsets_and_summary(self):
-        rows, summary = story_index.scan_rpf(self.rpf)
+        rows, summary = story_index.scan_arc(self.arc)
         self.assertEqual([r["offset"] for r in rows], self.offsets)
         self.assertEqual([r["signature"] for r in rows], EXPECTED)
         self.assertEqual(summary["files"], len(PAYLOADS))
@@ -247,7 +247,7 @@ class ArchiveTest(unittest.TestCase):
 
     def test_scan_limit(self):
         limit = self.offsets[1] - 0x100 - 1
-        rows, summary = story_index.scan_rpf(self.rpf, limit=limit)
+        rows, summary = story_index.scan_arc(self.arc, limit=limit)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["signature"], "psin")
         self.assertEqual(summary["span"], limit)
@@ -256,11 +256,11 @@ class ArchiveTest(unittest.TestCase):
         for start, stored, limit in ((self.offsets[0], len(zlib.compress(psin())), 2),
                                      (self.offsets[-1], len(bink()), len(bink()) - 1)):
             with self.subTest(start=start):
-                rows, summary = story_index.scan_rpf(self.rpf, start=start, limit=stored)
+                rows, summary = story_index.scan_arc(self.arc, start=start, limit=stored)
                 self.assertEqual([r["stored"] for r in rows], [stored])
                 self.assertEqual(summary["readable_fraction"], 1.0)
 
-                rows, summary = story_index.scan_rpf(self.rpf, start=start, limit=limit)
+                rows, summary = story_index.scan_arc(self.arc, start=start, limit=limit)
                 self.assertEqual(summary["readable_fraction"], 0.0)
                 self.assertEqual(summary["span"], limit)
                 self.assertEqual(summary["unread_bytes"], limit)
@@ -268,7 +268,7 @@ class ArchiveTest(unittest.TestCase):
                 self.assertEqual(rows, [])
 
     def test_csv_and_json(self):
-        rows, summary = story_index.scan_rpf(self.rpf)
+        rows, summary = story_index.scan_arc(self.arc)
         csv_path = os.path.join(self.root, "out.csv")
         json_path = os.path.join(self.root, "out.json")
         story_index.write_output(csv_path, rows, summary)
@@ -338,7 +338,7 @@ class ArchiveTest(unittest.TestCase):
 
     def test_cli(self):
         out = os.path.join(self.root, "cli.json")
-        p = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--quiet"],
+        p = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--quiet"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertEqual(p.stdout, "")
@@ -354,7 +354,7 @@ class ArchiveTest(unittest.TestCase):
     def test_cli_reports_a_report_write_error(self):
         out = os.path.join(self.root, "index.json")
         err = io.StringIO()
-        with (mock.patch.object(sys, "argv", [TOOL, self.rpf, out, "--quiet"]),
+        with (mock.patch.object(sys, "argv", [TOOL, self.arc, out, "--quiet"]),
               mock.patch.object(story_index, "write_output", side_effect=OSError("disk full")),
               contextlib.redirect_stderr(err)):
             self.assertEqual(story_index.main(), 2)
@@ -365,7 +365,7 @@ class ArchiveTest(unittest.TestCase):
                     os.path.join(self.root, "out.txt"),
                     self.root):
             with self.subTest(out=out):
-                p = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--quiet"],
+                p = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--quiet"],
                                    capture_output=True, text=True, encoding="utf-8", errors="replace")
                 self.assertEqual(p.returncode, 2, p.stderr)
                 self.assertNotIn("Traceback", p.stderr)
@@ -385,7 +385,7 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(summary["mode"], "directory")
 
     def test_directory_skips_the_carvers_index_and_reports(self):
-        """rpf9_carve.py writes index.json next to the streams; it and a report are not payloads."""
+        """arc9_carve.py writes index.json next to the streams; it and a report are not payloads."""
         folder = os.path.join(self.root, "carved")
         os.makedirs(folder)
         for i, payload in enumerate((psin(), page(), rsc8())):
@@ -416,9 +416,9 @@ class ArchiveTest(unittest.TestCase):
                 self.assertEqual([(r["offset"], r["stored"]) for r in doc["files"]], [(0x100, 64)])
 
     def test_empty_archive(self):
-        empty = os.path.join(self.root, "empty.rpf")
+        empty = os.path.join(self.root, "empty.arc")
         open(empty, "wb").close()
-        rows, summary = story_index.scan_rpf(empty)
+        rows, summary = story_index.scan_arc(empty)
         self.assertEqual(rows, [])
         self.assertEqual((summary["files"], summary["span"]), (0, 0))
 
@@ -428,7 +428,7 @@ class ArchiveTest(unittest.TestCase):
                                      (("--limit", "-1"), 2, "must be at least 1"),
                                      (("--start", "-1"), 2, "must be 0 or more"),
                                      (("--start", "0x7fffffff"), 2, "start offset is outside the archive")):
-            p = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--quiet", *extra],
+            p = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--quiet", *extra],
                                capture_output=True, text=True, encoding="utf-8", errors="replace")
             self.assertEqual(p.returncode, code, p.stderr)
             self.assertIn(message, p.stderr)
@@ -449,11 +449,11 @@ class ArchiveTest(unittest.TestCase):
             self.assertFalse(os.path.exists(out))
 
     def test_output_cannot_overwrite_source_archive(self):
-        with open(self.rpf, "rb") as f:
-            rpf_data = f.read()
+        with open(self.arc, "rb") as f:
+            arc_data = f.read()
         arc = os.path.join(self.root, "archive.json")
         with open(arc, "wb") as f:
-            f.write(rpf_data)
+            f.write(arc_data)
 
         # Same path
         p = subprocess.run([sys.executable, "-I", TOOL, arc, arc, "--quiet"],
@@ -461,7 +461,7 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(p.returncode, 2)
         self.assertIn("output must not overwrite the source", p.stderr)
         with open(arc, "rb") as f:
-            self.assertEqual(f.read(), rpf_data)
+            self.assertEqual(f.read(), arc_data)
 
         # Hard-link alias
         if hasattr(os, "link"):
@@ -476,7 +476,7 @@ class ArchiveTest(unittest.TestCase):
                 self.assertEqual(p2.returncode, 2)
                 self.assertIn("output must not overwrite the source", p2.stderr)
                 with open(arc, "rb") as f:
-                    self.assertEqual(f.read(), rpf_data)
+                    self.assertEqual(f.read(), arc_data)
 
     def test_output_cannot_create_a_report_in_place_of_the_carve_manifest(self):
         folder = os.path.join(self.root, "no_manifest")

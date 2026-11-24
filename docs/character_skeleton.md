@@ -1,6 +1,6 @@
 # Character skeleton and skin format
 
-Measured from the Xbox Series **1.0.2.1** package. This page covers the shared humanoid
+Measured from the target console **1.0.2.1** package. This page covers the shared humanoid
 skeleton stored in a character **fragment** (`.#ft`) and the model side that binds meshes to
 it. It is separate from the world model exporter in [models.md](models.md): the world
 drawables do not use this 597-name table.
@@ -9,13 +9,13 @@ No game data is reproduced here. Offsets, counts, field layouts and a few short 
 examples are enough to reproduce the measurements against a reader's own package.
 
 The fragment carries the skeleton and a **25-vertex / 32-triangle bounds grid**, not a skin mesh. A
-SixNG fragment-child walk finds no embedded drawables in any of the 2,865 `packs.rpf` character
+SixNG fragment-child walk finds no embedded drawables in any of the 2,865 `packs.arc` character
 fragments, while world fragments do have them; see
 [character_models.md](character_models.md#what-is-not-decoded).
 
 ## The skeleton name table
 
-Source resource: `ambient_femalebody_upper_nohead.#ft` in `packs.rpf`, stream offset
+Source resource: `ambient_femalebody_upper_nohead.#ft` in `packs.arc`, stream offset
 `0x45449F70` (stored 17,434 bytes, inflated 42,384 bytes).
 
 This stream is the **name table**, not the skeleton fragment. `tools/anim_glb.py --skeleton` takes a
@@ -48,7 +48,7 @@ page.
 
 ## The skeleton instance table
 
-The `.#ft` stream is followed by a 131,072-byte graphics page at `packs.rpf` offset
+The `.#ft` stream is followed by a 131,072-byte graphics page at `packs.arc` offset
 `0x4544F010`. Its `+0x08` pointer is `0x50027010`. The page-header pointer `0x500280D0` from
 the `.#ft` page lands at `0x10C0` inside that graphics page. The page holds a **597-record
 skeleton instance** starting at `0x150`, stride `0x50`:
@@ -120,7 +120,7 @@ hierarchy (`world = parent_world * local`) reproduces every stored inverse bind 
 largest difference between a joint's composed origin and the one its inverse bind matrix gives is
 5.1e-6 m on the 596-bone female skeleton (`ambient_femalebody_head.#ft`) and 3.3e-6 m on the
 560-bone male one (`ambient_malebody_head.#ft`). All 14,212 skeletons that read this way in
-`packs.rpf` (13,900 drawable-dictionary children and 312 fragments) agree within 1e-3. The
+`packs.arc` (13,900 drawable-dictionary children and 312 fragments) agree within 1e-3. The
 matrices are row-vector (D3D) matrices; stored row by row they are glTF's column-major layout as
 is. `tools/anim_glb.py` exports them as the glTF skin's `inverseBindMatrices` and checks them.
 
@@ -128,7 +128,7 @@ is. `tools/anim_glb.py` exports them as the glTF skin's `inverseBindMatrices` an
 
 Master `crSkeletonData` tables (`root + 0x18`, bone count `u16` at `skel + 0x6c`, `0x50`-byte
 `crBoneData` records at `skel + 0x28`, inverse bind matrices at `skel + 0x30`) live inside the 22
-`ambient_*` ped fragment resources in `packs.rpf`. They fall into five master skeleton classes:
+`ambient_*` ped fragment resources in `packs.arc`. They fall into five master skeleton classes:
 
 | Master skeleton fragment | Rig token | Named bones | `SKEL_*` | `BM_*` | `MH_*` | `FB_*` | `PH_*` | `OH_*` | `HH_*` | `RB_*` | `SEC_*` |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -170,7 +170,7 @@ so feet rest on the ground plane. Translating the skeleton root node (or static 
 ## Model-side bone mapping
 
 Each character drawable's `grmModel` header points at a **bone-hash array** (at `+0x28`, as
-rpf9-explorer's `RageSkeleton.ReadModelPalette` reads it; an earlier version of this table said `+0x20`,
+arc9-explorer's `RageSkeleton.ReadModelPalette` reads it; an earlier version of this table said `+0x20`,
 which in 3,000 sampled part models is never a hash list that resolves):
 
 | `grmModel` offset | Meaning |
@@ -200,14 +200,14 @@ Unresolved hashes are genuinely absent from the ambient table; they should be em
 
 ## Vertex skin streams (ASSET-12)
 
-Measured with `tools/skin_streams.py` over every drawable resource that carves out of `packs.rpf`,
-`data.rpf` and `levels.rpf` of the 1.0.2.1 package: the tool walks the same drawable → LOD →
+Measured with `tools/skin_streams.py` over every drawable resource that carves out of `packs.arc`,
+`data.arc` and `levels.arc` of the 1.0.2.1 package: the tool walks the same drawable → LOD →
 `grmModel` → geometry chain as the readers above, joins each resource's pages (system pages first,
 then graphics pages, one zlib stream per page) and reads the FVF semantic table, whose per-semantic
 entries are a `u32` stream offset at `fvf + 4*i`, a `u8` element size at `fvf + 0xD0 + i` and a
 `u8` format at `fvf + 0x104 + i` (vertex count = `u32` at `fvf + 0x138` >> 10). A size-0 slot is
 a placeholder with no stream. The candidate scan only starts a resource at a 4096-aligned offset
-with 16 preceding zero bytes — rpf9-explorer's recovery convention — and does not recurse into
+with 16 preceding zero bytes — arc9-explorer's recovery convention — and does not recurse into
 nested archives, so the counts are a floor for the package.
 
 | Layout | Weights (semantic 16/17) | Indices (semantic 20/21) | Meshes | Vertices |
@@ -219,16 +219,16 @@ nested archives, so the counts are a floor for the package.
 | rigid, 8-bit | none | 20: `R8_UINT` | 5,364 | 3,606,677 |
 | rigid, 16-bit | none | 20: `R16_UINT` | — | — |
 
-Total: 102,303 skin meshes / 140,830,768 vertices. The meshes split by archive: `packs.rpf`
-45,854 meshes / 60,142,591 vertices, `data.rpf` 3,222 / 3,854,484 (all 4-influence 8-bit),
-`levels.rpf` 53,227 / 76,833,693. No 16-bit index form appears in the top-level streams of these
+Total: 102,303 skin meshes / 140,830,768 vertices. The meshes split by archive: `packs.arc`
+45,854 meshes / 60,142,591 vertices, `data.arc` 3,222 / 3,854,484 (all 4-influence 8-bit),
+`levels.arc` 53,227 / 76,833,693. No 16-bit index form appears in the top-level streams of these
 three archives; the 16-bit forms were measured (over nested-archive recovery) in the independent
 measurement linked below. The format names are the DXGI equivalents of the measured format bytes —
 28 for the weight slots, 30 for the 8-bit index slots, 3 for the packed index slots, 62 for the
 rigid 8-bit index slot — anchored on the decoded bytes, not on a name table: the 1.0.2.1 FVF
 format byte is not desktop DXGI numbering (desktop `R32G32B32A32_UINT` is 3 but desktop
 `R8G8B8A8_UNORM` is 24, and here it is 28; `R16_UINT` is 56 in desktop DXGI and 57 here, as
-breadbbbb/rpf9-explorer#10 reads it).
+breadbbbb/arc9-explorer#10 reads it).
 
 Rules the bytes support, validated per mesh against the model's own bone count (`grmModel + 0x14`)
 on a deterministic sample (96 meshes per layout per archive; the census itself covers every mesh):
@@ -237,9 +237,9 @@ on a deterministic sample (96 meshes per layout per archive; the census itself c
   index below the local bone count — zero violations in every sampled mesh; a zero-weight
   component may carry any index, so the check masks by weight.
 - **The weights are the UNORM bytes and sum to 255** over all present weight slots. Every sampled
-  vertex of every layout in `data.rpf` and `levels.rpf`, and of the 8-influence and 8-bit
-  4-influence layouts in `packs.rpf`, sums to exactly 255. The packed 4-influence meshes in
-  `packs.rpf` round: of 50,648 sampled vertices, 31,884 sum to exactly 255, 11,604 to 247–254,
+  vertex of every layout in `data.arc` and `levels.arc`, and of the 8-influence and 8-bit
+  4-influence layouts in `packs.arc`, sums to exactly 255. The packed 4-influence meshes in
+  `packs.arc` round: of 50,648 sampled vertices, 31,884 sum to exactly 255, 11,604 to 247–254,
   and 7,160 fall below 247 (as low as 164).
 - **Packed `R32G32B32A32_UINT`: the bone index is bits 0–11 of each u32.** Bits 9–11 were never
   set in the sampled meshes; bit 8 appears only where the model has more than 256 bones. Bits
@@ -254,24 +254,24 @@ on a deterministic sample (96 meshes per layout per archive; the census itself c
 This corrects the earlier reading of this section (semantic 20 as packed `(u16 bone, u16 weight)`
 pairs, semantic 21 as weights): semantic 21 is always index-typed, and the weights are the UNORM
 bytes of semantics 16/17. The earlier "16 bytes that do not form `(bone, weight)` pairs" note was
-the packed index layout above. [An independent measurement of the same layouts, over rpf9-explorer
+the packed index layout above. [An independent measurement of the same layouts, over arc9-explorer
 recovery with the bone-palette pull requests applied, was posted in
-#634](https://github.com/ItsNotRexed/Leonida/issues/634#issuecomment-7074504326); the counts there
+#634](https://github.com/the original project/issues/634#issuecomment-7074504326); the counts there
 are higher because that recovery also walks nested archives.
 
 ## Animated glTF export
 
 `tools/anim_glb.py` puts the three readers together: the skeleton above, the part meshes' skin
-streams, and the clip dictionaries of `anim.rpf` (`tools/anim_clips.py`, see
+streams, and the clip dictionaries of `anim.arc` (`tools/anim_clips.py`, see
 [animation.md](animation.md#keyframe-decoding)). It writes one GLB with a glTF skin and one glTF
 animation per `.clip`:
 
 ```powershell
-python -I tools/anim_glb.py <package>\packs.rpf <work>\walk.glb --skeleton <fragment offset> `
+python -I tools/anim_glb.py <package>\packs.arc <work>\walk.glb --skeleton <fragment offset> `
     --part <part offset>[:<child>] --part ... `
-    --anim <package>\anim.rpf --dictionary <clip dictionary offset> [--clip <name> ...]
-python -I tools/anim_glb.py <package>\packs.rpf --coverage --skeleton <fragment offset> `
-    --anim <package>\anim.rpf --jobs 8 --report <work>\coverage.json
+    --anim <package>\anim.arc --dictionary <clip dictionary offset> [--clip <name> ...]
+python -I tools/anim_glb.py <package>\packs.arc --coverage --skeleton <fragment offset> `
+    --anim <package>\anim.arc --jobs 8 --report <work>\coverage.json
 ```
 
 On 1.0.2.1, `--skeleton 0x45417010` names the `ambient_femalebody_head.#ft` fragment;
@@ -282,7 +282,7 @@ one value selects every path with that leaf: in dictionary `0xfc91b010`, `0xe61d
 `joaat32("move")` and selects all six `/move` clips. Pass the full label (for example
 `gameplay@locomotion@female_generic@normal@standing@walk@slope@up/move`) to export one clip.
 
-Offsets are zlib stream offsets (as `tools/skin_streams.py` and `rpf9dump` report them). The
+Offsets are zlib stream offsets (as `tools/skin_streams.py` and `arc9dump` report them). The
 output is a standard glTF 2.0 file; Blender and the three.js editor play its animations. What
 it does and why:
 
@@ -309,7 +309,7 @@ Measured on the 1.0.2.1 copy:
 
 | Check | Result |
 |---|---|
-| Skinned part drawables in `packs.rpf` (dictionary children with a bone list, no own skeleton) that read: positions, clustered triangles, skin streams | 9,571 of 9,571 (9,999 meshes: 9,091 8-bit, 908 packed indices) |
+| Skinned part drawables in `packs.arc` (dictionary children with a bone list, no own skeleton) that read: positions, clustered triangles, skin streams | 9,571 of 9,571 (9,999 meshes: 9,091 8-bit, 908 packed indices) |
 | … whose weighted bones all bind to the female skeleton | 6,359 (6,322 also bind to the male one) |
 | … that use bones outside both skeletons (mostly clothing with its own cloth bones) | 3,212 |
 | Clip bone tracks (rotation, translation, scale; mover left out) whose bone hash is a joint of the female skeleton | 9,167,307 of 10,137,825 (90.4%), in 52,752 dictionaries |
@@ -424,19 +424,19 @@ roles are measured only on the character corpus.
 
 ## The Mandy search
 
-Mandy is a KeyLento persistent/cutscene character schedule, not a unique drawable. `common.rpf`
+Mandy is a KeyLento persistent/cutscene character schedule, not a unique drawable. `common.arc`
 contains the schedule entry `KeyLento/Perschars/Peds/Unique/Mandy` (pack
 `PSP_KeyLento_perschars_peds`) in the `CPedScheduleInfoManager` XML. A read-only search of the
 1.0.2.1 package found no `mandy`/`cs_mandy`/`ig_mandy`/`mp_mandy` drawable or fragment:
 
 | Container | Search | Mandy drawable |
 |---|---|---|
-| `packs.rpf` | 144,364 streams / 9.74 GB; 26,585 decoded models at `e293917` (24,034 at `917e9b9`); 12,338 name records | none |
-| `data.rpf` | 28,509 streams / 1.41 GB | none (localization/UI text only) |
-| `common.rpf` | 954 streams / 50 MB | none (schedule and ped-appearance XML) |
-| `levels.rpf` | 2,051 page-aligned nested archives, every zlib stream's first 4 MiB | none (an iFruit billboard and a house photo prop are the only name hits) |
-| `story000.rpf` | 0-4 GiB and the 14 GiB region | none (animation clips `*_mandy.clip`, no drawable) |
-| `story000_script.rpf`, `script.rpf`, `shared_minigame000.rpf`, rest-of-world, `audio.rpf`, `anim.rpf`, `movies.rpf`, `textures.rpf`/peds TTPF | full raw scans | none |
+| `packs.arc` | 144,364 streams / 9.74 GB; 26,585 decoded models at `e293917` (24,034 at `917e9b9`); 12,338 name records | none |
+| `data.arc` | 28,509 streams / 1.41 GB | none (localization/UI text only) |
+| `common.arc` | 954 streams / 50 MB | none (schedule and ped-appearance XML) |
+| `levels.arc` | 2,051 page-aligned nested archives, every zlib stream's first 4 MiB | none (an iFruit billboard and a house photo prop are the only name hits) |
+| `story000.arc` | 0-4 GiB and the 14 GiB region | none (animation clips `*_mandy.clip`, no drawable) |
+| `story000_script.arc`, `script.arc`, `shared_minigame000.arc`, rest-of-world, `audio.arc`, `anim.arc`, `movies.arc`, `textures.arc`/peds TTPF | full raw scans | none |
 
 The name controls resolve `cs_kenton`, `u_f_o_rhonda`, `cs_monalisa` and `cs_lucia`; Mandy does
 not. The delivered `mandy/` preview export is therefore a clearly labelled `cs_monalisa` proxy,
@@ -452,22 +452,22 @@ companions; there is no `psp_*` archive, so the `PSP_KeyLento_perschars_peds` pa
 schedule is not present in this build. Mandy is therefore not disproven: her appearance is either
 a generic ped assembled at runtime or in a pack this package does not include.
 
-Caveats: `levels.rpf` was prefix-bounded at 4 MiB per inflated stream, raw RSC8 bodies and
-Bink/opaque regions were not decoded, and the encrypted RPF9 table of contents prevents a full
+Caveats: `levels.arc` was prefix-bounded at 4 MiB per inflated stream, raw RSC8 bodies and
+Bink/opaque regions were not decoded, and the encrypted ARC9 table of contents prevents a full
 path enumeration (27 top-level entries remain). The evidence supports a shared ped-appearance
 actor assembled from existing components, not a unique `mandy` resource.
 The mission binding is now measured. `COM_KBOS_NEIGHB` is the internal id of the "Pipework"
 mission: the replay table carries that `<MissionId>`, and the mission text names "Mandy's
 house", "Follow Mandy" and "Bert died". Five PSIN state tables in
-`pack/story000/story000_script.rpf` (`03fe4000`, `03fe8000`, `03feb000`, `03fee000`,
+`pack/story000/story000_script.arc` (`03fe4000`, `03fe8000`, `03feb000`, `03fee000`,
 `03ff0000`) contain both characters as entity link hashes: `0x03A885E6` (`Mandy`) and
 `0xE34ACBC8` (`Bert`); the schedule pack hash is `0x865F0DA9`
 (`PSP_KeyLento_perschars_peds`).
 
-The model binding is also decoded. `PERSCHARS_INFO` (`data.rpf@0x1AA5F000`, record 3499) maps
+The model binding is also decoded. `PERSCHARS_INFO` (`data.arc@0x1AA5F000`, record 3499) maps
 `Name = 0x03A885E6` (`mandy`) to `ModelSetName = 0x03A885E6`; `CPedModelInfo__InitData`
-(`packs.rpf@0x11D1FF000`, record 1219) maps that link to `cs_mandy` (`0xD7C0CDFF`). `cs_mandy`
-is a live model id — a `story000.rpf` cutscene actor/voice table uses it — but there is **no
+(`packs.arc@0x11D1FF000`, record 1219) maps that link to `cs_mandy` (`0xD7C0CDFF`). `cs_mandy`
+is a live model id — a `story000.arc` cutscene actor/voice table uses it — but there is **no
 named `cs_mandy` drawable**. The `cs_mandy` ID above is the 32-bit `ModelName` at row offset
 `+0x0C` (schema type `0x4D`). The adjacent 64-bit `FragName` at `+0x10` (type `0x4F`)
 `0xC9888B65009B33B7` is the shared female cutscene base, carried by **904** female rows:
@@ -484,43 +484,43 @@ shared base is `cs_lucia_legacypedcs`
 about 25 million generated strings — gives **0/18** exact matches. The sibling nine-entry table
 resolves 9 of 18 values to `joaat("outfit_01")` … `joaat("outfit_10")` (frequency corroborates
 it), so the table stores build-time design labels, not shipped asset names; the 18 component
-values are not recoverable by name enumeration. `common.rpf` holds `CPedVariationBodyTypeManager`
+values are not recoverable by name enumeration. `common.arc` holds `CPedVariationBodyTypeManager`
 (77,422 bytes, 67 keys) and `CPedComponentSetManager`; neither maps a variation index to a
 drawable plus texture. The first manager's keys are literal model names, and `joaat32` of all
 67 gives 0 hits against the 18. The `3cba3fe6` float (0.942 / 0.971 for Lucia and Monalisa) is a
 per-character body/height scale, not a name; there is no component/outfit-name manager in
-`common.rpf`, and `outfit_NN` exists only as a hash in the packs table.
+`common.arc`, and `outfit_NN` exists only as a hash in the packs table.
 
 The entities linked to Mandy carry three different per-state archetype hashes
 (`0x18BB2550`, `0x73E83886`, `0x57DDFFC2`), which fits her outfit changing between states, not
 three models. None of those hashes resolves through the package name dictionary, any drawable
-or prop name pool, the `packs.rpf` PSOs, or a `0x7a` meta hash scan, so they are state/archetype
+or prop name pool, the `packs.arc` PSOs, or a `0x7a` meta hash scan, so they are state/archetype
 ids, not model names. The archetype-to-component-set lookup remains unidentified.
 
-**Component variation (ASSET-279).** At `packs.rpf@0x11D1FF000`, the first 16 inflated 64 KiB
+**Component variation (ASSET-279).** At `packs.arc@0x11D1FF000`, the first 16 inflated 64 KiB
 pages cover the instance blocks and row schema and end inside LSNS. The 16-byte root has one
 array of 2,714 model rows, each 384 bytes. The row schema has no array or map, and both struct
 pointers (row offsets `+0x118` and `+0x178`) are null in every row. Only record 1219 carries its `ModelName` in this table. Its `FragName`
 occurs in 906 rows, including the 904 female rows counted above.
 This layout provides no inline array or live struct pointer for either nine-entry table.
 
-At `data.rpf@0x1B076000`, the PSIN walker reached 25 structures across all seven blocks
+At `data.arc@0x1B076000`, the PSIN walker reached 25 structures across all seven blocks
 (756/756 instance bytes). One owner embeds both 12-byte settings at owner offsets `+0x0C`
 and `+0x18`. Each holds a `textureIndex` and two floats. Four separate root maps contain
 seven entries between them. The two settings are inline fields, and their subsystem is unknown.
-Two XML roots in `common.rpf` describe scale and body-shape profiles (`0x226000`) and entity
+Two XML roots in `common.arc` describe scale and body-shape profiles (`0x226000`) and entity
 components (`0x228000`). A byte comparison against the 1,576,148-byte character metadata prefix
-at `data.rpf@0x1AA5F000` found none of the settings candidate's nine distinct nonzero typed
+at `data.arc@0x1AA5F000` found none of the settings candidate's nine distinct nonzero typed
 hashes at their original little-endian widths. That prefix did not validate as a complete PSIN.
 None of these checks establishes a variation selector. An external lookup keyed by a model-row
 field remains possible; confirming it requires tracing a component variation to both its
 drawable and its texture.
 
-`Mandy_FirstTingle`, `Mandy_ComingUp` and `Drug_Mandy_*` in `common.rpf` are MDMA drug effects,
+`Mandy_FirstTingle`, `Mandy_ComingUp` and `Drug_Mandy_*` in `common.arc` are MDMA drug effects,
 not the character. They are a red herring in any `mandy` name search.
 
-Caveats: the RPF9 table of contents is still not decoded; names come from carving and recovery
-(318,266 unique `levels.rpf` names, 24,034 `packs.rpf` names), and raw RSC8 bodies and
+Caveats: the ARC9 table of contents is still not decoded; names come from carving and recovery
+(318,266 unique `levels.arc` names, 24,034 `packs.arc` names), and raw RSC8 bodies and
 Bink/opaque regions were not decoded. The evidence supports a shared ped-appearance actor: a
 `cs_mandy` model id, a body fragment shared with `cs_lucia` and `cs_monalisa`, and a variation
 table, not a unique `mandy` drawable.
@@ -528,7 +528,7 @@ table, not a unique `mandy` drawable.
 ## Reproduction
 
 Steps 1-4 were measured with local tools that are not part of this repository; a reader can
-reproduce them with a standard zlib/RPF9 reader:
+reproduce them with a standard zlib/ARC9 reader:
 
 1. Inflate the `.#ft` **name-table** stream at `0x45449F70`; parse the 4,095-slot hash table and the
    NUL-separated names; verify `joaat32` lowercased.
@@ -538,7 +538,7 @@ reproduce them with a standard zlib/RPF9 reader:
    skeleton header at drawable `+0x18`.
 3. For a character `#dr` system page, read `grmModel+0x28`, then the `u32` bone hashes.
 4. Map each hash through step 1; unresolved hashes are hash-only fallbacks.
-5. Run `python -I tools/skin_streams.py <your copy's packs.rpf> [...] --json out.json` for the
+5. Run `python -I tools/skin_streams.py <your copy's packs.arc> [...] --json out.json` for the
    skin-stream census and validation; `python -I tests/test_skin_streams.py` runs the same walk
    and the same checks on synthetic resources built by the test.
 6. Run `python -I tools/anim_glb.py ... --coverage` (above) for the clip-track counts, and

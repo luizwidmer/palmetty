@@ -223,8 +223,8 @@ def build_bink2(size=64):
     return bytes(buf)
 
 
-def build_rpf9(entries):
-    """Build a synthetic RPF9 archive from `(kind, payload)` entries.
+def build_arc9(entries):
+    """Build a synthetic ARC9 archive from `(kind, payload)` entries.
 
     `kind` is `"zlib"`, `"bink"`, or `"raw_gap"`. Zlib and Bink streams are padded to 16-byte
     alignment with zero bytes.
@@ -471,16 +471,16 @@ class ArchiveAndCliTest(unittest.TestCase):
             ("zlib", self.no_lrsc_psin),      # 10: PSIN without LRSC (ignored)
             ("zlib", self.zero_page),         # 11: plain system page (ignored)
         ]
-        rpf_bytes, self.offsets, self.stored_sizes = build_rpf9(entries)
-        self.rpf = os.path.join(self.root, "synthetic.rpf")
-        with open(self.rpf, "wb") as fh:
-            fh.write(rpf_bytes)
+        arc_bytes, self.offsets, self.stored_sizes = build_arc9(entries)
+        self.arc = os.path.join(self.root, "synthetic.arc")
+        with open(self.arc, "wb") as fh:
+            fh.write(arc_bytes)
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_scan_rpf_joins_split_containers_and_distinguishes_all_records(self):
-        rows, summary = odrp_7a.scan_rpf(self.rpf)
+    def test_scan_arc_joins_split_containers_and_distinguishes_all_records(self):
+        rows, summary = odrp_7a.scan_arc(self.arc)
         self.assertEqual(summary["streams"], 11)
         expected_unread = ((-self.stored_sizes[7]) % 16) + 64
         self.assertEqual(summary["unread_bytes"], expected_unread)
@@ -518,7 +518,7 @@ class ArchiveAndCliTest(unittest.TestCase):
     def test_scan_limit_excludes_stream_extending_past_window(self):
         # Cut 1 byte before the end of stream 0's compressed body: stream 0 must be left out.
         limit = self.stored_sizes[0] - 1
-        rows, summary = odrp_7a.scan_rpf(self.rpf, limit=limit)
+        rows, summary = odrp_7a.scan_arc(self.arc, limit=limit)
         self.assertEqual(rows, [])
         self.assertEqual(summary["streams"], 0)
         self.assertEqual(summary["span"], limit)
@@ -585,9 +585,9 @@ class ArchiveAndCliTest(unittest.TestCase):
         self.assertEqual(doc["summary"]["standalone"], 1)
         self.assertEqual(doc["records"][0]["root_objects"], 3)
 
-        out_csv = os.path.join(self.root, "rpf.csv")
+        out_csv = os.path.join(self.root, "arc.csv")
         proc = subprocess.run(
-            [sys.executable, "-I", TOOL, self.rpf, out_csv, "--quiet"],
+            [sys.executable, "-I", TOOL, self.arc, out_csv, "--quiet"],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -648,7 +648,7 @@ class ArchiveAndCliTest(unittest.TestCase):
         ):
             out = os.path.join(self.root, "bad_num.json")
             proc = subprocess.run(
-                [sys.executable, "-I", TOOL, self.rpf, out, "--quiet", flag, value],
+                [sys.executable, "-I", TOOL, self.arc, out, "--quiet", flag, value],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -662,7 +662,7 @@ class ArchiveAndCliTest(unittest.TestCase):
         # Missing source exits 1 without traceback.
         missing_out = os.path.join(self.root, "missing.json")
         proc = subprocess.run(
-            [sys.executable, "-I", TOOL, os.path.join(self.root, "absent.rpf"), missing_out, "--quiet"],
+            [sys.executable, "-I", TOOL, os.path.join(self.root, "absent.arc"), missing_out, "--quiet"],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -679,7 +679,7 @@ class ArchiveAndCliTest(unittest.TestCase):
             os.path.join(self.root, "out.txt"),
         ):
             proc = subprocess.run(
-                [sys.executable, "-I", TOOL, self.rpf, bad_out, "--quiet"],
+                [sys.executable, "-I", TOOL, self.arc, bad_out, "--quiet"],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -702,10 +702,10 @@ class ArchiveAndCliTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertIn("output must not overwrite the source", proc.stderr)
 
-        # --start / --limit rejected on directory and non-RPF single file.
-        for non_rpf in (self.root, json_src):
+        # --start / --limit rejected on directory and non-ARC single file.
+        for non_arc in (self.root, json_src):
             proc = subprocess.run(
-                [sys.executable, "-I", TOOL, non_rpf, os.path.join(self.root, "x.json"), "--start", "0"],
+                [sys.executable, "-I", TOOL, non_arc, os.path.join(self.root, "x.json"), "--start", "0"],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -713,7 +713,7 @@ class ArchiveAndCliTest(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 2, proc.stderr)
 
-    def test_scan_rpf_closes_mmap_on_success_and_out_of_range_start(self):
+    def test_scan_arc_closes_mmap_on_success_and_out_of_range_start(self):
         created = []
         real_mmap = odrp_7a.mmap.mmap
 
@@ -722,28 +722,28 @@ class ArchiveAndCliTest(unittest.TestCase):
             created.append(m)
             return m
 
-        with open(self.rpf, "rb") as src:
+        with open(self.arc, "rb") as src:
             raw_bytes = src.read()
-        rpf_ok = os.path.join(self.root, "ok.rpf")
-        rpf_err = os.path.join(self.root, "err.rpf")
-        for path in (rpf_ok, rpf_err):
+        arc_ok = os.path.join(self.root, "ok.arc")
+        arc_err = os.path.join(self.root, "err.arc")
+        for path in (arc_ok, arc_err):
             with open(path, "wb") as dst:
                 dst.write(raw_bytes)
 
         try:
             with unittest.mock.patch.object(odrp_7a.mmap, "mmap", side_effect=track_mmap):
-                odrp_7a.scan_rpf(rpf_ok)
+                odrp_7a.scan_arc(arc_ok)
                 self.assertEqual(len(created), 1)
                 self.assertTrue(created[-1].closed)
-                os.remove(rpf_ok)
-                self.assertFalse(os.path.exists(rpf_ok))
+                os.remove(arc_ok)
+                self.assertFalse(os.path.exists(arc_ok))
 
                 with self.assertRaisesRegex(ValueError, "start offset is outside the archive"):
-                    odrp_7a.scan_rpf(rpf_err, start=len(raw_bytes) + 1)
+                    odrp_7a.scan_arc(arc_err, start=len(raw_bytes) + 1)
                 self.assertEqual(len(created), 2)
                 self.assertTrue(created[-1].closed)
-                os.remove(rpf_err)
-                self.assertFalse(os.path.exists(rpf_err))
+                os.remove(arc_err)
+                self.assertFalse(os.path.exists(arc_err))
         finally:
             for m in created:
                 if not m.closed:
@@ -773,7 +773,7 @@ class ArchiveAndCliTest(unittest.TestCase):
             ):
                 with self.subTest(name=name, label=label), patch:
                     with self.assertRaises(SystemExit) as cm:
-                        odrp_7a.main([self.rpf, out, "--quiet"])
+                        odrp_7a.main([self.arc, out, "--quiet"])
                     self.assertNotEqual(cm.exception.code, 0)
                     with open(out, encoding="utf-8") as f:
                         self.assertEqual(f.read(), old_text)

@@ -1,11 +1,11 @@
-"""gamedata_blobs.py must decode the remaining text and binary common.rpf payloads without game data.
+"""gamedata_blobs.py must decode the remaining text and binary common.arc payloads without game data.
 
     python -I tests/test_gamedata_blobs.py
 
 Every fixture is synthetic: preload lists, visual-settings lines, fixed-stride 1,296-byte records, a compact
 3-region spatial grid blob, and minimal SGD5 databases.
 
-Set ``LEONIDA_GAMEDATA_BLOBS`` to another copy of the tool to use as a negative control; main's version fails
+Set ``PALMETTO_GAMEDATA_BLOBS`` to another copy of the tool to use as a negative control; main's version fails
 the bad-index cases with a bare KeyError or a raw index.json path.
 """
 import json
@@ -20,7 +20,7 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(ROOT, "tools")
-TOOL = os.environ.get("LEONIDA_GAMEDATA_BLOBS", os.path.join(TOOLS, "gamedata_blobs.py"))
+TOOL = os.environ.get("PALMETTO_GAMEDATA_BLOBS", os.path.join(TOOLS, "gamedata_blobs.py"))
 sys.path.insert(0, TOOLS)
 
 import gamedata_blobs  # noqa: E402
@@ -203,7 +203,7 @@ class GamedataBlobsTest(unittest.TestCase):
         self.finish()
 
         archive_bytes, layouts = synthetic_sgd5_archive(["fx_one", "fx_two"], ["fx_db1_only"])
-        shaders_path = os.path.join(self.root, "synthetic_shaders.rpf")
+        shaders_path = os.path.join(self.root, "synthetic_shaders.arc")
         with open(shaders_path, "wb") as f:
             f.write(archive_bytes)
 
@@ -232,7 +232,7 @@ class GamedataBlobsTest(unittest.TestCase):
             self.assertNotIn(secret, p.stdout)
             self.assertNotIn(secret.encode("ascii"), raw)
 
-        # Collisions against carve index, bin, shaders.rpf, or existing directory fail cleanly
+        # Collisions against carve index, bin, shaders.arc, or existing directory fail cleanly
         for bad_out, extra in (
             (os.path.join(self.carve, "index.json"), []),
             (os.path.join(self.carve, f"{self.rows[0]['off']:012x}.bin"), []),
@@ -246,7 +246,7 @@ class GamedataBlobsTest(unittest.TestCase):
 
 
 class BadCarveIndexTest(unittest.TestCase):
-    """A folder that is not an rpf9_carve.py carve is one error line naming the index and the bad row."""
+    """A folder that is not an arc9_carve.py carve is one error line naming the index and the bad row."""
 
     def run_tool(self, target):
         return subprocess.run([sys.executable, "-I", TOOL, target],
@@ -288,7 +288,7 @@ class BadCarveIndexTest(unittest.TestCase):
     def test_missing_file_names_what_is_wrong(self):
         # A missing input is "ERROR: ..." and exit 2 (#6701, tests/test_missing_input_exit_codes.py).
         folder = self.make_folder()
-        self.assert_one_error(self.run_tool(os.path.join(folder, "nope.rpf")), "nope.rpf", "no such file or folder",
+        self.assert_one_error(self.run_tool(os.path.join(folder, "nope.arc")), "nope.arc", "no such file or folder",
                               code=2, prefix="ERROR:")
 
     def test_reads_carve_index_with_utf8_bom(self):

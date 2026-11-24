@@ -69,7 +69,7 @@ class AssetsPoolsTest(unittest.TestCase):
                     json.dump({"src": src, "Count": 0, "Textures": []}, f)
                 calls.append((src, pool_dir))
 
-        with mock.patch.object(make_game, "rpf9dump", lambda w: "rpf9dump"), \
+        with mock.patch.object(make_game, "arc9dump", lambda w: "arc9dump"), \
              mock.patch.object(make_game, "run", fake_run), \
              mock.patch.object(make_game.shutil, "which", lambda n: None), \
              mock.patch.object(make_game, "log", lambda *a: None), \
@@ -119,7 +119,7 @@ class AssetsPoolsTest(unittest.TestCase):
         with open(os.path.join(pool_dir, make_game.DECODER_RECORD), encoding="utf-8") as f:
             self.assertEqual(f.read(), "d1\n")
         self.assertEqual(self.run_assets("d1"), [])
-        # rpf9dump keeps the DDS it finds, so the old decoder's files must be gone before the new export.
+        # arc9dump keeps the DDS it finds, so the old decoder's files must be gone before the new export.
         self.stub(os.path.join(pool_dir, "000000_old.dds"))
         self.assertEqual(self.run_assets("d2"), [(p, pool_dir)])
         self.assertFalse(os.path.exists(os.path.join(pool_dir, "000000_old.dds")))

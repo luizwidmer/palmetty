@@ -2,26 +2,26 @@
 
 What is between the exported models/textures and a rendered world: the world metadata resources, the map
 placement records, their transforms, bounds and LOD/streaming fields. Everything below was measured on the
-Xbox Series 1.0.2.1 package. No game data is in this file; counts, aggregate bounds and format constants only.
+target console 1.0.2.1 package. No game data is in this file; counts, aggregate bounds and format constants only.
 
 ## How much was read
 
-`levels.rpf` is 76,155,065,056 bytes (70.92 GiB), so it was sampled in bounded windows rather than scanned
-whole. `packs.rpf`, `data.rpf` and `common.rpf` are small enough to index completely. All indexes were made
-with the corrected RPF9 carver from PR #90 (`--index-only`), which advances by the actual stream length. Every
+`levels.arc` is 76,155,065,056 bytes (70.92 GiB), so it was sampled in bounded windows rather than scanned
+whole. `packs.arc`, `data.arc` and `common.arc` are small enough to index completely. All indexes were made
+with the corrected ARC9 carver from PR #90 (`--index-only`), which advances by the actual stream length. Every
 stream is zlib; "unread" is non-zero bytes between streams that did not inflate, not a second storage format.
 
 ### First pass (four windows)
 
 | Area | Bytes covered | Streams | Stored | Inflated | Zero | Unread | Coverage |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `packs.rpf` (whole archive) | 4,798,213,264 | 144,364 | 4.269 GiB | 9.067 GiB | 3.08% | 1.39% | 95.5% |
-| `levels.rpf` 0–2 GiB | 2,147,483,648 | 3,185 | 1.994 GiB | 13.063 GiB | 0.28% | 0.02% | 99.7% |
-| `levels.rpf` 20–21 GiB | 1,073,741,824 | 16,683 | 0.982 GiB | 2.359 GiB | 1.48% | 0.42% | 98.2% |
-| `levels.rpf` 40–41 GiB | 1,073,741,824 | 14,314 | 0.985 GiB | 1.774 GiB | 1.17% | 0.35% | 98.5% |
-| `levels.rpf` 70–70.8 GiB | 858,993,459 | 14,445 | 0.787 GiB | 1.923 GiB | 1.50% | 0.09% | 98.4% |
-| `data.rpf` (whole archive) | 481,544,304 | 28,509 | 0.394 GiB | 1.307 GiB | 7.88% | 4.21% | 87.9% |
-| `common.rpf` (whole archive) | 6,642,192 | 954 | 0.005 GiB | 0.047 GiB | 5.85% | 8.64% | 85.5% |
+| `packs.arc` (whole archive) | 4,798,213,264 | 144,364 | 4.269 GiB | 9.067 GiB | 3.08% | 1.39% | 95.5% |
+| `levels.arc` 0–2 GiB | 2,147,483,648 | 3,185 | 1.994 GiB | 13.063 GiB | 0.28% | 0.02% | 99.7% |
+| `levels.arc` 20–21 GiB | 1,073,741,824 | 16,683 | 0.982 GiB | 2.359 GiB | 1.48% | 0.42% | 98.2% |
+| `levels.arc` 40–41 GiB | 1,073,741,824 | 14,314 | 0.985 GiB | 1.774 GiB | 1.17% | 0.35% | 98.5% |
+| `levels.arc` 70–70.8 GiB | 858,993,459 | 14,445 | 0.787 GiB | 1.923 GiB | 1.50% | 0.09% | 98.4% |
+| `data.arc` (whole archive) | 481,544,304 | 28,509 | 0.394 GiB | 1.307 GiB | 7.88% | 4.21% | 87.9% |
+| `common.arc` (whole archive) | 6,642,192 | 954 | 0.005 GiB | 0.047 GiB | 5.85% | 8.64% | 85.5% |
 
 ### Second pass (bounded map-band scan)
 
@@ -63,7 +63,7 @@ The second pass scanned 37,026,725,270 bytes (34.48 GiB) in 35.125 GiB of window
 `world_index` windows gives 39,984,950,733 bytes (37.24 GiB, 52.5% of the archive); adding the carver-indexed
 0–2 GiB window gives 42,126,097,955 bytes (39.23 GiB, 55.3%). This is still a sample, not a census.
 
-The first four `levels.rpf` windows cover 5,153,960,755 bytes, 6.77% of the archive. The sampled stream split
+The first four `levels.arc` windows cover 5,153,960,755 bytes, 6.77% of the archive. The sampled stream split
 is ~2.36 GiB in 20–21 GiB, 1.77 GiB in 40–41 GiB and 1.92 GiB in 70–70.8 GiB; the first two GiB are anomalous
 (see the metadata family below). Positions and counts are sample measurements, not whole-map totals.
 
@@ -71,24 +71,24 @@ is ~2.36 GiB in 20–21 GiB, 1.77 GiB in 40–41 GiB and 1.92 GiB in 70–70.8 G
 
 Resource classes after joining contiguous graphics pages to their system page. "model" means a system page that
 carries a `.#dr`, `.#ft` or `.#dd` name; it is an upper bound on model/fragment resources, not proof that
-`rpf9dump` decodes geometry from it. "respage" is a standalone `42 40 00 00` graphics page. "system" is a
+`arc9dump` decodes geometry from it. "respage" is a standalone `42 40 00 00` graphics page. "system" is a
 zero-head `0x5...` system page with no drawable name found in the stream. Counts are resources; bytes are
 inflated.
 
 | Area | model | respage | system | 0x7a meta (first page) | 0x7a map (first page) | PSIN | other/text |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `packs.rpf` | 27,224 / 5.350 GiB | 205 / 0.082 | 47,933 / 0.417 | 4,678 / 0.530 | 0 | 586 / 0.010 | 35,229 / 2.678 |
+| `packs.arc` | 27,224 / 5.350 GiB | 205 / 0.082 | 47,933 / 0.417 | 4,678 / 0.530 | 0 | 586 / 0.010 | 35,229 / 2.678 |
 | `levels` 0–2 GiB | 0 | 0 | 0 | 2,855 / 13.054 | 0 | 8 / <0.001 | 322 / 0.009 |
 | `levels` 20–21 GiB | 2,956 / 1.170 | 500 / 0.798 | 2,207 / 0.214 | 2,728 / 0.053 | 630 / 0.019 | 46 / <0.001 | 5,218 / 0.106 |
 | `levels` 40–41 GiB | 1,172 / 0.442 | 782 / 0.672 | 1,984 / 0.305 | 3,282 / 0.026 | 96 / 0.002 | 32 / <0.001 | 6,014 / 0.328 |
 | `levels` 70–70.8 GiB | 5,782 / 0.931 | 395 / 0.877 | 271 / 0.065 | 67 / 0.001 | 0 | 10 / <0.001 | 1,622 / 0.049 |
-| `data.rpf` | 2,917 / 0.390 | 5 / 0.001 | 229 / 0.065 | 15,768 / 0.375 | 0 | 2,281 / 0.035 | 2,758 / 0.427 |
-| `common.rpf` | — | — | — | — | — | — | 954 / 0.047 (257 XML docs) |
+| `data.arc` | 2,917 / 0.390 | 5 / 0.001 | 229 / 0.065 | 15,768 / 0.375 | 0 | 2,281 / 0.035 | 2,758 / 0.427 |
+| `common.arc` | — | — | — | — | — | — | 954 / 0.047 (257 XML docs) |
 
-`data.rpf` also has 1,263 `RBF0` metadata resources (0.008 GiB) and 87 `GFX*` shader blobs (0.002 GiB).
-`common.rpf` is XML config, not placement: 3,315 `<filename>` paths, 2,267 unique `.rpf` paths, including
-519 `_metadata.rpf`, 117 `_merged.rpf`, 93 `_interiors.rpf`, 51 `_occl.rpf` and 2 `_occl_2.rpf` map-cell
-archives. Those names explain the cell layout, but the outer `levels.rpf` does not expose them; its directory
+`data.arc` also has 1,263 `RBF0` metadata resources (0.008 GiB) and 87 `GFX*` shader blobs (0.002 GiB).
+`common.arc` is XML config, not placement: 3,315 `<filename>` paths, 2,267 unique `.arc` paths, including
+519 `_metadata.arc`, 117 `_merged.arc`, 93 `_interiors.arc`, 51 `_occl.arc` and 2 `_occl_2.arc` map-cell
+archives. Those names explain the cell layout, but the outer `levels.arc` does not expose them; its directory
 table stays encrypted.
 
 The 20–21 GiB map count needs a correction: a first system page of exactly 65,536 bytes is often followed by a
@@ -112,7 +112,7 @@ window granularity:
 
 That is a 57 GiB map band. The first pass's 794 files were not a 20/40 GiB cluster: 20–21 and 40–41 GiB are
 inside the band, while its 0–2 and 70–70.8 GiB windows are outside it. The revised answer is that maps are spread
-through roughly 80% of `levels.rpf`, with local density varying by more than 14×.
+through roughly 80% of `levels.arc`, with local density varying by more than 14×.
 
 Within a window the maps are also packed in runs, not spread evenly. Median spacing between consecutive map
 resource offsets is 8–24 KiB; runs are separated by hundreds of MiB (largest gaps 0.4–1.0 GiB). For example,
@@ -121,10 +121,10 @@ maps spread over 1,356 MiB in 30 runs.
 
 ## Signatures and strings
 
-The class names are not stored as text: `CMapData` and `CInstance` had zero literal hits in `common.rpf` and
-the sampled `levels.rpf` streams. The map roots are found by their struct hashes (`d3593fa6`, `ce501483`),
+The class names are not stored as text: `CMapData` and `CInstance` had zero literal hits in `common.arc` and
+the sampled `levels.arc` streams. The map roots are found by their struct hashes (`d3593fa6`, `ce501483`),
 which are the case-sensitive joaat of `CMapData` and `CEntityDef`. Readable strings in the world streams are
-model/material names (`.#dr`, `.#ft`) and, in `data.rpf`, UI/dialogue text; `ipl`, `stream`, `lod`, `cell`,
+model/material names (`.#dr`, `.#ft`) and, in `data.arc`, UI/dialogue text; `ipl`, `stream`, `lod`, `cell`,
 `zone` hits were substrings of those names or of unrelated text, not chunk tags. No repeated 4×4 or 3×4 matrix
 table was found.
 
@@ -154,7 +154,7 @@ reach an appended graphics page. Fields are not named on disk. Their 32-bit hash
 joaat** of the engine names; matching those hashes is how the fields below were identified.
 
 The member `type` byte uses the PSIN type enum ([psin.md](psin.md#layouts)). Measured in the `CMapData`
-(`d3593fa6`) and `CEntityDef` (`ce501483`) member tables of three carved `levels.rpf` maps: `0x34` is the
+(`d3593fa6`) and `CEntityDef` (`ce501483`) member tables of three carved `levels.arc` maps: `0x34` is the
 `4×f32` quaternion (`rotation`), `0x32` a 12-byte vec3 (`position`), `0x33` its 16-byte padded form (the four
 extent triples), `0x21` f32 (`scaleXY`, `scaleZ`, `lodDist`, `childLodDist`), `0x12` i16 (`parentIndex`,
 `parentInstance`), `0x15` u32 (`flags`, `numChildren`), `0x08` u64 (`entity id`), `0x60` an 8-bit enum
@@ -176,8 +176,8 @@ both the names and the hash function. Files with no entity/root struct are count
 
 `0DRP` appears in one other place: at the end of a `PSIN` resource it is the page-directory chunk, followed by
 the same `0x7a` u32 and a `CHKS` chunk. It is not a map file; it describes the pages of the model/texture
-resource. `data.rpf` contains 15,768 such 0x7a/page-directory resources (most are page directories),
-`packs.rpf` 4,678, and none of them has a `CMapData` or `CEntityDef` struct. The task's "0DRP page
+resource. `data.arc` contains 15,768 such 0x7a/page-directory resources (most are page directories),
+`packs.arc` 4,678, and none of them has a `CMapData` or `CEntityDef` struct. The task's "0DRP page
 directories" and a map file share the magic, not the payload type.
 
 ### The first two GiB are a different family
@@ -236,7 +236,7 @@ table, not fixed offsets.
 assuming it. A local 79,738-name dictionary resolved 5,107/24,105 distinct archetype hashes (8,263/203,799
 entities) in two 1 GiB windows, every one confirmed by the 64-bit key, and rejected one 32-bit-only candidate.
 The same dictionary resolved 5/23,535 map names and 1/2,089 parent rows, all confirmed by the map key. This is a
-name-source lower bound, not a formula limit: with the names `tools/rpf9_names.py` lists in `levels.rpf`, 99.85%
+name-source lower bound, not a formula limit: with the names `tools/arc9_names.py` lists in `levels.arc`, 99.85%
 of the 1,670,435 entities a whole-archive `world_index.py` run reads resolve, all verified by the 64-bit key. See [world_names.md](world_names.md) and
 `tools/world_names.py`.
 
@@ -269,12 +269,12 @@ Unnamed members: five u64 (type `0x4f`) at +0x08..+0x28, `c067a638` (+0x30), `8f
 `66d9cb52` and `96b4753e` (u32 hashes, +0x74 and +0x8c), `9a7b6e6d` (+0xa0), `1b60404d` (u64, +0xa8, the same
 member hash as the entity id) and the enum `07d164a8` (+0xb0).
 
-Measured in the 8–9 GiB window of `levels.rpf`: 119
+Measured in the 8–9 GiB window of `levels.arc`: 119
 `CMapTypes` resources hold 31,800 definitions (31,785 base, 15 interior) for 14,955 distinct names. Where a
 name is defined more than once, every copy has the same box.
 
 `assetType`, measured by name: each distinct `name` of the window against the `name.#dr` / `name.#ft` strings
-that `tools/rpf9_names.py --types dr,ft,dd` lists in the whole `levels.rpf` (266,456 `.#dr`, 50,801 `.#ft`, no
+that `tools/arc9_names.py --types dr,ft,dd` lists in the whole `levels.arc` (266,456 `.#dr`, 50,801 `.#ft`, no
 `.#dd`):
 
 | `assetType` | names | listed as `.#ft` | listed as `.#dr` | not listed |
@@ -311,7 +311,7 @@ than the stored extents, without scale none is. This says how the extents were c
 applies scale; the scale rule of [Map placement records](#map-placement-records) stays as it is.
 
 ```powershell
-python -I tools\world_archetypes.py <game>\levels.rpf --start 8589934592 --limit 1073741824 --check-extents --out <work>\world\archetypes_8-9.json
+python -I tools\world_archetypes.py <game>\levels.arc --start 8589934592 --limit 1073741824 --check-extents --out <work>\world\archetypes_8-9.json
 ```
 
 ### Measured placement summary
@@ -339,7 +339,7 @@ pattern in the 0–2 GiB family is a hash-table slot, not a matrix row.
 
 ### How many are there?
 
-A full sharded census of the `levels.rpf` data area now gives a measured total: **23,535 map resources /
+A full sharded census of the `levels.arc` data area now gives a measured total: **23,535 map resources /
 1,670,442 placement entities**. Every map row is exact against its declared entity size and every expected
 shard completed. The earlier bounded passes measured 9,918 files and 680,228 entities in 55.3% of the archive;
 that was a lower bound, and the full pass settles the extrapolation. See
@@ -365,15 +365,15 @@ Readable:
   distance and flags ([Archetype definitions](#archetype-definitions-cmaptypes));
 - every entity's position, rotation, scale, flags, per-entity id, per-archetype 64-bit key, archetype hash and LOD
   fields;
-- in `common.rpf`, the full XML content-definition path list and cell names.
+- in `common.arc`, the full XML content-definition path list and cell names.
 
 Hash-only or opaque:
-- the RPF directory table and therefore original file names; resource names must be recovered from payloads;
+- the ARC directory table and therefore original file names; resource names must be recovered from payloads;
 - map file `name`/`parent` (32-bit hashes; `parent` is non-zero in 2,089 of the 23,535 census maps). A local
   dictionary resolves 5 names and 1 parent; all five names are confirmed by the map root's 64-bit key. The
   remaining map-cell names are not in the local model/XML exports;
 - `archetypeName` values are 32-bit hashes, but nearly all of them resolve. With the `name.#dr`/`name.#ft` strings
-  that `tools/rpf9_names.py` lists in `levels.rpf` as the dictionary, 1,667,978 of 1,670,435 entities (99.85%,
+  that `tools/arc9_names.py` lists in `levels.arc` as the dictionary, 1,667,978 of 1,670,435 entities (99.85%,
   227,422 of 228,681 distinct hashes) resolve, every one verified by the entity's 64-bit key; see
   [world_names.md](world_names.md#whole-archive-coverage). The earlier figures (5,107 of 24,105 hashes, 8,263 of
   203,799 entities = 4.05%, in two 1 GiB windows) used only names already exported locally;
@@ -381,14 +381,14 @@ Hash-only or opaque:
   resolves placement → archetype → model → material asset key;
 - the 0–2 GiB 7-struct family's field semantics and most of its payload;
 - `PSIN` page-directory internals beyond the chunk tags (`MNEL`/`LSNS`, `LGID`/`LRSC`, `0DRP`/`0x7a`, `CHKS`);
-- texture dictionaries: no `.#td` system page was found in the sampled `levels.rpf` windows. World textures in
-  this package are the loose RDS5 pools under `data/ttdb` plus `textures.rpf`, so placement records do not
+- texture dictionaries: no `.#td` system page was found in the sampled `levels.arc` windows. World textures in
+  this package are the loose RDS5 pools under `data/ttdb` plus `textures.arc`, so placement records do not
   carry texture names, only material/asset keys in the model resources.
 
 ## Location, interior, river and road names (`GameShape__Data__LocationNameLoopkup`)
 
 The place names shown to the player come from one `GameShape__Data__LocationNameLoopkup` XML document in
-`common.rpf` (the root name keeps its `Loopkup` spelling). Counts only; no names or keys.
+`common.arc` (the root name keeps its `Loopkup` spelling). Counts only; no names or keys.
 
 | Section | Items | Content |
 |---|---:|---|
@@ -402,9 +402,9 @@ The place names shown to the player come from one `GameShape__Data__LocationName
 - **All 2,280 interior positions lie inside the world rectangle** shared by the `PAMH` heightmap and the region
   tint map (x -13,312..5,120, y -9,728..11,264); none is at the origin. Heights run from -78 to 821 (median 5).
 - **Interior keys are interior archetype names.** 1,357 of the 1,358 `InteriorNames` keys, lower-cased, are the
-  joaat `name` of a `CMloArchetypeDef` in `levels.rpf`, and all 1,357 are confirmed by that archetype's 64-bit key
+  joaat `name` of a `CMloArchetypeDef` in `levels.arc`, and all 1,357 are confirmed by that archetype's 64-bit key
   (MurmurHash3 x64 low 64 of the lower-cased key at +0x08, member `8bfb6095`). The remaining key names no interior
-  and its hash occurs in no hash member of `levels.rpf`. The earlier "own namespace" reading came from a 1 GiB
+  and its hash occurs in no hash member of `levels.arc`. The earlier "own namespace" reading came from a 1 GiB
   window holding 15 of the 1,706 interior archetypes and from the model catalog, which has no interiors. See
   [Interior keys and interior placements](#interior-keys-and-interior-placements).
 - None of the location, river or road keys is an archive entry name or the joaat of a model archetype name in the
@@ -413,7 +413,7 @@ The place names shown to the player come from one `GameShape__Data__LocationName
 
 ### Interior keys and interior placements
 
-`tools/world_interior_names.py` reads every interior definition and every interior placement in `levels.rpf`
+`tools/world_interior_names.py` reads every interior definition and every interior placement in `levels.arc`
 and joins them with the `InteriorNames` section (full archive, `--jobs 15`, about 2 minutes):
 
 | Measured | Count |
@@ -468,14 +468,14 @@ names are lower-cased joaat; all 1,706 interiors have rooms, and in every one th
 
 ```powershell
 python -I tools\gamedata_reader.py <work>\common --root GameShape__Data__LocationNameLoopkup --out <work>\gamedata
-python -I tools\world_interior_names.py <game>\levels.rpf --names <work>\gamedata\GameShape__Data__LocationNameLoopkup_<offset>.json `
+python -I tools\world_interior_names.py <game>\levels.arc --names <work>\gamedata\GameShape__Data__LocationNameLoopkup_<offset>.json `
     --jobs 15 --out <work>\world\interior_names.json
 python -I tests\test_world_interior_names.py
 ```
 
 ## What a runtime needs
 
-1. **RPF9 page reader.** Read the `9FPR` header; the data area starts at the u32 at +0x04. Streams start on a
+1. **ARC9 page reader.** Read the `9FPR` header; the data area starts at the u32 at +0x04. Streams start on a
    16-byte boundary and are zlib. Join a system page and its contiguous graphics pages; for 0x7a resources also
    join the small continuation page when the schema's pointers reach it.
 2. **0x7a schema parser.** Validate the header and tables, then read instance blocks. Do not assume fixed
@@ -495,7 +495,7 @@ python -I tests\test_world_interior_names.py
 
 ## Region tint map (`RegionTintMap`)
 
-One `RegionTintMap` XML document in `common.rpf` (see [gamedata.md](gamedata.md)) places a single streamed,
+One `RegionTintMap` XML document in `common.arc` (see [gamedata.md](gamedata.md)) places a single streamed,
 tiled tint texture over the world. Counts only; no names.
 
 | Field | Value |
@@ -514,7 +514,7 @@ Two exact matches tie this to the rest of the world data:
   `(-13312, -9728)` to `(5120, 11264)` in x and y. The tint map and the coarse heightmap therefore share one
   world rectangle, and that rectangle also has the same minimum x as the four `GridAtlasInfo` grids.
 
-Entity positions from a local index of map resources (2,036,542 placements, 2,011,519 of them in `levels.rpf`)
+Entity positions from a local index of map resources (2,036,542 placements, 2,011,519 of them in `levels.arc`)
 lie within x -9,955 to 4,577 and y -8,096 to 9,440 at the 0.1th/99.9th percentiles, inside this rectangle.
 
 The texture named by `RegionTintMapFilename` is not an archive entry or texture-dictionary item in the local
@@ -523,7 +523,7 @@ is not stated here either.
 
 ## Tool
 
-`tools/world_index.py` scans an RPF9 archive or a directory of carved streams and writes JSON/CSV with
+`tools/world_index.py` scans an ARC9 archive or a directory of carved streams and writes JSON/CSV with
 `offset, size, signature, version, kind, structs, blocks, entities, extents, position bounds, LOD counts`,
 map name/parent hashes and the map root's 64-bit name key. It implements the header/schema validation above
 and the continuation join. It does not decrypt anything and does not extract models/textures. Its JSON/CSV
@@ -541,7 +541,7 @@ These fields are optional. Older exports, unavailable references and unsupported
 the corresponding keys. A missing or ambiguous target stays unresolved, including when a scan covers only
 part of the map set.
 
-`tools/world_census.py` scans the whole `levels.rpf` data area in shards and counts every validated
+`tools/world_census.py` scans the whole `levels.arc` data area in shards and counts every validated
 `0x7a` map resource and placement entity. The measured full pass is 23,535 maps / 1,670,442 entities
 with 98.32% stream coverage; the exactness condition and byte accounting are in
 [world_census.md](world_census.md).
@@ -552,7 +552,7 @@ reports 32-bit-only candidates separately from matches confirmed by the 64-bit k
 and coverage are in [world_names.md](world_names.md).
 
 ```powershell
-python -I tools\world_index.py <levels.rpf> --start 21474836480 --limit 1073741824 `
+python -I tools\world_index.py <levels.arc> --start 21474836480 --limit 1073741824 `
     --out work\world\levels-20-21.json --csv work\world\levels-20-21.csv
 python -I tests\test_world_index.py
 python -I tests\test_world_names.py
@@ -568,8 +568,8 @@ reported with fewer entities or as `meta` rather than guessed.
 coordinates. It covers points 3 and 4 of *What a runtime needs*, and approximates point 5 with `--lod-sets`
 (below).
 
-1. `world_index.py <levels.rpf> --entities-out <work>\world\entities.jsonl` writes one row per complete entity.
-2. rpf9dump exports the models (`models/manifest.json` + OBJ).
+1. `world_index.py <levels.arc> --entities-out <work>\world\entities.jsonl` writes one row per complete entity.
+2. arc9dump exports the models (`models/manifest.json` + OBJ).
 3. `world_build.py <assets> --out <world> --placements <entities.jsonl>`. Each selected entity is matched to an
    exported model by the lower-cased joaat of the manifest `Name` without its `.#dr`/`.#ft` suffix. When the
    entity row carries the +0x20 key, the model's Murmur3-64 must equal it, as in `world_names.py`; a 32-bit-only
@@ -673,8 +673,8 @@ terrain records. Nondefault batch instances and the runtime switching distance r
 
 ### Measured
 
-On the 1.0.2.1 package, `levels.rpf`, Linux, 88 cores, `--no-textures`, 256 m chunks. Models were exported with
-rpf9-explorer at the baseline revision (`917e9b9`) and with breadbbbb/rpf9-explorer#8 and #10 applied. Each placement was
+On the 1.0.2.1 package, `levels.arc`, Linux, 88 cores, `--no-textures`, 256 m chunks. Models were exported with
+arc9-explorer at the baseline revision (`917e9b9`) and with breadbbbb/arc9-explorer#8 and #10 applied. Each placement was
 counted against the first export and built from the second.
 
 | Step | Result |
@@ -705,17 +705,17 @@ Checks:
 The pin's 41.3% is a model-recovery gap, not a naming gap: almost every archetype name resolves (99.85%, see
 *What is readable* above), but only recovered models can be placed. The archetypes that #8/#10 add are `.#ft`
 fragments. The pinned `LooksLikeFragment` now accepts the null optional pointers covered by
-`breadbbbb/rpf9-explorer#8`, so that header filter no longer explains the remaining model-recovery gap.
+`breadbbbb/arc9-explorer#8`, so that header filter no longer explains the remaining model-recovery gap.
 Although 99.85% of archetype names resolve (see *What is readable* above), only 41.3% of HD and ORPHAN_HD
 placements had a recovered model at `917e9b9`. The additional archetypes recovered with #8/#10 were `.#ft`
 fragments. The pinned explorer (`e2939175`) includes both changes. Its fragment check accepts null pointers
 at header offsets 16, 32 and 40 and requires system pointers at offsets 8, 24 and 168.
-[Fragment check at the pinned revision](https://github.com/breadbbbb/rpf9-explorer/blob/e2939175c36a02d6ed25fa2c217b9d6ddcb8b516/Core/RageModelDecoder.cs#L66-L84)
+[Fragment check at the pinned revision](https://github.com/breadbbbb/arc9-explorer/blob/e2939175c36a02d6ed25fa2c217b9d6ddcb8b516/Core/RageModelDecoder.cs#L66-L84)
 The 41.3% at the earlier pin (917e9b9) was a model-recovery gap, not a naming gap: almost every archetype name
 resolves (99.85%, see *What is readable* above), but only recovered models can be placed. The archetypes that
-#8/#10 add are `.#ft` fragments, whose headers `LooksLikeFragment` rejected before breadbbbb/rpf9-explorer#8 (it
+#8/#10 add are `.#ft` fragments, whose headers `LooksLikeFragment` rejected before breadbbbb/arc9-explorer#8 (it
 now accepts null optional pointers at `+16`/`+32`/`+40` and range-checks the 16-bit fields at `+48..+54`).
-Leonida's pin is now e2939175, which contains #8 and #10, so the pinned `LooksLikeFragment` accepts these headers;
+Palmetto's pin is now e2939175, which contains #8 and #10, so the pinned `LooksLikeFragment` accepts these headers;
 the 99.96% was measured on 917e9b9 with both applied and has not been recounted at e2939175.
 
 **Not verified or limited:**
@@ -731,7 +731,7 @@ the 99.96% was measured on 917e9b9 with both applied and has not been recounted 
 - Textures were not part of these runs (`--no-textures`).
 
 ```powershell
-python -I tools\world_index.py <levels.rpf> --out work\world\index.json --entities-out work\world\entities.jsonl
+python -I tools\world_index.py <levels.arc> --out work\world\index.json --entities-out work\world\entities.jsonl
 python -I tools\world_build.py work\assets --out work\world\placed --no-textures --jobs 16 `
     --placements work\world\entities.jsonl
 python -I tools\world_build.py work\assets --out work\world\lod --no-textures --jobs 16 `
@@ -744,7 +744,7 @@ node --test tests\test_viewer_streaming.cjs
 The entity rows and the placed chunks come from your own copy of the game; keep them in the local work folder.
 ## Trains (`CTrainConfigs`)
 
-Trains are configured by one `CTrainConfigs` XML document in `common.rpf` (see [gamedata.md](gamedata.md)).
+Trains are configured by one `CTrainConfigs` XML document in `common.arc` (see [gamedata.md](gamedata.md)).
 Counts only; no names.
 
 | Path | Count | Content |
@@ -772,7 +772,7 @@ Ranges: `defaultMaxSpeed` 8 to 15 (median 8), `maxAcceleration` 1 and `maxDecele
 ## Instanced props and grass
 
 Map resources can carry two instance lists besides `CEntityDef`. All four struct names are the case-sensitive
-joaat of the GTA V class names, and every member below is named by the resource's own member table.
+joaat of the TARGET V class names, and every member below is named by the resource's own member table.
 `tools/instance_lists.py` reads them through that table (by name hash) and writes counts only.
 
 | Hash | Struct | Size | Members (offset) |
@@ -788,14 +788,14 @@ An `InstanceList` is a u64 (low 12 bits: 1-based block index; bits 20+: offset i
 Instance blocks are usually in the physical buffer, so the tool joins each resource's virtual and physical
 streams from its block map (+0x08 -> +8 virtual count, +9 physical count).
 
-Full run over `levels.rpf`, `story000.rpf` and `shared_minigame000.rpf` (stream occurrences, duplicates
+Full run over `levels.arc`, `story000.arc` and `shared_minigame000.arc` (stream occurrences, duplicates
 included):
 
 | Archive | Map resources | With lists | Prop lists | Prop instances | Grass lists | Grass instances |
 |---|---:|---:|---:|---:|---:|---:|
-| `levels.rpf` | 188,447 | 135,560 | 690,779 | 24,778,818 | 202,143 | 219,453,097 |
-| `story000.rpf` | 48,084 | 2,683 | 4,833 | 1,652,980 | 5,504 | 5,641,657 |
-| `shared_minigame000.rpf` | 787 | 472 | 3,317 | 51,795 | 592 | 437,849 |
+| `levels.arc` | 188,447 | 135,560 | 690,779 | 24,778,818 | 202,143 | 219,453,097 |
+| `story000.arc` | 48,084 | 2,683 | 4,833 | 1,652,980 | 5,504 | 5,641,657 |
+| `shared_minigame000.arc` | 787 | 472 | 3,317 | 51,795 | 592 | 437,849 |
 | total | 237,318 | 138,715 | 698,929 | 26,483,593 | 208,239 | 225,532,603 |
 
 Struct sizes and every member offset in the table match the schema in all 98,722 resources with prop lists
@@ -814,9 +814,9 @@ is set in 5,802, and `lodLevel` is ORPHAN_HD in 205,181 and SLOD1 in 3,058.
 
 ## Procedural objects and plants (`CProceduralInfo`)
 
-In GTA V, `procedural.meta` scatters small objects and plants over ground by collision material: a tag table maps
+In TARGET V, `procedural.meta` scatters small objects and plants over ground by collision material: a tag table maps
 material procedural tags to entries in an object list and a plant list. This build's equivalent, one
-`CProceduralInfo` XML document in `common.rpf`, has the same three parts but only the table is filled. Counts
+`CProceduralInfo` XML document in `common.arc`, has the same three parts but only the table is filled. Counts
 only; no names.
 
 | Path | Count | Content |
@@ -837,13 +837,13 @@ only; no names.
   a field value in those records exactly. The fragments cover only part of the list (see the snow and mud
   section below). A numeric value in the slot range (0–254) alone does not identify a slot reference.
 
-Not measured here (hypothesis): whether materials index this table by slot, as in GTA V, and where the
+Not measured here (hypothesis): whether materials index this table by slot, as in TARGET V, and where the
 object and plant definitions live.
 
 ## Deformable snow and mud (`CSnowTrackData`)
 
 The tracks left in snow, mud and similar ground are configured by one
-`CSnowTrackData` XML document in `common.rpf` (see [gamedata.md](gamedata.md) for how it is carved). Counts
+`CSnowTrackData` XML document in `common.arc` (see [gamedata.md](gamedata.md) for how it is carved). Counts
 only; no values or names.
 
 | Path | Count | Content |
@@ -863,7 +863,7 @@ names, and the values were not tested in a renderer.
 Cross-checks:
 
 - **Physics materials.** The 24 names are distinct. `MaterialDataList`, the material table, survives only from
-  the middle of the document (its first block is in the unread region of `common.rpf`); 13 of the 24 names occur
+  the middle of the document (its first block is in the unread region of `common.arc`); 13 of the 24 names occur
   in the retained part. The other 11 may be in the lost part, so no name is shown to be missing.
 - **Textures.** The 9 distinct texture names (8 track textures and the snow normal map) match no archive entry
   name and no texture-dictionary item name or its joaat hash in the local catalog (118,925 named items). The
@@ -872,7 +872,7 @@ Cross-checks:
 ### The 16 surface entries and the deformation map (ASSET-305)
 
 Measured on a 1.0.2.1 package (one `CSnowTrackData` document, one complete stream, found with
-`tools/gamedata_xml.py` on a `rpf9_carve.py` carve of `common.rpf`). Classes and counts only; the entry and
+`tools/gamedata_xml.py` on a `arc9_carve.py` carve of `common.arc`). Classes and counts only; the entry and
 material strings are not reproduced.
 
 - **11 surfaces are defined and 5 slots are empty.** Entries 0 to 10 each have a `Name`, a distinct opaque
@@ -908,7 +908,7 @@ material strings are not reproduced.
 - **Deformation map size.** `GlobalDeepSurfaceParams` gives `DeformationWorldSpaceWidth` = **96 m** and
   `ParallaxWorldSpaceWidth` = **48 m**: one world-space width each. The document gives no second dimension, so a
   square window is an assumption, not a reading. No field in the document gives a texel count, and no other carved XML in
-  `common.rpf` names `DeformationWorldSpaceWidth`; the map resolution is therefore not in the data files read
+  `common.arc` names `DeformationWorldSpaceWidth`; the map resolution is therefore not in the data files read
   here (it would be in the executable or the render-target setup, neither of which is in the package), so the
   size in texels, and where the renderer sets it, stay open.
 - **Track types.** The 9 `TrackTypeData` entries are 1 human, 6 animals and 2 vehicles (a car class and a

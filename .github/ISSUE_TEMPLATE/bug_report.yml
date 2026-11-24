@@ -7,7 +7,7 @@ body:
       value: |
         Search open and closed issues for the error text first, and comment there if it is already reported.
         **Never attach game files**, extracted assets or generated shaders (DXBC, FSSM, disassembly, SPIR-V), and
-        don't paste more than a few lines of them. Only version 1.0.2.1 of your own Xbox Series package is
+        don't paste more than a few lines of them. Only version 1.0.2.1 of your own target console package is
         supported; issues about obtaining the game are closed.
   - type: input
     id: summary
@@ -42,7 +42,7 @@ body:
         - assets
         - runtime
         - pipelines
-        - Running gta6rt
+        - Running palmetto
         - A tool run by hand (tools/, scripts/)
     validations:
       required: true

@@ -1,6 +1,6 @@
-"""Index the animation containers in an RPF9 data area or a folder of carved streams.
+"""Index the animation containers in an ARC9 data area or a folder of carved streams.
 
-RPF9's table of contents is encrypted, so this walks the data area the same way rpf9_carve.py does: find every
+ARC9's table of contents is encrypted, so this walks the data area the same way arc9_carve.py does: find every
 zlib stream that inflates cleanly to its end, then classify the inflated bytes. It never decrypts, never writes
 game data, and does not decode animation.
 
@@ -10,9 +10,9 @@ instead of being guessed. A `0DRP` page is reported with its version and page co
 when its directory and payloads fit in the stream; `MoVE` with its version and size hint; `RBF0` with its first schema name; name tables with their first path and number of paths.
 
 Usage:
-    python -I anim_index.py <archive.rpf> <out.csv|out.json> [--start N] [--limit BYTES] [--quiet]
+    python -I anim_index.py <archive.arc> <out.csv|out.json> [--start N] [--limit BYTES] [--quiet]
     python -I anim_index.py <carved-dir> <out.csv|out.json> [--quiet]
-    python -I anim_index.py <archive.rpf> <out.json> --rigs <rigs.json>
+    python -I anim_index.py <archive.arc> <out.json> --rigs <rigs.json>
 
 `--rigs` additionally joins the RBF0 stream with its 64 KiB continuation blocks and writes the rig-set/rig entries
 and plain `SKEL_` bone names to its own JSON. It stops at the next known container signature or a gap.
@@ -36,7 +36,7 @@ if ROOT not in sys.path:
 from report_paths import same_report_path  # noqa: E402
 from zero_span import gap_split  # noqa: E402
 
-# zlib stream start, or a Bink 2 video ('KB2' + revision letter). Kept in step with rpf9_carve.py.
+# zlib stream start, or a Bink 2 video ('KB2' + revision letter). Kept in step with arc9_carve.py.
 ZHDR = re.compile(rb"\x78[\x01\x5e\x9c\xda]|KB2[a-z]")
 PACK_NAMES = re.compile(rb"pack:/[^\x00]{1,200}")
 SKEL_NAMES = re.compile(rb"(?:SKEL_|PH_)[A-Za-z0-9_]{1,100}")
@@ -383,17 +383,17 @@ def collect_rbf0_dir(path):
 
 
 
-def scan_rpf(path, start=None, limit=None, progress=None):
-    """Walk an RPF9 data area. Returns (records, summary). No tables of contents are read or decrypted."""
+def scan_arc(path, start=None, limit=None, progress=None):
+    """Walk an ARC9 data area. Returns (records, summary). No tables of contents are read or decrypted."""
     rows = []
     if os.path.getsize(path) == 0:
         raise ValueError("empty file")
     with open(path, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
         size = len(m)
         if size < 8:
-            raise ValueError("truncated RPF9 header")
-        if m[:4] not in (b"9FPR", b"RPF9"):
-            raise ValueError("not an RPF9 archive")
+            raise ValueError("truncated ARC9 header")
+        if m[:4] not in (b"9FPR", b"ARC9"):
+            raise ValueError("not an ARC9 archive")
         first = struct.unpack_from("<I", m, 4)[0]
         pos = start if start is not None else first
         if not 0 <= pos <= size:
@@ -449,7 +449,7 @@ def scan_rpf(path, start=None, limit=None, progress=None):
         zero += z
         unread += u
     summary = summarise(rows, end - span_start, zero, unread)
-    summary["mode"] = "rpf9"
+    summary["mode"] = "arc9"
     summary["archive"] = path
     return rows, summary
 
@@ -459,7 +459,7 @@ def scan_dir(path, progress=None):
     rows, span = [], 0
     for name in sorted(os.listdir(path)):
         full = os.path.join(path, name)
-        # rpf9_carve.py's index.json and any .csv report sit next to the streams; they are not payloads.
+        # arc9_carve.py's index.json and any .csv report sit next to the streams; they are not payloads.
         if not os.path.isfile(full) or name.lower().endswith((".json", ".csv")):
             continue
         with open(full, "rb") as f:
@@ -537,9 +537,9 @@ def byte_count(text):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("source", help="an .rpf archive or a directory of carved .bin files")
+    ap.add_argument("source", help="an .arc archive or a directory of carved .bin files")
     ap.add_argument("out", help="output path ending in .csv or .json")
-    ap.add_argument("--start", type=offset, help="first byte to scan (default: the RPF data start)")
+    ap.add_argument("--start", type=offset, help="first byte to scan (default: the ARC data start)")
     ap.add_argument("--limit", type=byte_count, help="number of bytes to scan")
     ap.add_argument("--rigs", metavar="PATH", help="write parsed RBF0 rig-set/rig and SKEL_ JSON here")
     ap.add_argument("--quiet", action="store_true")
@@ -589,7 +589,7 @@ def main():
             def progress(n, pos, end):
                 if not a.quiet:
                     print(f"[{pos / max(1, end):6.1%}] {n} streams", flush=True)
-            rows, summary = scan_rpf(a.source, a.start, a.limit, progress)
+            rows, summary = scan_arc(a.source, a.start, a.limit, progress)
     except ValueError as e:
         sys.exit(f"{a.source}: {e}")
     except OSError as e:        # missing, a folder that can't be listed, a file that can't be read

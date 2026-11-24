@@ -27,7 +27,7 @@ ALPHA = (
     b'  <id>set.alpha</id>\n'
     b'  <fileList>\n'
     b'    <Item><filename>$(common)/fixture/a.bk2</filename></Item>\n'
-    b'    <Item><filename>platform:/levels/fixture/a.rpf</filename></Item>\n'
+    b'    <Item><filename>platform:/levels/fixture/a.arc</filename></Item>\n'
     b'    <Item><filename>$(target)/fixture/a</filename></Item>\n'
     b'    <Item><filename>common:/FIXTURE/A.XML</filename></Item>\n'
     b'  </fileList>\n'
@@ -361,7 +361,7 @@ class GamedataGraphTest(unittest.TestCase):
         # Values, ids, locators and per-file names must not leak into the aggregate output.
         with open(out, encoding="utf-8") as f:
             blob = f.read()
-        for value in ("a.bk2", "fixture/a.rpf", "FIXTURE/A.XML", "set.alpha", "set.beta",
+        for value in ("a.bk2", "fixture/a.arc", "FIXTURE/A.XML", "set.alpha", "set.beta",
                       "missing.set", "../Item", "parent.dat", "fixture/g.meta",
                       "alpha.xml", "g.xml"):
             self.assertNotIn(value, blob)
@@ -411,8 +411,8 @@ class GamedataGraphTest(unittest.TestCase):
                          ("$(common)", "fixture/a.bk2", "document_unmapped"))
         self.assertEqual(gg.classify_target("$(root)/fixture/x.meta"),
                          ("$(root)", "fixture/x.meta", "document_unmapped"))
-        self.assertEqual(gg.classify_target("platform:/levels/fixture/a.rpf"),
-                         ("platform:/levels", "levels/fixture/a.rpf", "document_unmapped"))
+        self.assertEqual(gg.classify_target("platform:/levels/fixture/a.arc"),
+                         ("platform:/levels", "levels/fixture/a.arc", "document_unmapped"))
         self.assertEqual(gg.classify_target("platform:/data/fixture"),
                          ("platform:/other", "data/fixture", "document_unmapped"))
         self.assertEqual(gg.classify_target("common:/FIXTURE/A.XML"),

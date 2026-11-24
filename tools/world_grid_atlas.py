@@ -1,6 +1,6 @@
 """Place the tile textures of the GridAtlasInfo map grids and check what the grid documents' zInflation box covers.
 
-The four ``GridAtlasInfo`` documents in ``common.rpf`` (docs/gamedata.md, "Grid atlases") describe world-space
+The four ``GridAtlasInfo`` documents in ``common.arc`` (docs/gamedata.md, "Grid atlases") describe world-space
 texture grids of 512-unit tiles. Their tile textures are in the texture dictionaries that ``make_game.py --stages
 assets`` exports, but every tile carries the same texture name (the document's ``tileTextureNameSuffix``) and the
 dictionary names are not in the data, so a tile's cell is not written anywhere. This tool recovers it:
@@ -25,7 +25,7 @@ scale and confirms the north-up row order.
     python tools/world_grid_atlas.py <work> --carve <common carve> [--json FILE]
 
 ``<work>`` is the builder's work folder (``<work>/assets/<archive>/textures/manifest.json``); ``--carve`` is the
-``rpf9_carve.py`` output of ``common.rpf``. The tool prints one summary line per grid. ``--json`` also writes the
+``arc9_carve.py`` output of ``common.arc``. The tool prints one summary line per grid. ``--json`` also writes the
 cell of every placed tile: that is data derived from your own copy of the game, so keep the file local.
 
 Unlike most tools here this one imports numpy and Pillow (Pillow decodes BC6H); it is one of the texture-tool
@@ -661,7 +661,7 @@ def write_json(path, data):
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("work", help="make_game.py work folder (with assets/<archive>/textures/manifest.json)")
-    ap.add_argument("--carve", required=True, help="rpf9_carve.py output of common.rpf")
+    ap.add_argument("--carve", required=True, help="arc9_carve.py output of common.arc")
     ap.add_argument("--json", help="write the summary and tile placements here (game-derived: keep it local)")
     a = ap.parse_args(argv)
     try:

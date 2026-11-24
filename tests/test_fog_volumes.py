@@ -158,17 +158,17 @@ class FogVolumesTests(unittest.TestCase):
             self.assertEqual(doc["rotation_mtx_identity"], 2)
             self.assertEqual(doc["transform_mtx_identity"], 2)
 
-    def test_summarize_synthetic_rpf9(self):
+    def test_summarize_synthetic_arc9(self):
         raw = build_synthetic_fog_0x7a([
             {"IsBox": 1, "PositionOffset": (-1.0, 3.0, 2.0), "ProfileIndex": 12},
         ])
         comp = zlib.compress(raw)
         with tempfile.TemporaryDirectory() as td:
-            rpf = os.path.join(td, "test.rpf")
+            arc = os.path.join(td, "test.arc")
             out_json = os.path.join(td, "sub", "out.json")
-            with open(rpf, "wb") as f:
+            with open(arc, "wb") as f:
                 f.write(b"9FPR" + b"\x00" * 12 + comp + b"\x00" * 64)
-            rc = fv.main([rpf, "--out", out_json, "--jobs", "1"])
+            rc = fv.main([arc, "--out", out_json, "--jobs", "1"])
             self.assertEqual(rc, 0)
             with open(out_json, encoding="utf-8") as f:
                 doc = json.load(f)
@@ -188,10 +188,10 @@ class FogVolumesTests(unittest.TestCase):
         self.assertGreater(len(raw), 262144)
         comp = zlib.compress(raw)
         with tempfile.TemporaryDirectory() as td:
-            rpf = os.path.join(td, "large.rpf")
-            with open(rpf, "wb") as f:
+            arc = os.path.join(td, "large.arc")
+            with open(arc, "wb") as f:
                 f.write(b"9FPR" + b"\x00" * 12 + comp + b"\x00" * 64)
-            doc = fv.summarize(rpf, jobs=1)
+            doc = fv.summarize(arc, jobs=1)
             self.assertEqual(doc["resources"], 1)
             self.assertEqual(doc["volumes"], 520)
             self.assertEqual(doc["distinct_serialized_volumes"], 260)
@@ -215,20 +215,20 @@ class FogVolumesTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             # 1. Corrupt stream followed by a valid stream: must not raise zlib.error and must still find the valid one.
-            rpf_corrupt = os.path.join(td, "corrupt_then_valid.rpf")
-            with open(rpf_corrupt, "wb") as f:
+            arc_corrupt = os.path.join(td, "corrupt_then_valid.arc")
+            with open(arc_corrupt, "wb") as f:
                 f.write(b"9FPR" + b"\x00" * 12 + bytes(corrupt) + b"\x00" * 32 + comp_valid + b"\x00" * 32)
-            doc = fv.summarize(rpf_corrupt, jobs=1)
+            doc = fv.summarize(arc_corrupt, jobs=1)
             self.assertEqual(doc["resources"], 1)
             self.assertEqual(doc["volumes"], 16)
             self.assertGreaterEqual(doc["scanned_0x7a_incomplete"], 1)
             self.assertEqual(doc["scanned_0x7a_complete"], 1)
 
             # 2. Truncated stream at EOF (missing last 12 bytes): must return 0 resources without crashing.
-            rpf_trunc = os.path.join(td, "truncated.rpf")
-            with open(rpf_trunc, "wb") as f:
+            arc_trunc = os.path.join(td, "truncated.arc")
+            with open(arc_trunc, "wb") as f:
                 f.write(b"9FPR" + b"\x00" * 12 + truncated)
-            doc_t = fv.summarize(rpf_trunc, jobs=1)
+            doc_t = fv.summarize(arc_trunc, jobs=1)
             self.assertEqual(doc_t["resources"], 0)
             self.assertEqual(doc_t["volumes"], 0)
             self.assertEqual(doc_t["scanned_0x7a_incomplete"], 1)
@@ -249,7 +249,7 @@ class FogVolumesTests(unittest.TestCase):
             self.assertEqual(cm.exception.code, 2)
             # Refuses missing input
             with self.assertRaises(SystemExit) as cm:
-                fv.main([os.path.join(td, "missing.rpf")])
+                fv.main([os.path.join(td, "missing.arc")])
             self.assertEqual(cm.exception.code, 2)
 
     def test_jobs_below_one_is_a_usage_error(self):
@@ -265,7 +265,7 @@ class FogVolumesTests(unittest.TestCase):
         # ProcessPoolExecutor takes at most 61 workers on Windows (WaitForMultipleObjects' handle limit), so a
         # --jobs of 1000 used to reach it unchanged and the run died with ValueError before the first chunk.
         with tempfile.TemporaryDirectory() as td:
-            path = os.path.join(td, "big.rpf")
+            path = os.path.join(td, "big.arc")
             with open(path, "wb") as f:
                 f.truncate(16 * 1024 * 1024)  # four chunks of the 4 MiB floor, so the pool path is taken
             asked = []
@@ -284,14 +284,14 @@ class FogVolumesTests(unittest.TestCase):
                     return [fn(item) for item in items]
 
             with unittest.mock.patch.object(concurrent.futures, "ProcessPoolExecutor", RecordingPool):
-                result = fv._scan_rpf_offsets(path, jobs=1000)
+                result = fv._scan_arc_offsets(path, jobs=1000)
         self.assertEqual(asked, [pool_workers.MAX_PROCESS_WORKERS])
         self.assertEqual(result, ([], 0, 0))
 
     def test_one_chunk_input_is_scanned_without_a_pool(self):
         # A file that fits in one chunk is scanned in the calling process, whatever --jobs says.
         with tempfile.TemporaryDirectory() as td:
-            path = os.path.join(td, "small.rpf")
+            path = os.path.join(td, "small.arc")
             with open(path, "wb") as f:
                 f.write(b"\x00" * 1024)
 
@@ -299,7 +299,7 @@ class FogVolumesTests(unittest.TestCase):
                 raise AssertionError("a one-chunk input must not start a pool")
 
             with unittest.mock.patch.object(concurrent.futures, "ProcessPoolExecutor", no_pool):
-                self.assertEqual(fv._scan_rpf_offsets(path, jobs=1000), ([], 0, 0))
+                self.assertEqual(fv._scan_arc_offsets(path, jobs=1000), ([], 0, 0))
 
 
     def test_pool_is_capped_at_the_platform_limit(self):
@@ -322,12 +322,12 @@ class FogVolumesTests(unittest.TestCase):
                 return [([], 0, 0) for _ in iterable]
 
         with tempfile.TemporaryDirectory() as td:
-            rpf = os.path.join(td, "big.rpf")
-            with open(rpf, "wb") as f:
+            arc = os.path.join(td, "big.arc")
+            with open(arc, "wb") as f:
                 f.write(b"\x00" * (9 * 1024 * 1024))     # three 4 MiB chunks, so the pool branch is taken
             with mock.patch.object(pool_workers, "MAX_PROCESS_WORKERS", 61), \
                     mock.patch.object(fv.concurrent.futures, "ProcessPoolExecutor", RecordingPool):
-                offs, complete, incomplete = fv._scan_rpf_offsets(rpf, jobs=200)
+                offs, complete, incomplete = fv._scan_arc_offsets(arc, jobs=200)
         self.assertEqual((offs, complete, incomplete), ([], 0, 0))
         self.assertEqual(seen, [61])
 

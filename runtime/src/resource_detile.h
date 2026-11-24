@@ -5,7 +5,7 @@
 // Resources created through Xbox slot 76 carry layout 0x101 (kXboxTiledLayout).
 // The data layout inside each 64 KiB tile is GFX10 SW_64KB_D (Mesa addrlib GFX10_SW_64K_D_RBPLUS_PATINFO):
 // 64 KiB macro-blocks are laid out in row-major order across the surface, and intra-tile coordinates (x, y)
-// are swizzled into byte offsets via bit-permutation equations matching RDNA2 / Xbox Series hardware.
+// are swizzled into byte offsets via bit-permutation equations matching RDNA2 / target console hardware.
 //
 // Independent X and Y coordinate bit mappings permit O(1) intra-tile offset resolution via compile-time
 // lookup tables (lut_x[x % tile_w] | lut_y[y % tile_h]). No Windows or Vulkan dependency.
@@ -21,7 +21,7 @@
 #include <limits>
 #include <span>
 
-namespace leonida {
+namespace palmetto {
 
 // The Xbox tiled layout word (device slot 76, docs/d3d12_vulkan.md section 4.2).
 inline constexpr std::uint32_t xbox_tiled_layout = 0x101;
@@ -291,4 +291,4 @@ inline bool tile_surface_64k(std::span<const std::byte> linear, std::span<std::b
     }
 }
 
-}  // namespace leonida
+}  // namespace palmetto

@@ -33,9 +33,9 @@ class FirstLookExitTest(unittest.TestCase):
             )
             compile_loader = (
                 "$ErrorActionPreference = 'Stop'; "
-                "Add-Type -OutputAssembly gta6rt.exe -OutputType ConsoleApplication -TypeDefinition @'\n"
+                "Add-Type -OutputAssembly palmetto.exe -OutputType ConsoleApplication -TypeDefinition @'\n"
                 "public class Loader { public static int Main() {\n"
-                "    int code = int.Parse(System.Environment.GetEnvironmentVariable(\"LEONIDA_TEST_LOADER_EXIT\"));\n"
+                "    int code = int.Parse(System.Environment.GetEnvironmentVariable(\"PALMETTO_TEST_LOADER_EXIT\"));\n"
                 "    var dir = new System.IO.DirectoryInfo(System.AppDomain.CurrentDomain.BaseDirectory);\n"
                 "    (code == 0 ? System.Console.Out : System.Console.Error).WriteLine(\"synthetic dry run from \" + dir.Name);\n"
                 "    return code;\n"
@@ -45,10 +45,10 @@ class FirstLookExitTest(unittest.TestCase):
             # Keep Core's modules out of Windows PowerShell's search path when Python was started from pwsh.
             env["PSModulePath"] = str(Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/Modules")
             subprocess.run([*POWERSHELL, "-Command", compile_loader], cwd=scripts, env=env, check=True, timeout=30)
-            fixture = scripts / "gta6rt.exe"
+            fixture = scripts / "palmetto.exe"
             (scripts / "build_runtime.ps1").write_text(
-                'Copy-Item "$PSScriptRoot/gta6rt.exe" "$PSScriptRoot/../runtime/build/gta6rt.exe"\n'
-                'New-Item -ItemType File -Force "$PSScriptRoot/../runtime/build/gta6rt_tls_host.dll" | Out-Null\n'
+                'Copy-Item "$PSScriptRoot/palmetto.exe" "$PSScriptRoot/../runtime/build/palmetto.exe"\n'
+                'New-Item -ItemType File -Force "$PSScriptRoot/../runtime/build/palmetto_tls_host.dll" | Out-Null\n'
                 'Set-Content "$PSScriptRoot/built.txt" built\n', encoding="utf-8", newline="\n",
             )
             source = root / "runtime" / "src" / "loader.cpp"
@@ -59,8 +59,8 @@ class FirstLookExitTest(unittest.TestCase):
             cmake.write_text(
                 '@echo off\nset "cfg=%~6"\nif not defined cfg set "cfg=Debug"\n'
                 'if not exist "%~2\\%cfg%" mkdir "%~2\\%cfg%"\n'
-                'copy /y "%~dp0gta6rt.exe" "%~2\\%cfg%\\gta6rt.exe" >nul\n'
-                'type nul > "%~2\\%cfg%\\gta6rt_tls_host.dll"\n'
+                'copy /y "%~dp0palmetto.exe" "%~2\\%cfg%\\palmetto.exe" >nul\n'
+                'type nul > "%~2\\%cfg%\\palmetto_tls_host.dll"\n'
                 'echo %cfg% > "%~dp0built.txt"\n', encoding="ascii",
             )
             vs_configs = {
@@ -94,11 +94,11 @@ class FirstLookExitTest(unittest.TestCase):
                             f"CMAKE_CONFIGURATION_TYPES:STRING={vs_configs[layout]}\n", encoding="utf-8",
                         )
                     for folder in folders:
-                        loader = build / folder / "gta6rt.exe"
+                        loader = build / folder / "palmetto.exe"
                         loader.parent.mkdir(exist_ok=True)
                         shutil.copyfile(fixture, loader)
                         if layout != "vs-missing-dll":
-                            loader.with_name("gta6rt_tls_host.dll").touch()
+                            loader.with_name("palmetto_tls_host.dll").touch()
                         if layout in ("stale-Release", "vs-stale-Release"):
                             older = source.stat().st_mtime - 3600
                             os.utime(loader, (older, older))
@@ -106,7 +106,7 @@ class FirstLookExitTest(unittest.TestCase):
                     image.write_bytes(b"MZ")
                     result = subprocess.run(
                         [*POWERSHELL, "-File", str(wrapper), "-Exe", str(image)],
-                        env={**env, "LEONIDA_TEST_LOADER_EXIT": str(code)}, capture_output=True, text=True, timeout=30,
+                        env={**env, "PALMETTO_TEST_LOADER_EXIT": str(code)}, capture_output=True, text=True, timeout=30,
                     )
                     report = root / "reports" / "exe" / image.stem
                     self.assertEqual(marker.exists(), should_build, result.stdout + result.stderr)

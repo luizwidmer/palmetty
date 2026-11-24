@@ -230,15 +230,15 @@ class TextureAssets(unittest.TestCase):
         self.assertNotEqual(updated, original)
         self.assertNotEqual(updated.read_bytes(), original.read_bytes())
 
-    @unittest.skipUnless(os.environ.get("RPF9DUMP_DLL"), "requires the built rpf9dump")
+    @unittest.skipUnless(os.environ.get("ARC9DUMP_DLL"), "requires the built arc9dump")
     def test_new_base_and_pack_pools(self):
-        dll = Path(os.environ["RPF9DUMP_DLL"]).resolve()
+        dll = Path(os.environ["ARC9DUMP_DLL"]).resolve()
         exe = dll.with_suffix(".exe" if os.name == "nt" else "")
         pack = self.game / "pack/story/data/pool.ttpf"
         pack.parent.mkdir(parents=True)
         _, linear, _ = build_bc1_bcpack_pool(self.pool)
         pack.write_bytes(self.pool.read_bytes())
-        with mock.patch.object(make_game, "rpf9dump", return_value=str(exe)):
+        with mock.patch.object(make_game, "arc9dump", return_value=str(exe)):
             self.build()
         for folder in (self.folder, self.work / "assets/ttpf_pack/story/pool"):
             row = json.loads((folder / "manifest.json").read_bytes())["Textures"][0]
@@ -396,7 +396,7 @@ class CompletePoolEarlyReturn(unittest.TestCase):
         manifest = {"BCPackPass": "v1-deadbeef", "Textures": [synthetic_row()]}
         with mock.patch.object(ttpf_assets, "publish") as publish, \
                 mock.patch.object(ttpf_assets.ttpf, "Pool") as pool:
-            self.assertEqual(ttpf_assets.complete_pool("missing.rpf", "/tmp/out", manifest, ("v1-deadbeef", None)),
+            self.assertEqual(ttpf_assets.complete_pool("missing.arc", "/tmp/out", manifest, ("v1-deadbeef", None)),
                              (0, 0))
         publish.assert_not_called()
         pool.assert_not_called()
@@ -405,7 +405,7 @@ class CompletePoolEarlyReturn(unittest.TestCase):
         manifest = {"BCPackPass": "v1-new",
                     "Textures": [synthetic_row(File="000001.dds", Mips=5, SourceMips=5)]}
         with mock.patch.object(ttpf_assets.ttpf, "Pool") as pool:
-            self.assertEqual(ttpf_assets.complete_pool("missing.rpf", "/tmp/out", manifest, ("v1-other", None)),
+            self.assertEqual(ttpf_assets.complete_pool("missing.arc", "/tmp/out", manifest, ("v1-other", None)),
                              (0, 0))
         pool.assert_not_called()
 

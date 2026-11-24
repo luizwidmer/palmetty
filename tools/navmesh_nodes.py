@@ -1,7 +1,7 @@
 """Count which navmesh polygon flags lie under the lane-graph nodes.
 
-The lane graph (tools/world_lights_paths.py, levels.rpf) gives every road node a world position. A navmesh tile
-(tools/navmesh_decode.py, navmeshes.rpf) gives polygons with two flag words whose bits are mostly unnamed. This
+The lane graph (tools/world_lights_paths.py, levels.arc) gives every road node a world position. A navmesh tile
+(tools/navmesh_decode.py, navmeshes.arc) gives polygons with two flag words whose bits are mostly unnamed. This
 tool puts the two together: for each node it finds the polygon of the node's 128 m tile that contains the node in
 plan view and is closest in height, and counts the bits of that polygon's `+0x18` and `+0x28` words. A polygon's
 height is the mean of its vertex heights, not the surface height under the node, so on a slope the two differ. Next
@@ -18,7 +18,7 @@ nodes far above or below every polygon.
 Only static tiles are used (header flag bit 2 clear); a dynamic tile has no place on the 128 m grid.
 
 Usage:
-    python -I navmesh_nodes.py <navmeshes.rpf> <levels.rpf> [--out summary.json] [--jobs N] [--max-dz METRES]
+    python -I navmesh_nodes.py <navmeshes.arc> <levels.arc> [--out summary.json] [--jobs N] [--max-dz METRES]
 
 The output is counts only: no position, name or payload is written.
 """
@@ -189,14 +189,14 @@ def starts_resource(b):
 
 
 def navmesh_resources(path):
-    """Yield the assembled bytes of every navmesh tile in an RPF archive (the walk of navmesh_decode)."""
+    """Yield the assembled bytes of every navmesh tile in an ARC archive (the walk of navmesh_decode)."""
     with open(path, "rb") as fh:
         size = os.fstat(fh.fileno()).st_size
         if size < 8:
-            raise ValueError("%s is %d bytes, too small for an RPF header" % (path, size))
+            raise ValueError("%s is %d bytes, too small for an ARC header" % (path, size))
         with mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
             if m[1:4] != b"FPR" or m[0:1] not in (b"7", b"8", b"9"):
-                raise ValueError("%s: not an RPF7/8/9 archive" % path)
+                raise ValueError("%s: not an ARC7/8/9 archive" % path)
             data_start = struct.unpack_from("<I", m, 4)[0]
             if not 8 <= data_start <= size:
                 raise ValueError("%s: the data area starts at %d, outside the %d-byte file" % (path, data_start, size))
@@ -222,7 +222,7 @@ def navmesh_resources(path):
 
 
 def node_positions(levels, jobs=1):
-    """(positions, nodes read): the finite lane-graph node positions of levels.rpf."""
+    """(positions, nodes read): the finite lane-graph node positions of levels.arc."""
     total = wlp.scan(levels, jobs)
     read = [n["position"] for part in total["nodes"] for n in part]
     return [tuple(p) for p in read if all(math.isfinite(v) for v in p)], len(read)
@@ -303,10 +303,10 @@ def out_problem(path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("navmeshes", help="navmeshes.rpf")
-    ap.add_argument("levels", help="levels.rpf (the lane graph)")
+    ap.add_argument("navmeshes", help="navmeshes.arc")
+    ap.add_argument("levels", help="levels.arc (the lane graph)")
     ap.add_argument("--out", help="summary JSON (default: stdout)")
-    ap.add_argument("--jobs", type=int, default=1, help="processes for the levels.rpf scan")
+    ap.add_argument("--jobs", type=int, default=1, help="processes for the levels.arc scan")
     ap.add_argument("--max-dz", type=float, default=3.0,
                     help="a node counts when its polygon is at most this many metres above or below it")
     a = ap.parse_args(argv)

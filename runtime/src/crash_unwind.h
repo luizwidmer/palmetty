@@ -1,7 +1,7 @@
-// Crash-time frame walk for the manually mapped Xbox Series image.
+// Crash-time frame walk for the manually mapped target console image.
 //
 // Why this exists: the runtime's exception trace (shims/startup_trace.h) names the faulting module+RVA and, with
-// LEONIDA_DUMP_REGS, some registers, but not the call chain. A clobbered callee-saved register cannot be attributed
+// PALMETTO_DUMP_REGS, some registers, but not the call chain. A clobbered callee-saved register cannot be attributed
 // to the frame that clobbered it from one PC; a stack walk that names every frame does. The mapped title is not an
 // HMODULE, so this walker is handed the image's base, size and own .pdata (RUNTIME_FUNCTION array) with set_image()
 // instead of looking them up in the process, and it searches that table itself before calling RtlVirtualUnwind.

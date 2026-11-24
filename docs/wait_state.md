@@ -8,7 +8,7 @@ invoked. Counts, RVAs, handle values and object types only; no game data, paths 
 
 ## 1. How the wait was measured
 
-`LEONIDA_WAIT_SAMPLE=<seconds,...>` (`runtime/src/main.cpp`, in the runtime itself so the title's own threads are
+`PALMETTO_WAIT_SAMPLE=<seconds,...>` (`runtime/src/main.cpp`, in the runtime itself so the title's own threads are
 sampled; `1` means 5,10,20,40,60). At each sample time a sampler thread:
 
 * snapshots every other thread of the process (Toolhelp32), `SuspendThread`/`GetThreadContext`, and records RIP, RSP,
@@ -22,13 +22,13 @@ sampled; `1` means 5,10,20,40,60). At each sample time a sampler thread:
 * scans the first two stack pages for return addresses inside the mapped image or a loaded module (shallow walk; every
   page is `VirtualQuery`d first, so a bad stack end is a skipped page, not a fault) and prints them as module+RVA.
 
-`LEONIDA_DSTORAGE_TRACE=1` (`runtime/shims/dstorage.cpp`) logs the first few of each queue call with the **title-side
+`PALMETTO_DSTORAGE_TRACE=1` (`runtime/shims/dstorage.cpp`) logs the first few of each queue call with the **title-side
 caller's module+RVA**, every entry the worker runs with its HRESULT, and periodic progress counters (requests, MiB,
 MiB/s). Both are off by default and change no behaviour.
 
 ## 2. What the samples show
 
-Thread counts and RIP-site histogram, one 200 s boot (`F:\leonida-work\boot-wait2`; the 150 s `boot-dscaller` and
+Thread counts and RIP-site histogram, one 200 s boot (`F:\palmetto-work\boot-wait2`; the 150 s `boot-dscaller` and
 `boot-dsprogress` agree):
 
 | Sample | Threads | Dominant RIP sites (counts) |
@@ -44,11 +44,11 @@ Translated to **named waits**, with the object types and the title-side frames t
 | Wait | Object | Title-side site (RVA) | Threads | What it is |
 |---|---|---|---|---|
 | `NtWaitForSingleObject` | **Event** handles `0x7A8, 0x7AC, ... 0x7C4` (one per thread) | `game+0x1F678F5` in a loop, started at `game+0x2215EA0` | 8-11 | the title's own worker pool: each worker waits on its own event, woken by work |
-| `NtWaitForMultipleObjects` | 2 objects: **Event** `0x2B4` + **Thread** `0x2C8` | host CRT frames (`ucrtbase+0x3D6AE <- ntdll+0x17FE00 ...`), start `gta6rt.exe+0x1856B` | 10-11 | CRT thread start/join wait of threads we create for the title; ordinary |
+| `NtWaitForMultipleObjects` | 2 objects: **Event** `0x2B4` + **Thread** `0x2C8` | host CRT frames (`ucrtbase+0x3D6AE <- ntdll+0x17FE00 ...`), start `palmetto.exe+0x1856B` | 10-11 | CRT thread start/join wait of threads we create for the title; ordinary |
 | `NtWaitForAlertByThreadId` | - | - | 16-23 | Windows thread-pool / condition-variable waits (wait-on-address), idle workers |
 | `NtWaitForWorkViaWorkerFactory` | - | - | 5-8 | Windows thread pool workers idle, waiting for work |
 | `NtWaitForSingleObject` | **Semaphore** `0x798` | `game+0x55E8B2A` (start `game+0x55E8B00`), frames `MMDevAPI.DLL+0x436D0` | 1 | the audio device's render thread waiting for the next buffer |
-| `NtDelayExecution` | - | `game+0x2215EA0` workers; our runtime thread `gta6rt.exe+0x2049CB` | 2-3 | timed sleeps in pool loops / runtime pacing |
+| `NtDelayExecution` | - | `game+0x2215EA0` workers; our runtime thread `palmetto.exe+0x2049CB` | 2-3 | timed sleeps in pool loops / runtime pacing |
 | `win32u` waits | window objects | - | 2 | the host message loop |
 
 Transient busy title code appears in single samples (`game+0x4F657F1` at 10 s, the NVIDIA shader compiler threads at
@@ -59,7 +59,7 @@ worker-pool events (8-11), the CRT thread start/join Event+Thread pair (10-11), 
 
 ## 3. The DirectStorage hypothesis, tested: no signal or event is missing
 
-`LEONIDA_DSTORAGE_TRACE=1` over 150 s (`F:\leonida-work\boot-dscaller`) shows the whole queue traffic:
+`PALMETTO_DSTORAGE_TRACE=1` over 150 s (`F:\palmetto-work\boot-dscaller`) shows the whole queue traffic:
 
 * **Requests:** `file -> memory`, `zlib=1`, `bcpack=0`, `swizzle=0`, ~17.8-24 KiB source and 64 KiB destination each.
   The 64 KiB destinations are ordinary process-heap addresses (e.g. `0x20ED6BFB2A0`-style, not a title-page VA).
@@ -103,11 +103,11 @@ order:
 
 ## 6. Instrumentation added (all env-gated, no behaviour change)
 
-`runtime/src/main.cpp`: `LEONIDA_WAIT_SAMPLE` sampler as described in section 1 (thread snapshot, RIP naming, object
-types, shallow stack, per-sample site histogram and wait detail). `runtime/shims/dstorage.cpp`: `LEONIDA_DSTORAGE_TRACE`
+`runtime/src/main.cpp`: `PALMETTO_WAIT_SAMPLE` sampler as described in section 1 (thread snapshot, RIP naming, object
+types, shallow stack, per-sample site histogram and wait detail). `runtime/shims/dstorage.cpp`: `PALMETTO_DSTORAGE_TRACE`
 per-call trace with caller RVAs, per-entry completion HRESULTs, and periodic request/MiB/MiB/s progress counters; no
 queue semantics changed.
 
-Measured boots: `F:\leonida-work\boot-waits`, `boot-dstrace`, `boot-dsprogress`, `boot-wait2` (200 s with samples at
+Measured boots: `F:\palmetto-work\boot-waits`, `boot-dstrace`, `boot-dsprogress`, `boot-wait2` (200 s with samples at
 10/30/60/120/180 s), `boot-dscaller`. All ALIVE to their timeout, 0 exceptions, 0 device-lost, 0 failed `Close`,
 0 refused submits.

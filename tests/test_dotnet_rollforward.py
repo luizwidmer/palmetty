@@ -34,8 +34,8 @@ def property_values(path, name):
 class RollForwardTest(unittest.TestCase):
     def test_the_projects_are_found(self):
         names = {os.path.basename(p) for p in project_files()}
-        self.assertIn("rpf9dump.csproj", names)
-        self.assertIn("Rpf9DumpDiagnostics.csproj", names)
+        self.assertIn("arc9dump.csproj", names)
+        self.assertIn("Arc9DumpDiagnostics.csproj", names)
 
     def test_every_executable_project_rolls_forward(self):
         checked = 0

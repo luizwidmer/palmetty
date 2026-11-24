@@ -4,7 +4,7 @@
 backend. Nothing here quotes image bytes, package paths, shader bytes or extracted tables: call counts, close codes,
 RVAs, descriptor handles and the project's own wording only.
 
-Predecessor: [list_lifecycle.md](list_lifecycle.md) section 5 (the two calls bisected out with `LEONIDA_XS_LIST_MUTE`
+Predecessor: [list_lifecycle.md](list_lifecycle.md) section 5 (the two calls bisected out with `PALMETTO_XS_LIST_MUTE`
 and the measurement the next step needed). This page records the arguments of both calls, the conversion each one got
 in `runtime/shims/d3d12_xs_device.cpp`, what is refused instead, and the boot outcome with both converted and no mute.
 
@@ -24,7 +24,7 @@ honest PC encoding or a refusal.
 
 ## 2. How the arguments were measured
 
-One environment-gated probe in the proxy, off by default (`LEONIDA_XS_CLEAR_BARRIER_PROBE=1`), prints in one boot,
+One environment-gated probe in the proxy, off by default (`PALMETTO_XS_CLEAR_BARRIER_PROBE=1`), prints in one boot,
 capped:
 
 * for console slot 52: the four arguments (`handle`, colour pointer, `NumRects`, `pRects`), the colour values, and the
@@ -147,9 +147,9 @@ recorded it.
 
 ## 6. Boot outcome
 
-Boot environment as before: retail image, shader corpus, Vulkan backend, `LEONIDA_SKIP_INT3=1`,
-`LEONIDA_SEED_GLOBAL=75DF268:D8`; one boot at a time, 60 s timeout, a boot runs to the timeout. All three runs are
-the same binary; the third is the same-build control with `LEONIDA_XS_LIST_MUTE=146,52`, which restores the old
+Boot environment as before: retail image, shader corpus, Vulkan backend, `PALMETTO_SKIP_INT3=1`,
+`PALMETTO_SEED_GLOBAL=75DF268:D8`; one boot at a time, 60 s timeout, a boot runs to the timeout. All three runs are
+the same binary; the third is the same-build control with `PALMETTO_XS_LIST_MUTE=146,52`, which restores the old
 "recording real, both calls dropped" behaviour for comparison.
 
 | measurement (60 s) | lifecycle only, unmuted (before this page) | both converted, no mutes | same-build control, both muted |
@@ -188,11 +188,11 @@ list at GCL7 records the groups a forwarded `Barrier` is given. `check_console_c
 | a clear of a slot created from `pResource = 0` is not forwarded; the null capture is what the mock wrote | the measured null-view no-op |
 | a clear of a slot created from a real resource is forwarded with the same CPU handle and colour pointer | real clears still record |
 | a clear of an unknown handle, and of a handle created from a real resource whose capture was emptied, are not forwarded | the other two refusal reasons |
-| `static_assert`s tie the proxy's five-word capture mirror to `leonida::TargetView` in `runtime/src/command_list.h` | the mirror cannot drift |
+| `static_assert`s tie the proxy's five-word capture mirror to `palmetto::TargetView` in `runtime/src/command_list.h` | the mirror cannot drift |
 
 `xs_proxy_mock_test` passes (`PASS (9 allocations refused on purpose)`); `crash_unwind_test` (54 checks),
 `graphics_record_test` (101) and `unimplemented_policy_test` (98) still pass; `d3d12_fence_timing_test` remains the
-known pre-existing failure (0xC0000005). Gates: `build_gta6rt.cmd` -> `GTA6RT_OK`, `build_tests.cmd` -> `TESTS_BUILT`.
+known pre-existing failure (0xC0000005). Gates: `build_palmetto.cmd` -> `PALMETTO_OK`, `build_tests.cmd` -> `TESTS_BUILT`.
 
 ## 8. Next blocker
 
@@ -208,6 +208,6 @@ back buffer, not another recording call.
 
 * `runtime/shims/d3d12_xs_device.cpp`: `translate_console_barrier_groups` and `translate_console_clear` (both run
   inside `list_slot`); the destination ring filled by device slot 20; the probe switch
-  `LEONIDA_XS_CLEAR_BARRIER_PROBE` (off by default).
+  `PALMETTO_XS_CLEAR_BARRIER_PROBE` (off by default).
 * `runtime/test/xs_proxy_mock_test.cpp`: the mock capture writer, the barrier-group recording, the assertions above.
 * This page.

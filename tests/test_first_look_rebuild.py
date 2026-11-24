@@ -2,7 +2,7 @@
 
     python -I tests/test_first_look_rebuild.py
 
-A gta6rt.exe from before a pull still runs, but its dry run reports the old shim table: the day-one import to-do list
+A palmetto.exe from before a pull still runs, but its dry run reports the old shim table: the day-one import to-do list
 would be wrong without any error. The script used to build the loader only when it was missing. No game files.
 """
 import os
@@ -40,16 +40,16 @@ EXE_CHECKLIST_STUB = "import sys\n"
 # The build script leaves a marker; the loader is replaced by an alias that echoes its arguments.
 BUILD_STUB = r"""
 Set-Content -LiteralPath (Join-Path $PSScriptRoot 'built.txt') -Value 'built'
-if ($env:LEONIDA_TEST_INCOMPLETE_RUNTIME -ne '1') {
+if ($env:PALMETTO_TEST_INCOMPLETE_RUNTIME -ne '1') {
     $build = Join-Path (Split-Path $PSScriptRoot -Parent) 'runtime\build'
-    foreach ($name in 'gta6rt.exe', 'gta6rt_tls_host.dll') {
+    foreach ($name in 'palmetto.exe', 'palmetto_tls_host.dll') {
         New-Item -ItemType File -Path (Join-Path $build $name) -Force | Out-Null
     }
 }
 """
 RUN = r"""
 $ErrorActionPreference = 'Stop'
-Set-Alias -Name (Join-Path $PWD 'runtime\build\gta6rt.exe') -Value (Join-Path $PWD 'loader.cmd')
+Set-Alias -Name (Join-Path $PWD 'runtime\build\palmetto.exe') -Value (Join-Path $PWD 'loader.cmd')
 & .\scripts\first_look.ps1 -Exe (Join-Path $PWD 'fixture.exe')
 """
 
@@ -69,11 +69,11 @@ class FirstLookRebuildTest(unittest.TestCase):
             (root / "tools" / "exe_checklist.py").write_text(EXE_CHECKLIST_STUB, encoding="utf-8", newline="\n")
             (root / "fixture.exe").write_bytes(b"MZ")
             (root / "loader.cmd").write_text("@echo off\necho %*\nexit /b 0\n", encoding="ascii")
-            loader = root / "runtime" / "build" / "gta6rt.exe"
+            loader = root / "runtime" / "build" / "palmetto.exe"
             if cache is not None:
                 (loader.parent / "CMakeCache.txt").write_text(cache, encoding="utf-8")
             source = root / "runtime" / "src" / "pe_loader.cpp"
-            tls = loader.with_name("gta6rt_tls_host.dll")
+            tls = loader.with_name("palmetto_tls_host.dll")
             loader.write_bytes(b"")
             tls.touch()
             source.write_text("// source\n", encoding="utf-8")
@@ -85,7 +85,7 @@ class FirstLookRebuildTest(unittest.TestCase):
                 loader.with_name(name).unlink()
             env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
             env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
-            env["LEONIDA_TEST_INCOMPLETE_RUNTIME"] = "1" if incomplete_build else "0"
+            env["PALMETTO_TEST_INCOMPLETE_RUNTIME"] = "1" if incomplete_build else "0"
             run = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                                   "-Command", RUN], cwd=root, env=env, capture_output=True, text=True, timeout=60)
             dry_run = (root / "reports" / "exe" / "fixture" / "dryrun.txt").is_file()
@@ -105,7 +105,7 @@ class FirstLookRebuildTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
     def test_a_missing_runtime_file_is_rebuilt(self):
-        for name in ("gta6rt.exe", "gta6rt_tls_host.dll"):
+        for name in ("palmetto.exe", "palmetto_tls_host.dll"):
             with self.subTest(name=name):
                 built, dry_run, code, out = self.run_case(missing=(name,))
                 self.assertTrue(built, out)
@@ -113,12 +113,12 @@ class FirstLookRebuildTest(unittest.TestCase):
                 self.assertEqual(code, 0, out)
 
     def test_an_incomplete_build_stops_before_the_dry_run(self):
-        built, dry_run, code, out = self.run_case(missing=("gta6rt_tls_host.dll",), incomplete_build=True)
+        built, dry_run, code, out = self.run_case(missing=("palmetto_tls_host.dll",), incomplete_build=True)
         self.assertTrue(built, out)
         self.assertFalse(dry_run, out)
         self.assertNotEqual(code, 0, out)
         self.assertIn("runtime build did not produce", out)
-        self.assertIn("gta6rt_tls_host.dll", out)
+        self.assertIn("palmetto_tls_host.dll", out)
 
     def test_incomplete_visual_studio_cache_names_the_missing_command(self):
         generator = "CMAKE_GENERATOR:INTERNAL=Visual Studio 17 2022\n"

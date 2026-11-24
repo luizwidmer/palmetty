@@ -1,15 +1,15 @@
 """Measure the vertex skin streams (joint indices and weights) of recovered drawable models (ASSET-12).
 
 Rigged models cannot be exported with their skeleton until the joint-index and skin-weight layout is
-known. This tool walks every drawable resource that carves out of an RPF9 archive without its (encrypted)
+known. This tool walks every drawable resource that carves out of an ARC9 archive without its (encrypted)
 table of contents — drawable dictionaries, fragments and standalone drawables — reads each geometry's FVF
 semantic table, classifies the skin streams and validates the decoded bytes against the model's own bone
 count. docs/character_skeleton.md carries the measured tables; no package data is stored or emitted.
 
-Resource shape (measured; the same walk rpf9-explorer's RageModelDecoder uses, pinned in third_party/):
+Resource shape (measured; the same walk arc9-explorer's RageModelDecoder uses, pinned in third_party/):
 
     system page      0x50000000-based pointers; a resource starts at a 4096-aligned offset + 16 that is
-                     preceded by 16 zero bytes and a zlib header (rpf9-explorer's candidate scan)
+                     preceded by 16 zero bytes and a zlib header (arc9-explorer's candidate scan)
     page directory   +0x08 -> {+0x08 systemPages, +0x09 graphicsPages}; one zlib stream per page, system
                      pages first, then graphics pages (0x60000000-based pointers)
     drawable         LOD pointer fields +80..+104 -> {+0x08 model count u16} -> model pointer array
@@ -33,7 +33,7 @@ Skin semantics verified from the bytes (not from format names):
                      range-checked only where the weight is non-zero.
 
 Usage:
-    python -I tools/skin_streams.py <archive.rpf> [...] [--sample N] [--json out.json]
+    python -I tools/skin_streams.py <archive.arc> [...] [--sample N] [--json out.json]
 """
 import argparse
 import json
@@ -56,7 +56,7 @@ ZHDR = re.compile(rb"\x78[\x01\x5e\x9c\xda]")
 # FVF format byte -> (name, element bytes). Anchored on entries whose decoding is verified against
 # package bytes: positions (12/6 float3, 8/16 quantized), UVs (4/38 snorm16 pairs), weights (4/28, rows
 # sum to 255), bone indices (4/30, values below the bone count), rigid 16-bit indices (2/57, the format
-# breadbbbb/rpf9-explorer#10 reads). Unverified format bytes fall back to the element size alone.
+# breadbbbb/arc9-explorer#10 reads). Unverified format bytes fall back to the element size alone.
 FORMATS = {
     2: ("R32G32B32A32_FLOAT", 16),
     3: ("R32G32B32A32_UINT", 16),
@@ -462,7 +462,7 @@ def same_output_path(first, second):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("inputs", nargs="+", help="RPF9 archives to scan")
+    ap.add_argument("inputs", nargs="+", help="ARC9 archives to scan")
     ap.add_argument("--sample", type=int, default=64,
                     help="meshes validated per layout per archive (the census covers every mesh)")
     ap.add_argument("--json", help="write the full tallies to this file")

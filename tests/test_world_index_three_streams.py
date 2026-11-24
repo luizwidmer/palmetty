@@ -1,4 +1,4 @@
-"""world_index.scan_rpf joining a resource stored as three zlib streams (synthetic bytes only).
+"""world_index.scan_arc joining a resource stored as three zlib streams (synthetic bytes only).
 
     python -I tests/test_world_index_three_streams.py
 """
@@ -9,11 +9,11 @@ import unittest
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_world_index import WI, make_resource, make_rpf_streams  # noqa: E402
+from test_world_index import WI, make_resource, make_arc_streams  # noqa: E402
 
 
 def stream_ends(parts, start=0x40):
-    """(start, end) of each compressed part as make_rpf_streams lays them out."""
+    """(start, end) of each compressed part as make_arc_streams lays them out."""
     out, pos = [], start
     for part in parts:
         pos = (pos + 15) & ~15
@@ -51,12 +51,12 @@ class ThreeStreamJoinTest(unittest.TestCase):
         # lengths", rounded up to 16, lands inside the second stream instead of at the third.
         parts, spans = padded_split(blob)
         self.assertIsNotNone(parts, "no split with 16 bytes of padding under this zlib")
-        archive = make_rpf_streams(parts)
+        archive = make_arc_streams(parts)
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "three.rpf")
+            path = os.path.join(tmp, "three.arc")
             with open(path, "wb") as f:
                 f.write(archive)
-            rows, stats = WI.scan_rpf(path)
+            rows, stats = WI.scan_arc(path)
         self.assertEqual(stats["streams"], 3)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["size"], len(blob))

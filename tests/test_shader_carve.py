@@ -5,7 +5,7 @@
 Validates tools/shader_carve.py without touching game files or proprietary assets:
 - DXBC container chunk table parsing, byte offset calculation, and chunk boundary validation
 - Shader model version packing and stage mapping (including unknown stage fallback)
-- RPF9 entry regex marker detection, name length/character constraints, and stored-size backreference
+- ARC9 entry regex marker detection, name length/character constraints, and stored-size backreference
 - Candidate size filtering, raw deflate decompression error handling, and container integrity checks
 - End-to-end archive carving, duplicate variant naming, filename character sanitization, and index.json output
 """
@@ -57,10 +57,10 @@ def compress_raw_deflate(data: bytes) -> bytes:
     return compressor.compress(data) + compressor.flush()
 
 
-def make_rpf_entry(name: str, kind: int, uncompressed_data: bytes, entry_id: int = 1,
+def make_arc_entry(name: str, kind: int, uncompressed_data: bytes, entry_id: int = 1,
                    compressed_override: bytes = None, stored_override: int = None,
                    size_override: int = None, mismatch_backref: bool = False) -> bytes:
-    """Build a synthetic RPF entry matching shader_carve.ENTRY regex."""
+    """Build a synthetic ARC entry matching shader_carve.ENTRY regex."""
     compressed = compress_raw_deflate(uncompressed_data) if compressed_override is None else compressed_override
     stored = len(compressed) if stored_override is None else stored_override
     size = len(uncompressed_data) if size_override is None else size_override
@@ -184,7 +184,7 @@ class ShaderModelParsingTest(unittest.TestCase):
 
 class EntryMarkerRegexTest(unittest.TestCase):
     def test_valid_entry_pattern_matching(self):
-        entry = make_rpf_entry("valid_name", 2, b"DXBC" + bytes(range(40)), entry_id=100)
+        entry = make_arc_entry("valid_name", 2, b"DXBC" + bytes(range(40)), entry_id=100)
         match = shader_carve.ENTRY.search(entry)
         self.assertIsNotNone(match)
         self.assertEqual(match.group(1), b"valid_name")
@@ -193,46 +193,46 @@ class EntryMarkerRegexTest(unittest.TestCase):
 
     def test_name_length_boundaries(self):
         # 2 chars: too short (regex requires 3..200)
-        short_entry = make_rpf_entry("ab", 1, b"DXBC" + bytes(range(40)))
+        short_entry = make_arc_entry("ab", 1, b"DXBC" + bytes(range(40)))
         self.assertIsNone(shader_carve.ENTRY.match(short_entry))
 
         # 3 chars: minimum valid length
-        min_entry = make_rpf_entry("abc", 1, b"DXBC" + bytes(range(40)))
+        min_entry = make_arc_entry("abc", 1, b"DXBC" + bytes(range(40)))
         self.assertIsNotNone(shader_carve.ENTRY.match(min_entry))
 
         # 200 chars: maximum valid length
         max_name = "n" * 200
-        max_entry = make_rpf_entry(max_name, 1, b"DXBC" + bytes(range(40)))
+        max_entry = make_arc_entry(max_name, 1, b"DXBC" + bytes(range(40)))
         self.assertIsNotNone(shader_carve.ENTRY.match(max_entry))
 
         # 201 chars: exceeding upper limit of 200 printable characters
         toolong_name = "n" * 201
-        toolong_entry = make_rpf_entry(toolong_name, 1, b"DXBC" + bytes(range(40)))
+        toolong_entry = make_arc_entry(toolong_name, 1, b"DXBC" + bytes(range(40)))
         self.assertIsNone(shader_carve.ENTRY.match(toolong_entry))
 
     def test_name_character_restrictions(self):
         # Spaces are not in [\x21-\x7e]
-        space_entry = make_rpf_entry("fo ba", 1, b"DXBC" + bytes(range(40)))
+        space_entry = make_arc_entry("fo ba", 1, b"DXBC" + bytes(range(40)))
         self.assertIsNone(shader_carve.ENTRY.search(space_entry))
 
         # Control characters are rejected
-        ctrl_entry = make_rpf_entry("f\x01b", 1, b"DXBC" + bytes(range(40)))
+        ctrl_entry = make_arc_entry("f\x01b", 1, b"DXBC" + bytes(range(40)))
         self.assertIsNone(shader_carve.ENTRY.search(ctrl_entry))
 
         # Non-ASCII characters (> 0x7e) are rejected
-        high_entry = make_rpf_entry("f\x80b", 1, b"DXBC" + bytes(range(40)))
+        high_entry = make_arc_entry("f\x80b", 1, b"DXBC" + bytes(range(40)))
         self.assertIsNone(shader_carve.ENTRY.search(high_entry))
 
     def test_stored_size_backreference_enforcement(self):
-        valid = make_rpf_entry("test_shader", 1, b"DXBC" + bytes(range(40)), mismatch_backref=False)
+        valid = make_arc_entry("test_shader", 1, b"DXBC" + bytes(range(40)), mismatch_backref=False)
         self.assertIsNotNone(shader_carve.ENTRY.search(valid))
 
-        invalid = make_rpf_entry("test_shader", 1, b"DXBC" + bytes(range(40)), mismatch_backref=True)
+        invalid = make_arc_entry("test_shader", 1, b"DXBC" + bytes(range(40)), mismatch_backref=True)
         self.assertIsNone(shader_carve.ENTRY.search(invalid))
 
     def test_stream_scanning_multiple_entries(self):
-        entry1 = make_rpf_entry("shader_one", 1, b"DXBC" + bytes(range(40)))
-        entry2 = make_rpf_entry("shader_two", 2, b"DXBC" + bytes(range(50)))
+        entry1 = make_arc_entry("shader_one", 1, b"DXBC" + bytes(range(40)))
+        entry2 = make_arc_entry("shader_two", 2, b"DXBC" + bytes(range(50)))
         stream = entry1 + entry2
 
         matches = list(shader_carve.ENTRY.finditer(stream))
@@ -280,7 +280,7 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = self.tmp.name
-        self.archive = os.path.join(self.dir, "test_shaders.rpf")
+        self.archive = os.path.join(self.dir, "test_shaders.arc")
         self.out = os.path.join(self.dir, "out")
 
     def tearDown(self):
@@ -297,30 +297,30 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
         # 1. Valid vs shader with DXIL and PRIV chunks
         dxil_vs = make_dxil_payload(0x65, 1, 40)
         dxbc_vs = make_dxbc([(b"DXIL", dxil_vs), (b"PRIV", b"XBOX_PRIV_DATA_VS")])
-        entry_vs = make_rpf_entry("vs_main", 1, dxbc_vs, entry_id=1)
+        entry_vs = make_arc_entry("vs_main", 1, dxbc_vs, entry_id=1)
 
         # 2. Valid ps shader with DXIL chunk
         dxil_ps = make_dxil_payload(0x66, 0, 48)
         dxbc_ps = make_dxbc([(b"DXIL", dxil_ps)])
-        entry_ps = make_rpf_entry("ps_main", 0, dxbc_ps, entry_id=2)
+        entry_ps = make_arc_entry("ps_main", 0, dxbc_ps, entry_id=2)
 
         # 3. Duplicate variant 1 of ps_main
-        entry_ps_var1 = make_rpf_entry("ps_main", 0, dxbc_ps, entry_id=3)
+        entry_ps_var1 = make_arc_entry("ps_main", 0, dxbc_ps, entry_id=3)
 
         # 4. Duplicate variant 2 of ps_main
-        entry_ps_var2 = make_rpf_entry("ps_main", 0, dxbc_ps, entry_id=4)
+        entry_ps_var2 = make_arc_entry("ps_main", 0, dxbc_ps, entry_id=4)
 
         # 5. Valid shader with special characters in name that need sanitization
         dxil_gs = make_dxil_payload(0x60, 2, 40)
         dxbc_gs = make_dxbc([(b"DXIL", dxil_gs)])
-        entry_special = make_rpf_entry("folder/sub:name?light*test", 2, dxbc_gs, entry_id=5)
+        entry_special = make_arc_entry("folder/sub:name?light*test", 2, dxbc_gs, entry_id=5)
 
         # 6. Valid container without DXIL chunk (PRIV only)
         dxbc_nodxil = make_dxbc([(b"PRIV", b"ONLY_PRIV_CHUNK_PAYLOAD_HERE")])
-        entry_nodxil = make_rpf_entry("priv_only_shader", 5, dxbc_nodxil, entry_id=6)
+        entry_nodxil = make_arc_entry("priv_only_shader", 5, dxbc_nodxil, entry_id=6)
 
         # Candidate to reject 1: corrupt deflate stream
-        bad_deflate_entry = make_rpf_entry(
+        bad_deflate_entry = make_arc_entry(
             "corrupt_deflate",
             0,
             b"DXBC" + bytes(range(40)),
@@ -332,11 +332,11 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
 
         # Candidate to reject 2: valid deflate, but magic is not DXBC
         bad_magic_raw = b"NOPE" + bytes(range(50))
-        bad_magic_entry = make_rpf_entry("bad_magic_tag", 0, bad_magic_raw, entry_id=8)
+        bad_magic_entry = make_arc_entry("bad_magic_tag", 0, bad_magic_raw, entry_id=8)
 
         # Candidate to reject 3: decompressed length does not match declared size
         bad_size_raw = b"DXBC" + bytes(range(50))
-        bad_size_entry = make_rpf_entry(
+        bad_size_entry = make_arc_entry(
             "bad_size_entry",
             0,
             bad_size_raw,
@@ -345,7 +345,7 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
         )
 
         # Candidate to skip: stored <= 16 (silently skipped by bounds check)
-        skip_stored_entry = make_rpf_entry(
+        skip_stored_entry = make_arc_entry(
             "skip_low_stored",
             0,
             b"DXBC" + bytes(range(40)),
@@ -355,7 +355,7 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
         )
 
         # Candidate to skip: size <= 32 (silently skipped by bounds check)
-        skip_size_entry = make_rpf_entry(
+        skip_size_entry = make_arc_entry(
             "skip_low_size",
             0,
             b"DXBC" + bytes(range(40)),
@@ -447,7 +447,7 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
         compressor = zlib.compressobj(wbits=-15)
         compressed = compressor.compress(dxbc) + compressor.flush(zlib.Z_SYNC_FLUSH)
         with open(self.archive, "wb") as f:
-            f.write(make_rpf_entry("synthetic", 1, dxbc, compressed_override=compressed))
+            f.write(make_arc_entry("synthetic", 1, dxbc, compressed_override=compressed))
 
         res = self.run_carve(self.archive, self.out)
         self.assertEqual(res.returncode, 1, res.stderr)
@@ -458,7 +458,7 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
     def test_empty_carve_preserves_an_existing_index(self):
         dxbc = make_dxbc([(b"PRIV", bytes(range(32)))])
         with open(self.archive, "wb") as f:
-            f.write(make_rpf_entry("valid", 1, dxbc))
+            f.write(make_arc_entry("valid", 1, dxbc))
         initial = self.run_carve(self.archive, self.out)
         self.assertEqual(initial.returncode, 0, initial.stderr)
         index_path = os.path.join(self.out, "index.json")
@@ -490,7 +490,7 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
                    ("short_payload", short_payload), ("short_dxil", short_dxil), ("valid", valid)]
         with open(self.archive, "wb") as f:
             for name, data in entries:
-                f.write(make_rpf_entry(name, 1, data))
+                f.write(make_arc_entry(name, 1, data))
 
         res = self.run_carve(self.archive, self.out)
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -500,14 +500,14 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.out)), ["index.json", "valid.dxbc"])
 
     def test_nonexistent_archive_reports_error(self):
-        missing = os.path.join(self.dir, "missing.rpf")
+        missing = os.path.join(self.dir, "missing.arc")
         res = self.run_carve(missing, self.out)
         self.assertNotEqual(res.returncode, 0)
 
     def test_bad_inputs_are_usage_errors_and_leave_no_output_folder(self):
-        empty = os.path.join(self.dir, "empty.rpf")
+        empty = os.path.join(self.dir, "empty.arc")
         open(empty, "wb").close()
-        cases = ((os.path.join(self.dir, "missing.rpf"), "is not a file"),
+        cases = ((os.path.join(self.dir, "missing.arc"), "is not a file"),
                  (self.dir, "is not a file"),
                  (empty, "is empty"))
         for archive, message in cases:
@@ -519,7 +519,7 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
 
         dxbc = make_dxbc([(b"PRIV", bytes(range(32)))])
         with open(self.archive, "wb") as f:
-            f.write(make_rpf_entry("valid", 1, dxbc))
+            f.write(make_arc_entry("valid", 1, dxbc))
         out_file = os.path.join(self.dir, "out_file")
         with open(out_file, "wb") as f:
             f.write(b"x")
@@ -531,7 +531,7 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
     def test_output_under_a_regular_file_is_one_line_error(self):
         dxbc = make_dxbc([(b"PRIV", bytes(range(32)))])
         with open(self.archive, "wb") as f:
-            f.write(make_rpf_entry("valid", 1, dxbc))
+            f.write(make_arc_entry("valid", 1, dxbc))
         blocker = os.path.join(self.dir, "blocker")
         with open(blocker, "wb") as f:
             f.write(b"x")
@@ -545,7 +545,7 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
     def test_carve_preserves_existing_index_temp_sibling(self):
         dxbc = make_dxbc([(b"PRIV", bytes(range(32)))])
         with open(self.archive, "wb") as f:
-            f.write(make_rpf_entry("valid", 1, dxbc))
+            f.write(make_arc_entry("valid", 1, dxbc))
         os.mkdir(self.out)
         sibling = os.path.join(self.out, "index.json.tmp")
         with open(sibling, "w", encoding="utf-8") as f:
@@ -563,7 +563,7 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
     def test_main_closes_mmap_on_exit(self):
         dxbc = make_dxbc([(b"PRIV", bytes(range(32)))])
         with open(self.archive, "wb") as f:
-            f.write(make_rpf_entry("valid", 1, dxbc))
+            f.write(make_arc_entry("valid", 1, dxbc))
         real_mmap = mmap.mmap
         opened = []
 
@@ -599,9 +599,9 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
                 break
         self.assertIsNotNone(comp1, "expected a raw deflate stream ending in printable ASCII")
         dxbc2 = make_dxbc([(b"PRIV", b"SECOND_SHADER_PAYLOAD_BYTES_123456")])
-        entry1 = make_rpf_entry("first_shader", 1, dxbc1, entry_id=1, compressed_override=comp1)
-        entry2 = make_rpf_entry("second_shader", 1, dxbc2, entry_id=2)
-        entry3 = make_rpf_entry("second_shader", 1, dxbc2, entry_id=3)
+        entry1 = make_arc_entry("first_shader", 1, dxbc1, entry_id=1, compressed_override=comp1)
+        entry2 = make_arc_entry("second_shader", 1, dxbc2, entry_id=2)
+        entry3 = make_arc_entry("second_shader", 1, dxbc2, entry_id=3)
         with open(self.archive, "wb") as f:
             f.write(entry1 + entry2 + entry3)
 
@@ -623,8 +623,8 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
         decoy_trailer = b"decoy\x00\x01" + struct.pack("<IIII", 20, 7, 20, 40)
         dxbc1 = make_dxbc([(b"PRIV", b"P" * 32 + decoy_trailer + b"TAIL")])
         stored_block = b"\x01" + struct.pack("<HH", len(dxbc1), (~len(dxbc1)) & 0xFFFF) + dxbc1
-        entry1 = make_rpf_entry("outer_shader", 1, dxbc1, entry_id=1, compressed_override=stored_block)
-        entry2 = make_rpf_entry("next_shader", 1, dxbc2, entry_id=2)
+        entry1 = make_arc_entry("outer_shader", 1, dxbc1, entry_id=1, compressed_override=stored_block)
+        entry2 = make_arc_entry("next_shader", 1, dxbc2, entry_id=2)
         with open(self.archive, "wb") as f:
             f.write(entry1 + entry2)
 
@@ -641,7 +641,7 @@ class ShaderCarveCliIntegrationTest(unittest.TestCase):
     def test_rejected_candidate_trailer_does_not_swallow_following_entry(self):
         # A bogus match whose 17-byte trailer overlaps the start of a real entry's name must not skip that entry.
         dxbc = make_dxbc([(b"PRIV", b"REAL_SHADER_AFTER_BOGUS_MATCH_123456")])
-        real_entry = make_rpf_entry("real_shader", 1, dxbc, entry_id=1)
+        real_entry = make_arc_entry("real_shader", 1, dxbc, entry_id=1)
         # Craft "bogus\x00" + kind + stored + id + stored, so the match's 4-byte size field is "real", the start of
         # the real entry's name. The size bound rejects it; the real entry must still be carved under its own name.
         bogus = b"bogus\x00\x00" + struct.pack("<III", 32, 0, 32)

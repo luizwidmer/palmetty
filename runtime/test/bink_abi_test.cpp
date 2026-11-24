@@ -1,9 +1,9 @@
-// Optional Windows test: measure the Bink2Scarlett ABI the runtime needs, over every stream of the package's
-// movies.rpf, through the package's own DLL mapped by rt::Loader.
+// Optional Windows test: measure the Bink2Console ABI the runtime needs, over every stream of the package's
+// movies.arc, through the package's own DLL mapped by rt::Loader.
 //
-//   LEONIDA_GAME_DIR=<package root>   (contains Bink2Scarlett.dll and movies.rpf)
-//   LEONIDA_BINK_INDEX=<file.csv>     (tools/bink_index.py <package>/movies.rpf --out <file.csv>)
-//   LEONIDA_BINK_LIMIT=<n>            (optional: only the first n streams of the index)
+//   PALMETTO_GAME_DIR=<package root>   (contains Bink2Console.dll and movies.arc)
+//   PALMETTO_BINK_INDEX=<file.csv>     (tools/bink_index.py <package>/movies.arc --out <file.csv>)
+//   PALMETTO_BINK_LIMIT=<n>            (optional: only the first n streams of the index)
 //
 // Each stream is opened inside the archive with BinkSetFileOffset + BinkOpen(BINKFILEOFFSET), so nothing is
 // extracted. For every stream the test reads the start of the HBINK and the BINKSUMMARY that BinkGetSummary writes,
@@ -64,7 +64,7 @@ Stream read_stream(std::ifstream& f, uint64_t offset) {
     f.clear();
     f.seekg((std::streamoff)offset);
     f.read(reinterpret_cast<char*>(h), sizeof(h));
-    if (f.gcount() != (std::streamsize)sizeof(h)) fatal("index offset is past the end of movies.rpf");
+    if (f.gcount() != (std::streamsize)sizeof(h)) fatal("index offset is past the end of movies.arc");
     if (h[0] != 'K' || h[1] != 'B' || h[2] != '2') fatal("index offset does not start a KB2 stream");
     Stream s;
     s.offset = offset;
@@ -82,20 +82,20 @@ Stream read_stream(std::ifstream& f, uint64_t offset) {
 // The "offset" column of tools/bink_index.py's CSV.
 std::vector<uint64_t> read_index(const std::filesystem::path& path) {
     std::ifstream f(path);
-    if (!f) fatal("cannot open LEONIDA_BINK_INDEX");
+    if (!f) fatal("cannot open PALMETTO_BINK_INDEX");
     std::string line;
-    if (!std::getline(f, line)) fatal("LEONIDA_BINK_INDEX is empty");
+    if (!std::getline(f, line)) fatal("PALMETTO_BINK_INDEX is empty");
     std::vector<std::string> head;
     for (std::stringstream ss(line); std::getline(ss, line, ',');) head.push_back(line);
     const auto col = std::find(head.begin(), head.end(), "offset");
-    if (col == head.end()) fatal("LEONIDA_BINK_INDEX has no offset column");
+    if (col == head.end()) fatal("PALMETTO_BINK_INDEX has no offset column");
     const size_t at = (size_t)(col - head.begin());
     std::vector<uint64_t> out;
     while (std::getline(f, line)) {
         if (line.empty()) continue;
         std::vector<std::string> cells;
         for (std::stringstream ss(line); std::getline(ss, line, ',');) cells.push_back(line);
-        if (cells.size() <= at) fatal("LEONIDA_BINK_INDEX row has no offset");
+        if (cells.size() <= at) fatal("PALMETTO_BINK_INDEX row has no offset");
         out.push_back(std::strtoull(cells[at].c_str(), nullptr, 10));
     }
     return out;
@@ -167,7 +167,7 @@ struct BinkApi {
 
 template <class F> void bind(rt::Module& m, const char* name, F& out) {
     auto it = m.exports.find(name);
-    if (it == m.exports.end()) fatal(std::string("Bink2Scarlett.dll does not export ") + name);
+    if (it == m.exports.end()) fatal(std::string("Bink2Console.dll does not export ") + name);
     out = reinterpret_cast<F>(it->second);
 }
 
@@ -193,32 +193,32 @@ bool has(const Mask& m, int byte_offset) { return byte_offset >= 0 && m[(size_t)
 }  // namespace
 
 int main() {
-    const std::string game_dir_arg = env("LEONIDA_GAME_DIR");
-    const std::string index_arg = env("LEONIDA_BINK_INDEX");
+    const std::string game_dir_arg = env("PALMETTO_GAME_DIR");
+    const std::string index_arg = env("PALMETTO_BINK_INDEX");
     if (game_dir_arg.empty() || index_arg.empty()) {
         std::printf("SKIP (no package/index)\n");
         return 77;
     }
     const std::filesystem::path game_dir = game_dir_arg;
-    const std::filesystem::path archive = game_dir / "movies.rpf";
+    const std::filesystem::path archive = game_dir / "movies.arc";
     std::error_code ec;
-    if (!std::filesystem::is_regular_file(game_dir / "Bink2Scarlett.dll", ec))
-        fatal("LEONIDA_GAME_DIR does not contain Bink2Scarlett.dll");
-    if (!std::filesystem::is_regular_file(archive, ec)) fatal("LEONIDA_GAME_DIR does not contain movies.rpf");
+    if (!std::filesystem::is_regular_file(game_dir / "Bink2Console.dll", ec))
+        fatal("PALMETTO_GAME_DIR does not contain Bink2Console.dll");
+    if (!std::filesystem::is_regular_file(archive, ec)) fatal("PALMETTO_GAME_DIR does not contain movies.arc");
 
     std::vector<uint64_t> index = read_index(index_arg);
-    if (!env("LEONIDA_BINK_LIMIT").empty())
-        index.resize(std::min<size_t>(index.size(), std::strtoul(env("LEONIDA_BINK_LIMIT").c_str(), nullptr, 10)));
-    if (index.empty()) fatal("LEONIDA_BINK_INDEX lists no stream");
-    std::ifstream rpf(archive, std::ios::binary);
-    if (!rpf) fatal("cannot open movies.rpf");
+    if (!env("PALMETTO_BINK_LIMIT").empty())
+        index.resize(std::min<size_t>(index.size(), std::strtoul(env("PALMETTO_BINK_LIMIT").c_str(), nullptr, 10)));
+    if (index.empty()) fatal("PALMETTO_BINK_INDEX lists no stream");
+    std::ifstream arc(archive, std::ios::binary);
+    if (!arc) fatal("cannot open movies.arc");
 
     try {
         rt::Loader loader(game_dir);
-        rt::Module& dll = loader.load(game_dir / "Bink2Scarlett.dll");
+        rt::Module& dll = loader.load(game_dir / "Bink2Console.dll");
         for (auto& r : dll.imports)
             if (r.binding == rt::Binding::Unimplemented && rt::lower(r.dll).find("xaudio") == std::string::npos)
-                fatal("Bink2Scarlett.dll import " + r.dll + "!" + r.name + " is unimplemented");
+                fatal("Bink2Console.dll import " + r.dll + "!" + r.name + " is unimplemented");
         BinkApi api;
         bind(dll, "BinkOpen", api.open);
         bind(dll, "BinkWait", api.wait);
@@ -246,7 +246,7 @@ int main() {
 
         std::vector<uint8_t> frame, sum(kSummaryBytes);
         for (uint64_t offset : index) {
-            const Stream s = read_stream(rpf, offset);
+            const Stream s = read_stream(arc, offset);
             api.set_file_offset(s.offset);
             void* bink = api.open(archive.string().c_str(), kFileOffset);
             if (!bink) {
@@ -315,7 +315,7 @@ int main() {
         // the ones that keep 30/1 are the file's.
         Mask forced_num, forced_den, file_num, file_den, sum_forced_num, sum_forced_den, sum_file_num, sum_file_den;
         {
-            const Stream s = read_stream(rpf, index.front());
+            const Stream s = read_stream(arc, index.front());
             api.set_frame_rate(24000, 1001);
             api.set_file_offset(s.offset);
             void* bink = api.open(archive.string().c_str(), kFileOffset | kFrameRate);
@@ -358,7 +358,7 @@ int main() {
                     offsets(sum_file_den).c_str());
         for (const auto& [what, n] : returns) std::printf("returns %s: %u streams\n", what.c_str(), n);
 
-        check(opened == index.size(), "BinkOpen inside movies.rpf succeeds on every indexed stream");
+        check(opened == index.size(), "BinkOpen inside movies.arc succeeds on every indexed stream");
         check(sentinel_replaced == opened, "BinkCopyToBuffer replaced the sentinel on every stream");
         for (const Field& f : fields) {
             char at[64];

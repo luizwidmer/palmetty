@@ -48,10 +48,10 @@ from report_paths import same_report_path  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE = os.path.join(ROOT, "tools", "progress_dashboard.html")
 LOGO = os.path.join(ROOT, "assets", "logo.png")
-SCHEMA = "leonida.progress/1"
+SCHEMA = "palmetto.progress/1"
 STATUSES = ("verified", "implemented", "partial", "failed", "missing", "blocked", "unknown")
 PYTEST_MARKERS = re.compile(r"^import pytest|^ *HAVE_NUMPY =", re.M)   # the CI selection rule (ci.yml)
-DEFAULT_REPO = "ItsNotRexed/Leonida"
+DEFAULT_REPO = "the original project"
 
 
 # ----------------------------------------------------------------------------------------------- helpers
@@ -364,7 +364,7 @@ def group_of_test(name):
     stem = name[len("test_"):-3] if name.startswith("test_") else name
     head = stem.split("_")[0]
     families = {"docs": "docs", "i18n": "docs", "rdna2spirv": "translator", "spirv": "translator", "f16": "translator",
-                "f32": "translator", "valu": "translator", "cf": "translator", "rpf9": "archives", "rpf9dump": "archives",
+                "f32": "translator", "valu": "translator", "cf": "translator", "arc9": "archives", "arc9dump": "archives",
                 "rbf0": "formats", "psin": "formats", "world": "world", "anim": "animation", "tex": "textures",
                 "bcpack": "textures", "ttpf": "textures", "audio": "audio", "bink": "audio", "make": "make_game",
                 "gamedata": "gamedata", "navmesh": "world", "story": "world", "d3d12": "runtime", "vk": "runtime"}

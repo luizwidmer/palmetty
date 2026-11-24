@@ -1,4 +1,4 @@
-// leonida::mesh_limit_refusal with synthetic device limits: no GPU. A mesh PSO whose workgroup memory is over the
+// palmetto::mesh_limit_refusal with synthetic device limits: no GPU. A mesh PSO whose workgroup memory is over the
 // device's mesh shared memory budget is refused before pipeline creation (a driver dies on that module), while one that
 // fits, or a device whose limits were not read, is not. Mesh shared memory is a smaller budget than compute's.
 #ifndef VK_NO_PROTOTYPES
@@ -12,7 +12,7 @@
     if (!(condition)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #condition); return 1; } \
 } while (0)
 
-using namespace leonida;
+using namespace palmetto;
 
 namespace {
 

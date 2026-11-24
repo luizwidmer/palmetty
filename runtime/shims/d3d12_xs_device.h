@@ -15,9 +15,9 @@
 //   slots 78/79/80  SetFrameIntervalX, ScheduleFrameEventX, WaitFrameEventX. A per-device token state machine answers
 //             them before the PC vtable is indexed; WaitFrameEventX returns at once with a fresh non-zero token.
 //             Slot 80 is outside a PC ID3D12Device11 table, so it is checked before the beyond-table refusal.
-// The slots 48/73/78/79/80 are the public HLE Freminet/ScarlettX's observation, not Microsoft documentation, and can
-// be moved with LEONIDA_XS_QUEUE_X_SLOT, LEONIDA_XS_LIST_X_SLOT, LEONIDA_XS_FRAME_INTERVAL_SLOT,
-// LEONIDA_XS_SCHEDULE_EVENT_SLOT and LEONIDA_XS_WAIT_EVENT_SLOT (3..127; anything else is logged once and ignored).
+// The slots 48/73/78/79/80 are the public HLE Freminet/ConsoleX's observation, not Microsoft documentation, and can
+// be moved with PALMETTO_XS_QUEUE_X_SLOT, PALMETTO_XS_LIST_X_SLOT, PALMETTO_XS_FRAME_INTERVAL_SLOT,
+// PALMETTO_XS_SCHEDULE_EVENT_SLOT and PALMETTO_XS_WAIT_EVENT_SLOT (3..127; anything else is logged once and ignored).
 // The measured slots 9/10 (GetCPU/GPUDescriptorHandleForHeapStart) are ID3D12DescriptorHeap methods, not device
 // methods: the PC device's 9/10 are CreateCommandAllocator/CreateGraphicsPipelineState and are forwarded unchanged.
 // On the PC heap those getters use the hidden return pointer in RDX; the Xbox ABI returns the 8-byte handle in
@@ -103,7 +103,7 @@ using PlacedAtVaHandler = HRESULT (*)(ID3D12Device* real, void* va, const D3D12_
 void set_placed_at_va_handler(PlacedAtVaHandler handler);
 PlacedAtVaHandler placed_at_va_handler();
 
-// Called by slot 133 for a buffer, before the handler, with the buffer's range [va, va + width). gta6rt registers
+// Called by slot 133 for a buffer, before the handler, with the buffer's range [va, va + width). palmetto registers
 // rt::xmem::commit_physical_range: xmem commits physical pages on first touch, so a range the title has mapped but
 // not written yet is still reserved, and the handler's import refuses reserved pages (it would answer with its
 // fallback buffer, which the title's writes never reach). A false return is logged once and the handler is still
@@ -165,12 +165,12 @@ bool command_object_tables_guarded();
 // Command allocator proxies (device slot 9): the public chain (9 slots: the base chain and Reset) is forwarded, a
 // slot past it up to the end of the table (64 slots) is logged and refused with E_NOTIMPL, and a read past the
 // table faults in a guard region, as for queues and fences. The console allocator's extra methods are not
-// measured and not guessed. Slot 9 wraps only an allocator that answers kLeonidaCommandAllocatorTag, Leonida's
+// measured and not guessed. Slot 9 wraps only an allocator that answers kPalmettoCommandAllocatorTag, Palmetto's
 // own Vulkan-layer allocator: its command lists resolve the proxy (CreateCommandList, Reset). A PC runtime
 // allocator goes back unchanged, because the PC runtime's lists would take a proxy for their own allocator; a
 // command-list proxy that unwraps at Reset is what lets the host backend wrap allocators too.
 // {7d0e6b51-34a2-4f0c-9a61-0c5b2e8f4a10}: the Vulkan layer's CommandAllocator answers it with its implementation.
-inline constexpr GUID kLeonidaCommandAllocatorTag{
+inline constexpr GUID kPalmettoCommandAllocatorTag{
     0x7d0e6b51, 0x34a2, 0x4f0c, {0x9a, 0x61, 0x0c, 0x5b, 0x2e, 0x8f, 0x4a, 0x10}};
 bool is_allocator_proxy(const void* allocator);
 // The wrapped allocator (no reference added), or null when `allocator` is not an allocator proxy.
@@ -223,4 +223,4 @@ void reset_device_proxy_stats();
 
 // Called once by the Vulkan layer at startup with its rt::d3d12_xs::FenceValueWatcherFn (a void* so this header does
 // not have to name the function-pointer type twice; the layer checks the type). See console fence slot 12 above.
-extern "C" void leonida_register_fence_value_watcher(void* fn);
+extern "C" void palmetto_register_fence_value_watcher(void* fn);

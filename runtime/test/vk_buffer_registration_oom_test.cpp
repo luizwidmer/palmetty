@@ -26,8 +26,8 @@ template<typename Handle> Handle handle(std::uintptr_t value) {
     else return static_cast<Handle>(value);
 }
 
-leonida::ResourceBinding buffer(std::uintptr_t value, std::uint64_t va, std::uint64_t size = 64) {
-    leonida::ResourceBinding b{};
+palmetto::ResourceBinding buffer(std::uintptr_t value, std::uint64_t va, std::uint64_t size = 64) {
+    palmetto::ResourceBinding b{};
     b.buffer = handle<VkBuffer>(value);
     b.va = va;
     b.size = size;
@@ -72,30 +72,30 @@ PFN_vkVoidFunction VKAPI_CALL queue_proc(VkDevice, const char* name) {
     return nullptr;
 }
 
-struct Observation { leonida::ReplayResult result; VkBuffer buffer; };
-Observation observe(leonida::VulkanContext& ctx, std::uint64_t va) {
-    leonida::CommandList list;
-    expect(list.write_immediate({va, 0x12345678, leonida::write_immediate_mode::normal}) && list.close(),
+struct Observation { palmetto::ReplayResult result; VkBuffer buffer; };
+Observation observe(palmetto::VulkanContext& ctx, std::uint64_t va) {
+    palmetto::CommandList list;
+    expect(list.write_immediate({va, 0x12345678, palmetto::write_immediate_mode::normal}) && list.close(),
            "VA observation command list invalid");
     updated_buffer = VK_NULL_HANDLE;
-    leonida::VulkanQueue queue(ctx, handle<VkQueue>(1), 0);
+    palmetto::VulkanQueue queue(ctx, handle<VkQueue>(1), 0);
     expect(queue.ok(), "fake observation queue did not initialize");
-    const leonida::CommandList* commands[] = {&list};
+    const palmetto::CommandList* commands[] = {&list};
     const auto result = queue.execute(commands);
     return {result, updated_buffer};
 }
-bool resolves(leonida::VulkanContext& ctx, std::uint64_t va, VkBuffer expected) {
+bool resolves(palmetto::VulkanContext& ctx, std::uint64_t va, VkBuffer expected) {
     const auto result = observe(ctx, va);
-    return result.result == leonida::ReplayResult::success && result.buffer == expected;
+    return result.result == palmetto::ReplayResult::success && result.buffer == expected;
 }
-bool misses(leonida::VulkanContext& ctx, std::uint64_t va) {
+bool misses(palmetto::VulkanContext& ctx, std::uint64_t va) {
     return observe(ctx, va).buffer == VK_NULL_HANDLE;
 }
 
 void ordinary_new_id() {
     int caught = 0, succeeded = 0;
     for (long n = 0; n < 8; ++n) {
-        leonida::VulkanContext ctx(queue_proc, handle<VkDevice>(1), false);
+        palmetto::VulkanContext ctx(queue_proc, handle<VkDevice>(1), false);
         const auto b = buffer(100 + n, 0x4000);
         fail_after = n;
         bool threw = false;
@@ -115,7 +115,7 @@ void ordinary_new_id() {
 void ordinary_replacement() {
     int caught = 0, succeeded = 0;
     for (long n = 0; n < 7; ++n) {
-        leonida::VulkanContext ctx(queue_proc, handle<VkDevice>(1), false);
+        palmetto::VulkanContext ctx(queue_proc, handle<VkDevice>(1), false);
         const auto old = buffer(201, 0x5000);
         const auto next = buffer(202, 0x6000);
         ctx.add_resource(22, old);
@@ -140,7 +140,7 @@ void ordinary_replacement() {
 void same_va_replacement() {
     int caught = 0, succeeded = 0;
     for (long n = 0; n < 5; ++n) {
-        leonida::VulkanContext ctx(queue_proc, handle<VkDevice>(1), false);
+        palmetto::VulkanContext ctx(queue_proc, handle<VkDevice>(1), false);
         const auto old = buffer(301, 0x7000, 64);
         const auto next = buffer(302, 0x7000, 16);
         ctx.add_resource(23, old);
@@ -166,9 +166,9 @@ void sparse_buffer_ownership() {
         const int before = destroyed_sparse_buffers;
         bool threw = false;
         {
-            leonida::VulkanContext ctx(queue_proc, handle<VkDevice>(1), false);
+            palmetto::VulkanContext ctx(queue_proc, handle<VkDevice>(1), false);
             ctx.vk.vkDestroyBuffer = destroy_buffer;
-            auto sparse = std::make_shared<leonida::SparseResource>(ctx.device(), ctx.vk);
+            auto sparse = std::make_shared<palmetto::SparseResource>(ctx.device(), ctx.vk);
             sparse->buffer = handle<VkBuffer>(400 + n);
             const auto b = buffer(400 + n, 0x8000);
             fail_after = n;
@@ -179,7 +179,7 @@ void sparse_buffer_ownership() {
                 ++caught;
                 expect(!ctx.has_resource(24), "failed sparse buffer registration retained a dangling binding");
                 expect(destroyed_sparse_buffers == before + 1, "failed sparse buffer was not released once");
-                auto retry = std::make_shared<leonida::SparseResource>(ctx.device(), ctx.vk);
+                auto retry = std::make_shared<palmetto::SparseResource>(ctx.device(), ctx.vk);
                 retry->buffer = handle<VkBuffer>(500 + n);
                 const auto retry_binding = buffer(500 + n, 0x8000);
                 ctx.add_sparse_resource(24, retry_binding, std::move(retry));

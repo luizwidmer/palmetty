@@ -293,7 +293,7 @@ class Psv0StageTests(unittest.TestCase):
         self.assertIsNone(psc.psv0_stage(struct.pack("<I", 20) + bytes(28)))
 
     def test_extract_writes_psv0_stage_to_index(self):
-        # Match the unnamed XBCH containers embedded in game_scarlett_master.exe (no ILDN, PSV0 present),
+        # Match the unnamed XBCH containers embedded in game.exe (no ILDN, PSV0 present),
         # plus a container without PSV0 to verify the "cs" fallback.
         vs_blob = container([(b"PSV0", psv0(1)), (b"DXIL", dxil_payload("vs", xbch=True, bitcode=False))])
         ps_blob = container([(b"PSV0", psv0(0)), (b"DXIL", dxil_payload("ps", xbch=True, bitcode=False))])

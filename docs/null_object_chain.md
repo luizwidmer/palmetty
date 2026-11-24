@@ -1,10 +1,10 @@
 # The null object that stops the boot: a default render target the shim cannot size
 
-**Status: measured on one machine, 2026-11-24, against the 1.0.2.1 Xbox Series executable and one `--run` of the
+**Status: measured on one machine, 2026-11-24, against the 1.0.2.1 target console executable and one `--run` of the
 Vulkan backend. This page is static analysis of the image plus the startup trace of one boot; it is a measurement for
 the boot frontier (RT-5), not a claim about the title's intent.** Nothing here quotes executable bytes, game data or
 package addresses: only RVAs, register numbers, opcode names, structure field offsets and counts. The failing boot is
-the one that stops at `game_scarlett_master.exe+0xcc2861` (a read of `0x10`), after `LEONIDA_SKIP_INT3` steps over the
+the one that stops at `game.exe+0xcc2861` (a read of `0x10`), after `PALMETTO_SKIP_INT3` steps over the
 assert that should have caught it. [boot.md](boot.md) is the runbook; [retail_boot_chain.md](retail_boot_chain.md) is
 the earlier stop list.
 
@@ -49,7 +49,7 @@ Absolute call targets in this image are image base + RVA, so the call the earlie
 | 12 | `0x5BFEBA6` | `mov [image+0x75EAC68], rax`: the null is cached. It is the only store to that global. |
 | 13 | `0x5BFEC10` | `call 0xCC2840(rcx=image+0x75EAC68, rdx=&[rsp+0x198], r8=image+0x75EAC80)`. `rcx` is loaded at `0x5BFEBD5`; `r8` at `0x5BFEBCE` (that global is only written at `0x5BFEC26`, after this call, so it is still 0 on the first pass). |
 | 14 | `0xCC2840` | Entry: `mov rdi,rcx; test rcx,rcx; je 0xCC2936`. In the boot `rcx` = 0, so the branch is taken to an `int3` — the title asserting on the null object. |
-| 15 | `0xCC2936` | `int3` (the assert). `LEONIDA_SKIP_INT3` steps over it, so the boot resumes at `0xCC2937` with `rdi` still 0. |
+| 15 | `0xCC2936` | `int3` (the assert). `PALMETTO_SKIP_INT3` steps over it, so the boot resumes at `0xCC2937` with `rdi` still 0. |
 | 16 | `0xCC2937` | `jmp 0xCC2858`: the shared tail of the function body, reached without entering through the body's own entry. |
 | 17 | `0xCC2858` / `0xCC2861` | `mov qword [rsp+0x28],0`; then `test byte ptr [rdi+0x10],4` with `rdi` = 0 — the access violation at `0xCC2861` reading `0x10`. |
 
@@ -215,7 +215,7 @@ and the refusing predicate is the shim's incomplete answer to the console method
 
 ## 9. How to confirm
 
-1. **Read the trace signature.** Boot with `--trace out.jsonl` and `LEONIDA_SKIP_INT3=1`: the trace must end, in
+1. **Read the trace signature.** Boot with `--trace out.jsonl` and `PALMETTO_SKIP_INT3=1`: the trace must end, in
    order, with `int3_skipped` at `0xABFE1B`, `int3_skipped` at `0x2219650`, `int3_skipped` at `0xCC2936`, then the
    exception at `0xCC2861`. That already happened on the measured run; it is the falsifier for any other causal story
    (a different refusal path would not produce the `0xABFE1B` assert immediately before the allocator's).

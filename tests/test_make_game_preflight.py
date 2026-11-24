@@ -51,7 +51,7 @@ class VersionParsingAndMatchingTest(PreflightTestBase):
         self.assertIn("files", v)
         self.assertIn("expected_exe", v)
         self.assertEqual(v["version"], "1.0.2.1")
-        self.assertEqual(v["expected_exe"], "game_scarlett_master.exe")
+        self.assertEqual(v["expected_exe"], "game.exe")
 
     def test_version_string_parsing_and_ordering(self):
         manifests = make_game.versions()
@@ -97,7 +97,7 @@ class VersionParsingAndMatchingTest(PreflightTestBase):
     def test_match_version_missing_probe_returns_none(self):
         with tempfile.TemporaryDirectory() as tmp:
             manifest = make_game.versions()[0]
-            # Create 2 probes, skip appdata0.rpf
+            # Create 2 probes, skip appdata0.arc
             for probe_name in ("MicrosoftGame.Config", "Catalog000.bin"):
                 size = manifest["files"][probe_name]["size"]
                 probe_path = os.path.join(tmp, probe_name)
@@ -157,7 +157,7 @@ class GameCheckTest(PreflightTestBase):
                 {"title": "Synthetic", "version": version, "files": {
                     "MicrosoftGame.Config": {"size": size},
                     "Catalog000.bin": {"size": 8},
-                    "appdata0.rpf": {"size": 16},
+                    "appdata0.arc": {"size": 16},
                 }}
                 for version, size in [("1.0", 6), ("2.0", 10)]
             ]
@@ -168,7 +168,7 @@ class GameCheckTest(PreflightTestBase):
         self.assertIn("Synthetic 1.0\n    Wrong size for MicrosoftGame.Config (4 bytes, expected 6).", err)
         self.assertIn("Synthetic 2.0\n    Wrong size for MicrosoftGame.Config (4 bytes, expected 10).", err)
         self.assertEqual(err.count("Catalog000.bin is not a regular file."), 2)
-        self.assertEqual(err.count("Missing appdata0.rpf."), 2)
+        self.assertEqual(err.count("Missing appdata0.arc."), 2)
 
     def test_check_synthetic_game_all_files_present_with_exe(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -184,7 +184,7 @@ class GameCheckTest(PreflightTestBase):
                 "files": {
                     "MicrosoftGame.Config": {"size": 16},
                     "Catalog000.bin": {"size": 32},
-                    "appdata0.rpf": {"size": 64},
+                    "appdata0.arc": {"size": 64},
                     "sub/data.bin": {"size": 128},
                 },
             }
@@ -224,14 +224,14 @@ class GameCheckTest(PreflightTestBase):
                 "files": {
                     "MicrosoftGame.Config": {"size": 16},
                     "Catalog000.bin": {"size": 32},
-                    "appdata0.rpf": {"size": 64},
+                    "appdata0.arc": {"size": 64},
                     "missing.bin": {"size": 100},
                 },
             }
             with open(os.path.join(manifest_dir, "custom.json"), "w", encoding="utf-8") as f:
                 json.dump(v_info, f)
 
-            for rel in ("MicrosoftGame.Config", "Catalog000.bin", "appdata0.rpf"):
+            for rel in ("MicrosoftGame.Config", "Catalog000.bin", "appdata0.arc"):
                 p = os.path.join(game_dir, rel)
                 with open(p, "wb") as f:
                     f.truncate(v_info["files"][rel]["size"])
@@ -254,7 +254,7 @@ class GameCheckTest(PreflightTestBase):
                 "files": {
                     "MicrosoftGame.Config": {"size": 16},
                     "Catalog000.bin": {"size": 32},
-                    "appdata0.rpf": {"size": 64},
+                    "appdata0.arc": {"size": 64},
                     "extra.bin": {"size": 100},
                 },
             }
@@ -284,7 +284,7 @@ class GameCheckTest(PreflightTestBase):
                 "files": {
                     "MicrosoftGame.Config": {"size": 16},
                     "Catalog000.bin": {"size": 32},
-                    "appdata0.rpf": {"size": 64},
+                    "appdata0.arc": {"size": 64},
                 },
             }
             with open(os.path.join(manifest_dir, "custom.json"), "w", encoding="utf-8") as f:
@@ -330,16 +330,16 @@ class ToolchainDetectionTest(PreflightTestBase):
 
     def test_appdata_hint_names_the_folder_llvm_mc_is_in(self):
         with mock.patch("os.name", "nt"), mock.patch.dict(os.environ, self.APPDATA_ENV):
-            for cmd, var in ((r"C:\Users\u\AppData\Local\Leonida\llvm-mc\llvm-mc.exe", "LOCALAPPDATA"),
+            for cmd, var in ((r"C:\Users\u\AppData\Local\Palmetto\llvm-mc\llvm-mc.exe", "LOCALAPPDATA"),
                              (r'"c:\users\U\appdata\roaming\llvm\llvm-mc.exe"', "APPDATA")):
                 with self.subTest(cmd=cmd):
                     hint = make_game.appdata_hint(cmd)
                     self.assertIn(f"LLVM_MC points into %{var}%", hint)
-                    self.assertIn(r"%USERPROFILE%\.leonida\llvm-mc", hint)
+                    self.assertIn(r"%USERPROFILE%\.palmetto\llvm-mc", hint)
 
     def test_appdata_hint_is_empty_outside_appdata(self):
         with mock.patch("os.name", "nt"), mock.patch.dict(os.environ, self.APPDATA_ENV):
-            for cmd in ("llvm-mc", r"D:\Tools\llvm-mc\llvm-mc.exe", r"C:\Users\u\.leonida\llvm-mc\llvm-mc.exe",
+            for cmd in ("llvm-mc", r"D:\Tools\llvm-mc\llvm-mc.exe", r"C:\Users\u\.palmetto\llvm-mc\llvm-mc.exe",
                         r"C:\Users\u\AppData\LocalLow\llvm-mc.exe", "wsl -d Ubuntu -e /usr/lib/llvm-21/bin/llvm-mc"):
                 with self.subTest(cmd=cmd):
                     self.assertEqual(make_game.appdata_hint(cmd), "")
@@ -406,7 +406,7 @@ class PreflightPrerequisiteTest(PreflightTestBase):
 
     def test_preflight_explains_llvm_mc_hidden_in_appdata(self):
         env = {"LOCALAPPDATA": r"C:\Users\u\AppData\Local",
-               "LLVM_MC": r"C:\Users\u\AppData\Local\Leonida\llvm-mc\llvm-mc.exe"}
+               "LLVM_MC": r"C:\Users\u\AppData\Local\Palmetto\llvm-mc\llvm-mc.exe"}
         available = {"spirv-as": "spirv-as", "spirv-val": "spirv-val"}
         with tempfile.TemporaryDirectory() as tmp_work, \
              mock.patch.dict(os.environ, env), \
@@ -638,7 +638,7 @@ class PreflightPrerequisiteTest(PreflightTestBase):
 
     def test_ensure_submodule_present_is_noop(self):
         with tempfile.TemporaryDirectory() as tmp:
-            core_dir = os.path.join(tmp, "third_party", "rpf9-explorer", "Core")
+            core_dir = os.path.join(tmp, "third_party", "arc9-explorer", "Core")
             os.makedirs(core_dir)
             with open(os.path.join(core_dir, "Core.cs"), "w") as f:
                 f.write("// dummy")
@@ -651,7 +651,7 @@ class PreflightPrerequisiteTest(PreflightTestBase):
             with mock.patch.object(make_game, "ROOT", tmp), \
                  mock.patch("shutil.which", return_value=None):
                 self.assert_fails(make_game.ensure_submodule,
-                                  match="git clone --recursive https://github.com/ItsNotRexed/Leonida")
+                                  match="git clone --recursive https://github.com/the original project")
 
     def test_ensure_submodule_zip_with_git_does_not_say_install_git(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -660,7 +660,7 @@ class PreflightPrerequisiteTest(PreflightTestBase):
                  mock.patch("shutil.which", return_value="/usr/bin/git"), \
                  mock.patch("subprocess.run", return_value=not_a_repo):
                 err = self.assert_fails(make_game.ensure_submodule,
-                                        match="git clone --recursive https://github.com/ItsNotRexed/Leonida")
+                                        match="git clone --recursive https://github.com/the original project")
                 self.assertNotIn("Install Git", err)
 
     def test_ensure_submodule_failed_fetch_in_clone_names_the_fetch(self):
@@ -671,7 +671,7 @@ class PreflightPrerequisiteTest(PreflightTestBase):
                  mock.patch("subprocess.run", side_effect=results), \
                  mock.patch.object(make_game, "log"):
                 err = self.assert_fails(make_game.ensure_submodule,
-                                        match="fetching third_party/rpf9-explorer failed")
+                                        match="fetching third_party/arc9-explorer failed")
                 self.assertIn("git submodule update --init --recursive", err)
                 self.assertNotIn("Download ZIP", err)
 
@@ -684,7 +684,7 @@ class GameDiscoveryTest(unittest.TestCase):
         self.version = {"title": "Synthetic", "version": "1.0", "files": {
             "MicrosoftGame.Config": {"size": 3},
             "Catalog000.bin": {"size": 4},
-            "appdata0.rpf": {"size": 5},
+            "appdata0.arc": {"size": 5},
         }}
 
     def write_probes(self, folder):
@@ -709,8 +709,8 @@ class GameDiscoveryTest(unittest.TestCase):
         # ~\OneDrive\Documents, two levels below the home folder, so the home root alone never reaches inside them.
         desktop = os.path.join(self.home, "OneDrive", "Desktop")
         documents = os.path.join(self.home, "OneDrive", "Documents")
-        on_desktop = os.path.join(desktop, "GTA VI")
-        in_documents = os.path.join(documents, "Games", "GTA VI")
+        on_desktop = os.path.join(desktop, "the target title")
+        in_documents = os.path.join(documents, "Games", "the target title")
         self.write_probes(on_desktop)
         self.write_probes(in_documents)
 
@@ -793,9 +793,9 @@ class GameDiscoveryTest(unittest.TestCase):
                 self.assertEqual(make_game.volume_roots(), list(make_game.VOLUME_ROOTS))
 
     def test_find_reaches_a_folder_on_a_udisks_drive(self):
-        # <media>/alice/USB DRIVE/GTA VI: three levels below <media>, two below the user's mount folder.
+        # <media>/alice/USB DRIVE/the target title: three levels below <media>, two below the user's mount folder.
         media = os.path.join(self.home, "media")
-        package = os.path.join(media, "alice", "USB DRIVE", "GTA VI")
+        package = os.path.join(media, "alice", "USB DRIVE", "the target title")
         self.write_probes(package)
         elsewhere = os.path.join(self.home, "nohome")
 
@@ -822,7 +822,7 @@ class GameDiscoveryTest(unittest.TestCase):
         self.assertNotIn("/Volumes", roots)
 
     def test_find_searches_the_platform_roots(self):
-        package = os.path.join(self.home, "Volumes", "share", "GTA VI")
+        package = os.path.join(self.home, "Volumes", "share", "the target title")
         self.write_probes(package)
         root = os.path.dirname(os.path.dirname(package))
         with mock.patch.object(make_game, "discovery_roots", return_value=[root]), \
@@ -832,10 +832,10 @@ class GameDiscoveryTest(unittest.TestCase):
 
 class PathAndGameSelectionTest(PreflightTestBase):
     def test_choose_game_single_found(self):
-        dummy_entry = ("D:\\TestGames\\Leonida", {"title": "Xbox Package", "version": "1.0.2.1"})
+        dummy_entry = ("D:\\TestGames\\Palmetto", {"title": "Xbox Package", "version": "1.0.2.1"})
         with mock.patch("make_game.find_dumps", return_value=[dummy_entry]):
             chosen = make_game.choose_game()
-            self.assertEqual(chosen, "D:\\TestGames\\Leonida")
+            self.assertEqual(chosen, "D:\\TestGames\\Palmetto")
 
     def test_choose_game_none_found_non_interactive(self):
         with mock.patch("make_game.find_dumps", return_value=[]), \
@@ -856,12 +856,12 @@ class PathAndGameSelectionTest(PreflightTestBase):
     def default_out_in(self, platform, icloud_documents, earlier_build=False, call=None):
         """default_out() (or `call`) with a temporary home folder; icloud_documents makes the folder macOS keeps in
         iCloud Drive when Desktop & Documents sync is on (~/Library/Mobile Documents/com~apple~CloudDocs/Documents),
-        earlier_build a ~/Documents/Leonida from before the change."""
+        earlier_build a ~/Documents/Palmetto from before the change."""
         with tempfile.TemporaryDirectory() as home:
             if icloud_documents:
                 os.makedirs(os.path.join(home, "Library", "Mobile Documents", "com~apple~CloudDocs", "Documents"))
             if earlier_build:
-                os.makedirs(os.path.join(home, "Documents", "Leonida", "work"))
+                os.makedirs(os.path.join(home, "Documents", "Palmetto", "work"))
             with mock.patch.object(make_game.os.path, "expanduser", lambda p: home + p[1:] if p.startswith("~") else p), \
                     mock.patch.object(make_game.sys, "platform", platform):
                 if call:
@@ -869,29 +869,29 @@ class PathAndGameSelectionTest(PreflightTestBase):
                 return os.path.relpath(make_game.default_out(), home)
 
     def test_icloud_note_names_an_earlier_build_in_documents(self):
-        # A Mac that built into ~/Documents/Leonida before the default moved: say where that resumable build is.
+        # A Mac that built into ~/Documents/Palmetto before the default moved: say where that resumable build is.
         notes = self.default_out_in("darwin", True, earlier_build=True, call=make_game.icloud_default_notes)
         self.assertEqual(len(notes), 2, notes)
         self.assertIn("off iCloud", notes[0])
-        self.assertIn(os.path.join("~", "Documents", "Leonida"), notes[1])
-        self.assertIn(os.path.join("~", "Leonida") + " to resume", notes[1])
+        self.assertIn(os.path.join("~", "Documents", "Palmetto"), notes[1])
+        self.assertIn(os.path.join("~", "Palmetto") + " to resume", notes[1])
         self.assertIn("--out", notes[1])
         self.assertEqual(len(self.default_out_in("darwin", True, call=make_game.icloud_default_notes)), 1)
 
     def test_default_out_matches_documents_folder(self):
         for platform in ("win32", "linux", "darwin"):
-            self.assertEqual(self.default_out_in(platform, False), os.path.join("Documents", "Leonida"), platform)
+            self.assertEqual(self.default_out_in(platform, False), os.path.join("Documents", "Palmetto"), platform)
 
     def test_default_out_leaves_icloud_synced_documents_on_a_mac(self):
-        # Before: with iCloud Desktop & Documents sync on, ~/Documents/Leonida (and its work folder, hundreds of GB
+        # Before: with iCloud Desktop & Documents sync on, ~/Documents/Palmetto (and its work folder, hundreds of GB
         # made from the game) went into iCloud Drive, which uploads it and can evict the work files from the disk.
-        self.assertEqual(self.default_out_in("darwin", True), "Leonida")
+        self.assertEqual(self.default_out_in("darwin", True), "Palmetto")
         # Only macOS keeps Documents in iCloud Drive this way; elsewhere the folder means nothing.
-        self.assertEqual(self.default_out_in("linux", True), os.path.join("Documents", "Leonida"))
+        self.assertEqual(self.default_out_in("linux", True), os.path.join("Documents", "Palmetto"))
 
     def test_constants_definitions(self):
         self.assertEqual(make_game.STAGES, ["check", "shaders", "assets", "runtime", "pipelines"])
-        self.assertEqual(make_game.PROBES, ("MicrosoftGame.Config", "Catalog000.bin", "appdata0.rpf"))
+        self.assertEqual(make_game.PROBES, ("MicrosoftGame.Config", "Catalog000.bin", "appdata0.arc"))
         self.assertEqual(make_game.MIN_FREE_GB, {"shaders": 30, "assets": 370})
 
     def test_below_normal_priority_does_not_crash(self):
@@ -905,7 +905,7 @@ class PreflightExportedAssetsSpaceTest(PreflightTestBase):
     """A rerun over finished asset exports doesn't need room for a second copy of them."""
 
     OGG = "awc_opus.py finished\n"
-    XMA = "rpf9dump xma finished\n"
+    XMA = "arc9dump xma finished\n"
     DECODER = "current-decoder"
 
     def setUp(self):
@@ -965,7 +965,7 @@ class PreflightExportedAssetsSpaceTest(PreflightTestBase):
             audio = os.path.join(work, "assets", "audio")
             os.makedirs(audio)
             make_game.mark(os.path.join(audio, "ogg.done"), "awc_opus.py")
-            make_game.mark(os.path.join(audio, "xma.done"), "rpf9dump xma")
+            make_game.mark(os.path.join(audio, "xma.done"), "arc9dump xma")
             self.assertTrue(make_game.assets_exported(work))
 
     def test_exported_assets_need_only_the_shader_space(self):
@@ -1226,7 +1226,7 @@ class PreflightExportedAssetsSpaceTest(PreflightTestBase):
 
     def test_submodule_ready_needs_a_non_empty_core(self):
         with tempfile.TemporaryDirectory() as root, mock.patch("make_game.ROOT", root):
-            core = os.path.join(root, "third_party", "rpf9-explorer", "Core")
+            core = os.path.join(root, "third_party", "arc9-explorer", "Core")
             for ready in (False, False, True):
                 if ready:
                     with open(os.path.join(core, "x.cs"), "w", encoding="utf-8") as f:

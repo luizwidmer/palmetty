@@ -11,7 +11,7 @@
 //   4. A multisampled sRGB UAV texture is still refused
 // On a GPU whose sRGB formats have native storage support nothing is emulated and the test exits 77.
 //
-// Synthetic data only; no game files. Set LEONIDA_VK_VALIDATION=1 to run under VK_LAYER_KHRONOS_validation.
+// Synthetic data only; no game files. Set PALMETTO_VK_VALIDATION=1 to run under VK_LAYER_KHRONOS_validation.
 #include "vk_test_device.h"
 #include "host_adapter.h"
 #include "host_wine.h"

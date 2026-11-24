@@ -46,7 +46,7 @@ std::string caller_field(const void* caller) {
     return ",\"caller\":" + rt::startup_trace::quote(rt::startup_trace::where(reinterpret_cast<uint64_t>(caller)));
 }
 
-// gta6rt --trace FILE: the first XMemAlloc, XMemFree, XMemAllocDefault, XMemFreeDefault and XMemVirtualAlloc call for
+// palmetto --trace FILE: the first XMemAlloc, XMemFree, XMemAllocDefault, XMemFreeDefault and XMemVirtualAlloc call for
 // each distinct raw attribute word go to the startup trace as an "xmem_attributes" event (api, the word, the size for an
 // allocation, the caller as module+RVA). The bits of the attribute word are not known yet; this records them from a
 // real run without logging every allocation, which would fill the file. Off: one relaxed load per call.
@@ -168,7 +168,7 @@ BOOL __stdcall XMemGetWorkingSetStatistics(uint32_t /*kind*/, void* stats) {
     return TRUE;
 }
 
-// The placeholder APIs (Windows 10 1803 and later) come from kernelbase.dll at run time, so neither gta6rt nor the
+// The placeholder APIs (Windows 10 1803 and later) come from kernelbase.dll at run time, so neither palmetto nor the
 // tests link onecore.lib. A host without them fails the calls that need them with ERROR_NOT_SUPPORTED.
 using VirtualAlloc2Fn = PVOID(WINAPI*)(HANDLE, PVOID, SIZE_T, ULONG, ULONG, MEM_EXTENDED_PARAMETER*, ULONG);
 using MapViewOfFile3Fn = PVOID(WINAPI*)(HANDLE, HANDLE, PVOID, ULONG64, SIZE_T, ULONG, ULONG, MEM_EXTENDED_PARAMETER*,
@@ -559,7 +559,7 @@ DWORD view_protect(const Window& window) {
 
 bool aligned_page_address(uintptr_t address) { return (address & (kPhysicalPageSize - 1)) == 0; }
 
-// gta6rt --trace FILE: the first XMemAllocatePhysicalPages for each distinct attribute word goes to the startup trace
+// palmetto --trace FILE: the first XMemAllocatePhysicalPages for each distinct attribute word goes to the startup trace
 // as an "xmem_physical_pages" event with the page count and the caller.
 void note_physical_attributes(uint64_t attributes, uint64_t count, const void* caller) {
     if (!rt::startup_trace::enabled()) return;
@@ -751,7 +751,7 @@ UINT WINAPI XMemResetWriteWatch(void* base_address, SIZE_T region_size) {
 // that is not a multiple of 2 MiB. Refusing would stop a title at startup (both samples return -1), while succeeding
 // changes nothing here. TRUE is 1 in EAX, so it also reads as true if the real return type is a one-byte bool.
 //
-// gta6rt --trace FILE: the first call for each distinct (type, size) pair goes to the startup trace as an
+// palmetto --trace FILE: the first call for each distinct (type, size) pair goes to the startup trace as an
 // "xmem_transfer" event with the caller as module+RVA, so a run with the executable records the values it passes.
 BOOL WINAPI XMemTransferMemory(uint32_t type, SIZE_T size) {
     static std::atomic<bool> warned{false};

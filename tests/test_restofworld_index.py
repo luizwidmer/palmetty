@@ -149,7 +149,7 @@ def rscc():
 
 PAYLOADS = [psin(), page(), rsc8(), nested(), rbf0(), bink(), xml(), respage(),
             zero(), typehash(), clip(), raw(), text()]
-EXPECTED = ["psin", "0drp", "rsc8", "rpf9-nested", "rbf0", "bink2", "xml", "respage",
+EXPECTED = ["psin", "0drp", "rsc8", "arc9-nested", "rbf0", "bink2", "xml", "respage",
             "zero-prefix", "typehash", "clip", "raw:11223344", "text"]
 
 
@@ -188,9 +188,9 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual((row["signature"], row["version"]), ("rsc8", 8001))
         self.assertEqual(row["detail"], "declared=4660;flags=1")
 
-    def test_rpf9_header(self):
+    def test_arc9_header(self):
         row = restofworld_index.classify(nested(), 0x400, 60)
-        self.assertEqual(row["signature"], "rpf9-nested")
+        self.assertEqual(row["signature"], "arc9-nested")
         self.assertEqual(row["detail"], "data_off=2208;toc=2064")
 
     def test_rbf0_schema(self):
@@ -215,7 +215,7 @@ class ArchiveTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = self.tmp.name
-        self.rpf = os.path.join(self.root, "synthetic.rpf")
+        self.arc = os.path.join(self.root, "synthetic.arc")
         header = bytearray(0x100)
         header[:4] = b"9FPR"
         struct.pack_into("<I", header, 4, len(header))
@@ -226,7 +226,7 @@ class ArchiveTest(unittest.TestCase):
             body += payload if payload[:3] == b"KB2" else zlib.compress(payload)
             body += bytes((-len(body)) % 16)
         body += bytes(64)
-        with open(self.rpf, "wb") as f:
+        with open(self.arc, "wb") as f:
             f.write(header + body)
         self.span = len(body)
 
@@ -234,7 +234,7 @@ class ArchiveTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_scan_offsets_and_summary(self):
-        rows, summary = restofworld_index.scan_rpf(self.rpf)
+        rows, summary = restofworld_index.scan_arc(self.arc)
         self.assertEqual([r["offset"] for r in rows], self.offsets)
         self.assertEqual([r["signature"] for r in rows], EXPECTED)
         self.assertEqual(summary["files"], len(PAYLOADS))
@@ -250,25 +250,25 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(summary["skipped_candidates"], 0)
 
     def test_psin_longer_than_256_bytes_reads_the_whole_chain(self):
-        # Before: scan_rpf classified only the first 256 inflated bytes, so CHKS (at 0x140) was cut off.
+        # Before: scan_arc classified only the first 256 inflated bytes, so CHKS (at 0x140) was cut off.
         data = (b"PSIN" + (16).to_bytes(4, "big") + struct.pack("<II", 22, 0)
                 + b"LSCH" + (8 + 300).to_bytes(4, "big") + bytes(300) + b"CHKS" + (16).to_bytes(4, "big") + bytes(8))
-        rpf = os.path.join(self.root, "long_psin.rpf")
-        with open(rpf, "wb") as f:
+        arc = os.path.join(self.root, "long_psin.arc")
+        with open(arc, "wb") as f:
             f.write(b"9FPR" + struct.pack("<I", 16) + bytes(8) + zlib.compress(data) + bytes(64))
-        (row,), _ = restofworld_index.scan_rpf(rpf)
+        (row,), _ = restofworld_index.scan_arc(arc)
         self.assertEqual((row["signature"], row["count"], row["detail"]),
                          ("psin", 2, "tags=LSCH,CHKS;field8=22;complete=1"))
 
     def test_scan_limit(self):
         limit = self.offsets[2] - 0x100 - 1
-        rows, summary = restofworld_index.scan_rpf(self.rpf, limit=limit)
+        rows, summary = restofworld_index.scan_arc(self.arc, limit=limit)
         self.assertEqual(len(rows), 2)
         self.assertEqual([r["signature"] for r in rows], ["psin", "0drp"])
         self.assertEqual(summary["span"], limit)
 
     def test_csv_and_json(self):
-        rows, summary = restofworld_index.scan_rpf(self.rpf)
+        rows, summary = restofworld_index.scan_arc(self.arc)
         csv_path = os.path.join(self.root, "out.csv")
         json_path = os.path.join(self.root, "out.json")
         restofworld_index.write_output(csv_path, rows, summary)
@@ -290,7 +290,7 @@ class ArchiveTest(unittest.TestCase):
                                      ("--limit", "-100", "must be at least 1"),
                                      ("--max-inflate", "0", "must be at least 1")):
             out = os.path.join(self.root, "bad.json")
-            proc = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--quiet", flag, value],
+            proc = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--quiet", flag, value],
                                   capture_output=True, text=True, encoding="utf-8", errors="replace")
             self.assertEqual(proc.returncode, 2, proc.stderr)
             self.assertIn(message, proc.stderr)
@@ -299,16 +299,16 @@ class ArchiveTest(unittest.TestCase):
 
     def test_missing_source_is_an_error_not_a_traceback(self):
         out = os.path.join(self.root, "missing.json")
-        proc = subprocess.run([sys.executable, "-I", TOOL, os.path.join(self.root, "nope.rpf"), out, "--quiet"],
+        proc = subprocess.run([sys.executable, "-I", TOOL, os.path.join(self.root, "nope.arc"), out, "--quiet"],
                               capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(proc.returncode, 1, proc.stderr)
-        self.assertIn("nope.rpf", proc.stderr)
+        self.assertIn("nope.arc", proc.stderr)
         self.assertNotIn("Traceback", proc.stderr)
         self.assertFalse(os.path.exists(out))
 
     def test_unwritable_output_path_fails_before_the_scan(self):
         for out in (os.path.join(self.root, "no_such_folder", "x.json"), self.root):
-            proc = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--quiet"],
+            proc = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--quiet"],
                                   capture_output=True, text=True, encoding="utf-8", errors="replace")
             self.assertEqual(proc.returncode, 2, proc.stderr)
             self.assertNotIn("Traceback", proc.stderr)
@@ -318,7 +318,7 @@ class ArchiveTest(unittest.TestCase):
         for ext in (".json", ".csv"):
             out = os.path.join(self.root, "report" + ext)
             with self.subTest(ext=ext), \
-                    unittest.mock.patch.object(sys, "argv", [TOOL, self.rpf, out]), \
+                    unittest.mock.patch.object(sys, "argv", [TOOL, self.arc, out]), \
                     unittest.mock.patch.object(restofworld_index, "write_output",
                                                side_effect=OSError("report write denied")) as write, \
                     contextlib.redirect_stdout(io.StringIO()) as stdout, \
@@ -331,16 +331,16 @@ class ArchiveTest(unittest.TestCase):
                 self.assertIn("report write denied", stderr.getvalue())
 
     def test_cli_rejects_output_aliasing_source_archive(self):
-        with open(self.rpf, "rb") as f:
+        with open(self.arc, "rb") as f:
             original = f.read()
-        output = os.path.join(os.path.dirname(self.rpf), ".", os.path.basename(self.rpf))
+        output = os.path.join(os.path.dirname(self.arc), ".", os.path.basename(self.arc))
 
         result = subprocess.run(
-            [sys.executable, "-I", TOOL, self.rpf, output],
+            [sys.executable, "-I", TOOL, self.arc, output],
             capture_output=True, text=True,
         )
 
-        with open(self.rpf, "rb") as f:
+        with open(self.arc, "rb") as f:
             self.assertEqual(f.read(), original, "the source archive was overwritten")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("output must not overwrite the source archive", result.stderr)
@@ -395,7 +395,7 @@ class ArchiveTest(unittest.TestCase):
 
     def test_cli(self):
         out = os.path.join(self.root, "cli.json")
-        proc = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--quiet"],
+        proc = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--quiet"],
                               capture_output=True, text=True, encoding="utf-8", errors="replace")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         with open(out, encoding="utf-8") as f:
@@ -463,7 +463,7 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(doc["summary"]["skipped_candidates"], 1)
         self.assertEqual([r["signature"] for r in doc["files"]], ["0drp", "bink2"])
 
-    def test_scan_rpf_closes_mmap_on_success_and_out_of_range_start(self):
+    def test_scan_arc_closes_mmap_on_success_and_out_of_range_start(self):
         created = []
         real_mmap = restofworld_index.mmap.mmap
 
@@ -472,28 +472,28 @@ class ArchiveTest(unittest.TestCase):
             created.append(m)
             return m
 
-        with open(self.rpf, "rb") as src:
+        with open(self.arc, "rb") as src:
             raw_bytes = src.read()
-        rpf_ok = os.path.join(self.root, "ok.rpf")
-        rpf_err = os.path.join(self.root, "err.rpf")
-        for path in (rpf_ok, rpf_err):
+        arc_ok = os.path.join(self.root, "ok.arc")
+        arc_err = os.path.join(self.root, "err.arc")
+        for path in (arc_ok, arc_err):
             with open(path, "wb") as dst:
                 dst.write(raw_bytes)
 
         try:
             with unittest.mock.patch.object(restofworld_index.mmap, "mmap", side_effect=track_mmap):
-                restofworld_index.scan_rpf(rpf_ok)
+                restofworld_index.scan_arc(arc_ok)
                 self.assertEqual(len(created), 1)
                 self.assertTrue(created[-1].closed)
-                os.remove(rpf_ok)
-                self.assertFalse(os.path.exists(rpf_ok))
+                os.remove(arc_ok)
+                self.assertFalse(os.path.exists(arc_ok))
 
                 with self.assertRaisesRegex(ValueError, "start offset is outside the archive"):
-                    restofworld_index.scan_rpf(rpf_err, start=len(raw_bytes) + 1)
+                    restofworld_index.scan_arc(arc_err, start=len(raw_bytes) + 1)
                 self.assertEqual(len(created), 2)
                 self.assertTrue(created[-1].closed)
-                os.remove(rpf_err)
-                self.assertFalse(os.path.exists(rpf_err))
+                os.remove(arc_err)
+                self.assertFalse(os.path.exists(arc_err))
         finally:
             for m in created:
                 if not m.closed:
@@ -501,7 +501,7 @@ class ArchiveTest(unittest.TestCase):
 
 
 class FolderModeStoredBytesTest(unittest.TestCase):
-    """A carve folder's stored (compressed) sizes and span come from rpf9_carve.py's index.json, as in archive mode;
+    """A carve folder's stored (compressed) sizes and span come from arc9_carve.py's index.json, as in archive mode;
     without an index the length on disk is all there is."""
 
     def make(self, tmp, with_index):
@@ -602,8 +602,8 @@ class RageTextureDetectionTest(unittest.TestCase):
             self.assertIsNone(row["count"])
             self.assertNotIn("tex980=", row["detail"])
 
-    def test_scan_rpf_reports_texture_summary_past_256_bytes(self):
-        # Put the 0x980 descriptor past byte 256 so scan_rpf must keep the zero-prefix body to find it.
+    def test_scan_arc_reports_texture_summary_past_256_bytes(self):
+        # Put the 0x980 descriptor past byte 256 so scan_arc must keep the zero-prefix body to find it.
         header = bytearray(0x140)
         struct.pack_into("<Q", header, 8, 0x50000040)
         struct.pack_into("<QHHxxxxQHH", header, 0x20, 0x50000050, 1, 1, 0x50000060, 1, 1)
@@ -611,16 +611,16 @@ class RageTextureDetectionTest(unittest.TestCase):
         non_dict = bytes(8) + struct.pack("<QQ", 0x50000040, 0x50000080) + bytes(0x120) + _synth_tex_descriptor(
             0x0, 16, 4, 10, flags_lo=0, mips=1)
         with tempfile.TemporaryDirectory() as td:
-            rpf = os.path.join(td, "tex.rpf")
+            arc = os.path.join(td, "tex.arc")
             data_start = 0x100
             body = bytearray(data_start)
             body[:4] = b"9FPR"
             struct.pack_into("<I", body, 4, data_start)
             body += zlib.compress(dict_blob)
             body += zlib.compress(non_dict)
-            with open(rpf, "wb") as f:
+            with open(arc, "wb") as f:
                 f.write(body)
-            rows, summary = restofworld_index.scan_rpf(rpf)
+            rows, summary = restofworld_index.scan_arc(arc)
         self.assertEqual(len(rows), 2)
         self.assertEqual(summary["texture_streams"], 2)
         self.assertEqual(summary["texture_dictionaries"], 1)
@@ -640,15 +640,15 @@ class RageTextureDetectionTest(unittest.TestCase):
             return handle
 
         with tempfile.TemporaryDirectory() as td:
-            rpf = os.path.join(td, "tex.rpf")
+            arc = os.path.join(td, "tex.arc")
             data_start = 0x100
             body = bytearray(data_start)
             body[:4] = b"9FPR"
             struct.pack_into("<I", body, 4, data_start)
             body += zlib.compress(b"plain bytes " * 10)
-            with open(rpf, "wb") as f:
+            with open(arc, "wb") as f:
                 f.write(body)
-            rows, summary = restofworld_index.scan_rpf(rpf)
+            rows, summary = restofworld_index.scan_arc(arc)
 
             for name, old_text in (("kept.json", '{"previous": true}\n'), ("kept.csv", "offset,stored\n0x0,1\n")):
                 out = os.path.join(td, name)

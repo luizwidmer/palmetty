@@ -65,7 +65,7 @@ def write_blob(carve, archive, off, data):
 
 
 def texture(fmt, fmt_name, w, h, mips, data_off=0, gpu=0x1000, **extra):
-    t = {"archive": "x.rpf", "cpu": 0xABC, "q_index": 3, "gpu": gpu, "gpu_size": 0, "fmt": fmt,
+    t = {"archive": "x.arc", "cpu": 0xABC, "q_index": 3, "gpu": gpu, "gpu_size": 0, "fmt": fmt,
          "fmt_name": fmt_name, "w": w, "h": h, "mips": mips, "data_off": data_off}
     t.update(extra)
     return t
@@ -169,11 +169,11 @@ def test_r16_export_scores_words_across_a_byte_boundary(eq: Callable[[int], None
     lower_and_padding = np.tile(np.array([0xFF00, 0xFF05], dtype="<u2"), 8)
     data = b"".join(tile(values.view(np.uint8).reshape(-1, 2), offsets, 4096)
                     for values in (lower_and_padding, top))
-    write_blob(carve, "x.rpf", 0x1000, data)
+    write_blob(carve, "x.arc", 0x1000, data)
     record = texture(56, "R16_UNORM", 4, 4, 2)
 
     assert T.export_one(record, carve, out, {}) == "ok:last"
-    dds = (out / "x.rpf" / record["export"]["file"]).read_bytes()
+    dds = (out / "x.arc" / record["export"]["file"]).read_bytes()
     assert dds[148:] == top.tobytes()
 
 
@@ -190,7 +190,7 @@ def build_case(eq, tmp_path, fmt, top_first):
     tiled = tile(top, offs, top_bytes)
     blob = tiled + noise(small) if top_first else noise(small) + tiled
     carve = str(tmp_path / "carve")
-    write_blob(carve, "x.rpf", 0x1000, blob)
+    write_blob(carve, "x.arc", 0x1000, blob)
     return carve, top.tobytes()
 
 
@@ -210,7 +210,7 @@ def test_export_picks_the_top_mip_placement_and_writes_dds(eq, tmp_path, fmt, na
     assert t["export"]["place"] == place
     assert t["export"]["heuristic"] is True
     assert t["export"]["file"] == f"{0xABC:012x}_3_64x64_{name}.dds"
-    with open(os.path.join(out, "x.rpf", t["export"]["file"]), "rb") as f:
+    with open(os.path.join(out, "x.arc", t["export"]["file"]), "rb") as f:
         dds = f.read()
     assert struct.unpack_from("<I", dds, 128)[0] == fmt
     assert dds[148:] == expected
@@ -231,12 +231,12 @@ def test_every_tileable_format_exports_exact_top_mip_and_header(eq, tmp_path, fm
     offs, bw, bh = T.detile_offsets(bpe, we, he)
     top = np.frombuffer(noise(we * he * bpe, seed=fmt), np.uint8).reshape(-1, bpe)
     carve = str(tmp_path / "carve")
-    write_blob(carve, "x.rpf", 0x1000, tile(top, offs, T.level_bytes(we, he, bpe, bw, bh)))
+    write_blob(carve, "x.arc", 0x1000, tile(top, offs, T.level_bytes(we, he, bpe, bw, bh)))
     t = texture(fmt, "F", w, h, mips=1)
     out = str(tmp_path / "out")
     assert T.export_one(t, carve, out, {}) == "ok:first"
     assert t["export"]["heuristic"] is False  # one mip: both placements are the same offset
-    with open(os.path.join(out, "x.rpf", t["export"]["file"]), "rb") as f:
+    with open(os.path.join(out, "x.arc", t["export"]["file"]), "rb") as f:
         dds = f.read()
     flags, pitch = struct.unpack_from("<I", dds, 8)[0], struct.unpack_from("<I", dds, 20)[0]
     if blk == 1:
@@ -264,22 +264,22 @@ def test_mip_scoring_uses_raw_elements_when_pillow_cannot_decode(eq, tmp_path, m
     row = texture(28, "R8G8B8A8_UNORM", 64, 64, mips=2)
 
     assert T.export_one(row, carve, str(out), {}) == "ok:last"
-    assert (out / "x.rpf" / row["export"]["file"]).read_bytes()[148:] == expected
+    assert (out / "x.arc" / row["export"]["file"]).read_bytes()[148:] == expected
 
 
 def test_gpu_chain_parts_are_read_in_order(eq, tmp_path):
     carve, expected = build_case(eq, tmp_path, 10, top_first=True)
-    with open(os.path.join(carve, "x.rpf", f"{0x1000:012x}.bin"), "rb") as f:
+    with open(os.path.join(carve, "x.arc", f"{0x1000:012x}.bin"), "rb") as f:
         blob = f.read()
-    os.remove(os.path.join(carve, "x.rpf", f"{0x1000:012x}.bin"))
+    os.remove(os.path.join(carve, "x.arc", f"{0x1000:012x}.bin"))
     cut = 12345
-    write_blob(carve, "x.rpf", 0x1000, blob[:cut])
-    write_blob(carve, "x.rpf", 0x9000, blob[cut:])
+    write_blob(carve, "x.arc", 0x1000, blob[:cut])
+    write_blob(carve, "x.arc", 0x9000, blob[cut:])
     t = texture(10, "R16G16B16A16_FLOAT", 64, 64, mips=2,
                 gpu_chain=[[0x1000, cut], [0x9000, len(blob) - cut]])
     out = str(tmp_path / "out")
     assert T.export_one(t, carve, out, {}) == "ok:first"
-    with open(os.path.join(out, "x.rpf", t["export"]["file"]), "rb") as f:
+    with open(os.path.join(out, "x.arc", t["export"]["file"]), "rb") as f:
         assert f.read()[148:] == expected
 
 
@@ -288,19 +288,19 @@ def test_blob_cache_is_reused_for_the_same_blob(eq, tmp_path):
     cache = {}
     t = texture(10, "R16G16B16A16_FLOAT", 64, 64, mips=2)
     assert T.export_one(t, carve, str(tmp_path / "out"), cache) == "ok:first"
-    os.remove(os.path.join(carve, "x.rpf", f"{0x1000:012x}.bin"))  # a second read would fail
+    os.remove(os.path.join(carve, "x.arc", f"{0x1000:012x}.bin"))  # a second read would fail
     t2 = texture(10, "R16G16B16A16_FLOAT", 64, 64, mips=2)
     assert T.export_one(t2, carve, str(tmp_path / "out"), cache) == "ok:first"
 
 
 def test_blob_cache_distinguishes_different_gpu_chains_at_same_offset(eq, tmp_path):
     carve, expected = build_case(eq, tmp_path, 10, top_first=True)
-    with open(os.path.join(carve, "x.rpf", f"{0x1000:012x}.bin"), "rb") as f:
+    with open(os.path.join(carve, "x.arc", f"{0x1000:012x}.bin"), "rb") as f:
         blob = f.read()
-    os.remove(os.path.join(carve, "x.rpf", f"{0x1000:012x}.bin"))
+    os.remove(os.path.join(carve, "x.arc", f"{0x1000:012x}.bin"))
     cut = 12345
-    write_blob(carve, "x.rpf", 0x1000, blob[:cut])
-    write_blob(carve, "x.rpf", 0x9000, blob[cut:])
+    write_blob(carve, "x.arc", 0x1000, blob[:cut])
+    write_blob(carve, "x.arc", 0x9000, blob[cut:])
     cache = {}
     out = str(tmp_path / "out")
     short = texture(10, "R16G16B16A16_FLOAT", 16, 16, mips=1, gpu=0x1000, gpu_size=cut)
@@ -309,7 +309,7 @@ def test_blob_cache_distinguishes_different_gpu_chains_at_same_offset(eq, tmp_pa
                       gpu=0x1000, gpu_size=len(blob),
                       gpu_chain=[[0x1000, cut], [0x9000, len(blob) - cut]])
     assert T.export_one(chained, carve, out, cache) == "ok:first"
-    with open(os.path.join(out, "x.rpf", chained["export"]["file"]), "rb") as f:
+    with open(os.path.join(out, "x.arc", chained["export"]["file"]), "rb") as f:
         assert f.read()[148:] == expected
 
 
@@ -360,7 +360,7 @@ def test_single_element_has_no_edge_transitions():
 def test_data_outside_the_blob_is_reported(eq, tmp_path):
     eq(8)
     carve = str(tmp_path / "carve")
-    write_blob(carve, "x.rpf", 0x1000, bytes(100))
+    write_blob(carve, "x.arc", 0x1000, bytes(100))
     t = texture(10, "R16G16B16A16_FLOAT", 64, 64, mips=1)
     assert T.export_one(t, carve, str(tmp_path / "out"), {}) == "data outside GPU blob"
     assert "export" not in t
@@ -454,8 +454,8 @@ def test_png_is_written_beside_the_dds_with_the_texels(eq, tmp_path, monkeypatch
     out, code, text = png_main(tmp_path, monkeypatch, capsys, [t], carve, "--png")
     assert code is None
     stem = f"{0xABC:012x}_3_64x64_R8G8B8A8_UNORM"
-    assert tree(out) == ["export_log.json", f"x.rpf{os.sep}{stem}.dds", f"x.rpf{os.sep}{stem}.png"]
-    w, h, rgba = read_png(out / "x.rpf" / (stem + ".png"))
+    assert tree(out) == ["export_log.json", f"x.arc{os.sep}{stem}.dds", f"x.arc{os.sep}{stem}.png"]
+    w, h, rgba = read_png(out / "x.arc" / (stem + ".png"))
     assert (w, h) == (64, 64)
     assert rgba == expected  # RGBA8 texels pass through unchanged (the gradient sets alpha to 255)
     log = json.loads((out / "export_log.json").read_text(encoding="utf-8"))
@@ -467,11 +467,11 @@ def test_packed_r10g10b10a2_writes_a_png(eq, tmp_path, monkeypatch, capsys):
     eq(4)
     packed = struct.pack("<II", 1023 | (3 << 30), (1023 << 20) | (1 << 30))
     carve = str(tmp_path / "carve")
-    write_blob(carve, "x.rpf", 0x1000, packed + bytes(4096 - len(packed)))
+    write_blob(carve, "x.arc", 0x1000, packed + bytes(4096 - len(packed)))
     t = texture(24, "R10G10B10A2_UNORM", 2, 1, mips=1)
     out, code, _ = png_main(tmp_path, monkeypatch, capsys, [t], carve, "--png")
     assert code is None
-    stem = out / "x.rpf" / f"{0xABC:012x}_3_2x1_R10G10B10A2_UNORM"
+    stem = out / "x.arc" / f"{0xABC:012x}_3_2x1_R10G10B10A2_UNORM"
     assert stem.with_suffix(".dds").read_bytes()[148:] == packed
     log = json.loads((out / "export_log.json").read_text(encoding="utf-8"))
     assert log[0]["export"]["png"] == "written"
@@ -484,16 +484,16 @@ def test_undecodable_format_keeps_the_dds_and_counts_unsupported(eq, tmp_path, m
     t = texture(25, "R10G10B10A2_UNORM_SRGB", 64, 64, mips=2)
     out, code, text = png_main(tmp_path, monkeypatch, capsys, [t], carve, "--png")
     assert code is None  # main() returns None, so the process exits 0
-    assert tree(out) == ["export_log.json", f"x.rpf{os.sep}{0xABC:012x}_3_64x64_R10G10B10A2_UNORM_SRGB.dds"]
-    assert (out / "x.rpf" / f"{0xABC:012x}_3_64x64_R10G10B10A2_UNORM_SRGB.dds").read_bytes()[148:] == expected
+    assert tree(out) == ["export_log.json", f"x.arc{os.sep}{0xABC:012x}_3_64x64_R10G10B10A2_UNORM_SRGB.dds"]
+    assert (out / "x.arc" / f"{0xABC:012x}_3_64x64_R10G10B10A2_UNORM_SRGB.dds").read_bytes()[148:] == expected
     assert json.loads((out / "export_log.json").read_text(encoding="utf-8"))[0]["export"]["png"] == "unsupported"
     assert text.splitlines()[1:] == ["png: {'unsupported': 1}"]
 
 
 def test_mixed_run_counts_each_kind(eq, tmp_path, monkeypatch, capsys):
     carve, _ = build_case(eq, tmp_path, 28, top_first=True)
-    with open(os.path.join(carve, "x.rpf", f"{0x1000:012x}.bin"), "rb") as f:
-        write_blob(carve, "x.rpf", 0x2000, f.read())  # same 4 bpe size, so the equation is already in place
+    with open(os.path.join(carve, "x.arc", f"{0x1000:012x}.bin"), "rb") as f:
+        write_blob(carve, "x.arc", 0x2000, f.read())  # same 4 bpe size, so the equation is already in place
     textures = [texture(28, "R8G8B8A8_UNORM", 64, 64, mips=2),
                 texture(25, "R10G10B10A2_UNORM_SRGB", 64, 64, mips=2, gpu=0x2000),
                 texture(9999, "X", 4, 4, 1, gpu=0x3000)]
@@ -514,7 +514,7 @@ def test_half_float_png_export(eq, tmp_path, monkeypatch, capsys, fmt, name, cod
     eq(T.FMT[fmt][0])
     texels = struct.pack(f"<{len(codes)}H", *codes)
     carve = str(tmp_path / "carve")
-    write_blob(carve, "x.rpf", 0x1000, texels.ljust(4096, b"\0"))
+    write_blob(carve, "x.arc", 0x1000, texels.ljust(4096, b"\0"))
     out, code, text = png_main(tmp_path, monkeypatch, capsys, [texture(fmt, name, 2, 1, 1)], carve, "--png")
     assert code is None
     assert text.splitlines()[1] == "png: {'written': 1}"
@@ -527,7 +527,7 @@ def test_r32_float_png_export(eq, tmp_path, monkeypatch, capsys):
     eq(4)
     texels = struct.pack("<II", 0x3F800000, 0x3F000000)
     carve = str(tmp_path / "carve")
-    write_blob(carve, "x.rpf", 0x1000, texels.ljust(4096, b"\0"))
+    write_blob(carve, "x.arc", 0x1000, texels.ljust(4096, b"\0"))
     out, code, text = png_main(tmp_path, monkeypatch, capsys, [texture(41, "R32_FLOAT", 2, 1, 1)], carve, "--png")
     assert code is None
     assert text.splitlines()[1] == "png: {'written': 1}"
@@ -549,7 +549,7 @@ def test_without_png_nothing_changes(eq, tmp_path, monkeypatch, capsys):
     t = texture(28, "R8G8B8A8_UNORM", 64, 64, mips=2)
     out, code, text = png_main(tmp_path, monkeypatch, capsys, [t], carve)
     stem = f"{0xABC:012x}_3_64x64_R8G8B8A8_UNORM"
-    assert tree(out) == ["export_log.json", f"x.rpf{os.sep}{stem}.dds"]
+    assert tree(out) == ["export_log.json", f"x.arc{os.sep}{stem}.dds"]
     assert text == f"1 textures: {{'ok:first': 1}} -> {out}\n"
     log = json.loads((out / "export_log.json").read_text(encoding="utf-8"))
     assert set(log[0]["export"]) == {"file", "place", "score", "heuristic"}
@@ -558,12 +558,12 @@ def test_without_png_nothing_changes(eq, tmp_path, monkeypatch, capsys):
 def test_failed_png_write_keeps_the_texture_ok_and_is_counted(eq, tmp_path, monkeypatch, capsys):
     carve, _ = build_case(eq, tmp_path, 28, top_first=True)
     stem = f"{0xABC:012x}_3_64x64_R8G8B8A8_UNORM"
-    blocked = tmp_path / "out" / "x.rpf" / (stem + ".png")
+    blocked = tmp_path / "out" / "x.arc" / (stem + ".png")
     blocked.mkdir(parents=True)  # a directory at the PNG's path makes the write fail
     t = texture(28, "R8G8B8A8_UNORM", 64, 64, mips=2)
     out, code, text = png_main(tmp_path, monkeypatch, capsys, [t], carve, "--png")
     assert code is None
-    assert (out / "x.rpf" / (stem + ".dds")).is_file() and blocked.is_dir()
+    assert (out / "x.arc" / (stem + ".dds")).is_file() and blocked.is_dir()
     entry = json.loads((out / "export_log.json").read_text(encoding="utf-8"))[0]["export"]
     assert entry["png"].startswith("error:")
     lines = text.splitlines()
@@ -593,7 +593,7 @@ def test_texture_io_error_fails_the_run_but_preserves_successes(eq, tmp_path, mo
     assert "000000005000.bin" in captured.err
     assert "error:FileNotFoundError" in captured.out
     exported, failed = json.loads((out / "export_log.json").read_text(encoding="utf-8"))
-    assert (out / "x.rpf" / exported["export"]["file"]).is_file()
+    assert (out / "x.arc" / exported["export"]["file"]).is_file()
     assert "export" not in failed
 
 

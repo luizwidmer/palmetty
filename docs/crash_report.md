@@ -7,7 +7,7 @@
 ## What it does
 
 When the title faults inside the mapped image, the existing trace names only the faulting RVA (and, with
-`LEONIDA_DUMP_REGS`, some registers). One PC cannot say *which frame* left a callee-saved register wrong, so this
+`PALMETTO_DUMP_REGS`, some registers). One PC cannot say *which frame* left a callee-saved register wrong, so this
 module walks the faulting thread's stack through the image's own `.pdata` and writes one line per frame:
 
 ```
@@ -34,7 +34,7 @@ adjustment a debugger makes.
 
 ## How it is enabled
 
-The integrator adds `src/crash_unwind.cpp` to the `gta6rt` target and calls two functions:
+The integrator adds `src/crash_unwind.cpp` to the `palmetto` target and calls two functions:
 
 ```cpp
 // Once, after Loader::load() and before guest code runs:
@@ -60,7 +60,7 @@ rt::crash_report::dump(context, L"<work-dir>\\crash_report.txt");
 ## Limits
 
 - **One image.** Only the registered image is unwound. A frame in another mapped module (for example the
-  `Bink2Scarlett.dll` the title loads) or in a host shim ends the walk with `the next return address is outside the
+  `Bink2Console.dll` the title loads) or in a host shim ends the walk with `the next return address is outside the
   image` (or `the faulting PC is outside the image`); frames above that point are not named. That is deliberate: the
   question the report answers is which *guest* frame set a register.
 - **`.pdata` is required per frame.** A leaf routine with no exception-directory entry ends the walk with

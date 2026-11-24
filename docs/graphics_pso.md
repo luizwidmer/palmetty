@@ -28,7 +28,7 @@ silent guess:
 | `runtime/src/graphics_pso.h` / `.cpp` | `resolve_native_stage()`, `pick_entry()`, `documented_default_state()`, `GraphicsPsoInputs`, `build()`; the input contract and the refusal surface are in the header comments, the tables below. |
 | `runtime/shims/d3d12_vulkan_device.cpp` | `create_graphics`'s stage loop: the native branch (section 2). The FSSM/DXBC path and the diagnostic stand-in path are unchanged; `pick_entry` moved to the header so compute and graphics share it. |
 | `runtime/test/graphics_pso_test.cpp` | 159 checks over synthetic records, synthetic native programs and a synthetic `fspx/index.json`; the element-table cases are in docs/input_layout.md section 5. |
-| `runtime/CMakeLists.txt` | the `graphics_pso_test` target (`ctest -R graphics_pso`), and `src/graphics_record.cpp` + `src/graphics_pso.cpp` in `gta6rt_d3d12_com` because `d3d12_vulkan_device.cpp` now calls into the layer. |
+| `runtime/CMakeLists.txt` | the `graphics_pso_test` target (`ctest -R graphics_pso`), and `src/graphics_record.cpp` + `src/graphics_pso.cpp` in `palmetto_d3d12_com` because `d3d12_vulkan_device.cpp` now calls into the layer. |
 
 ## 2. The native branch in `create_graphics`
 
@@ -41,7 +41,7 @@ domain stages never reach the loop (refused earlier, as before).
 **Identity.** The key is the SHA-256 of the program bytes as passed - the index's `fspx_code_sha256` - the same key
 `create_compute` resolves compute programs with:
 
-1. `leonida::compute_program()` classifies the bytes: an FSPX payload or a bare kind-6 program gives its kind-6 bytes and,
+1. `palmetto::compute_program()` classifies the bytes: an FSPX payload or a bare kind-6 program gives its kind-6 bytes and,
    for a payload/container, its kind-0 dispatch state.
 2. `library->program_candidates(stage, program, &ambiguous)` is asked under the record slot's stage name (`ps`, `vs`,
    `ms`; the slot gives the stage, nothing in the stage blob does).
@@ -78,7 +78,7 @@ limits. Whether the published graphics programs hit the code-base limit is unmea
 (replaces the FSSM-only wording); `<stage> program has no FSPX prologue; it was found by the SHA-256 of its program
 bytes (fspx_code_sha256): <sha>`; the resolver's `ambiguous:` / `stage mismatch:` / `no translation:` refusal lines.
 
-The FSSM/DXBC path, the `LEONIDA_STANDIN_PIPELINES` diagnostic path and `create_compute` are unchanged in behaviour.
+The FSSM/DXBC path, the `PALMETTO_STANDIN_PIPELINES` diagnostic path and `create_compute` are unchanged in behaviour.
 
 ## 3. The builder
 
@@ -265,7 +265,7 @@ format-2 size falsifier, and the builder: the full description from the inputs, 
 silent default), a PS-only record, an FSPX payload passed through, and every refusal in section 3 with its field name.
 159 checks, all passing (docs/input_layout.md section 5).
 
-Gates run for this change: `_setup\build_gta6rt.cmd` -> `GTA6RT_OK`, `_setup\build_tests.cmd` -> `TESTS_BUILT`,
+Gates run for this change: `_setup\build_palmetto.cmd` -> `PALMETTO_OK`, `_setup\build_tests.cmd` -> `TESTS_BUILT`,
 `unimplemented_policy_test` (98 checks), `xs_proxy_mock_test`, `graphics_record_test` (117 checks) and
 `graphics_pso_test` (159 checks) passing; `d3d12_fence_timing_test` still crashes as it did before this change (a known
 pre-existing failure, not touched here).

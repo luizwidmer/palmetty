@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The measured Xbox Series ``d3d12_xs.dll`` export surface, with provenance.
+"""The measured target console ``d3d12_xs.dll`` export surface, with provenance.
 
 This is the machine-checkable half of ``docs/d3d12_xs_surface.md``. It does not talk to a game, a
 vendor DLL or the network. The data is the surface SCARAB measured from the console runtime

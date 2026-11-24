@@ -1,8 +1,8 @@
-# Carves every .rpf in the game folder into <Out>\<archive path with _>, smallest first (research tool; the
+# Carves every .arc in the game folder into <Out>\<archive path with _>, smallest first (research tool; the
 # build itself doesn't need it). Skips archives that already have an index.json. Summary: <Out>\coverage.json
 param([Parameter(Mandatory)][string]$Game, [Parameter(Mandatory)][string]$Out)
 $root = Split-Path $PSScriptRoot -Parent
-$tool = Join-Path $root "tools\rpf9_carve.py"
+$tool = Join-Path $root "tools\arc9_carve.py"
 # -Game may be relative or end in a separator; archive names are cut from a separator-ended prefix.
 $Game = (Resolve-Path -LiteralPath $Game).ProviderPath
 # Resolve-Path preserves 8.3 short components (e.g. RUNNER~1), while Get-ChildItem emits canonical
@@ -11,7 +11,7 @@ $Game = (Resolve-Path -LiteralPath $Game).ProviderPath
 $prefix = (Get-Item -LiteralPath $Game).FullName.TrimEnd('\') + '\'
 $destinations = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
 # Validate every destination before accepting any cached index or starting a carve.
-$archives = foreach ($f in Get-ChildItem -LiteralPath $Game -Recurse -Filter *.rpf | Sort-Object Length) {
+$archives = foreach ($f in Get-ChildItem -LiteralPath $Game -Recurse -Filter *.arc | Sort-Object Length) {
     $rel = $f.FullName.Substring($prefix.Length)
     $name = [IO.Path]::GetFileNameWithoutExtension(($rel -replace "[\\/]", "_"))
     if ($destinations.ContainsKey($name)) {

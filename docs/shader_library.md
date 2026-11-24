@@ -1,6 +1,6 @@
-# The pipeline library in `shaders.rpf`
+# The pipeline library in `shaders.arc`
 
-**Status: measured** on the 1.0.2.1 package. `shaders.rpf` holds one more file behind its 26,503 shader entries:
+**Status: measured** on the 1.0.2.1 package. `shaders.arc` holds one more file behind its 26,503 shader entries:
 a library of precompiled pipelines, with 25,471 graphics and 2,693 compute pipeline records and the 21,522 native
 RDNA2 programs they run. `tools/shader_carve.py` reads only the raw-deflate shader entries, so until now nothing
 read this file. No program, blob or record is reproduced here; the tables hold counts, sizes and offsets.
@@ -10,14 +10,14 @@ read this file. No program, blob or record is reproduced here; the tables hold c
 The archive's data area has two parts. The first 274 MB are the shader entries `shader_carve.py` reads (name,
 kind, sizes, raw deflate). The rest, from file offset `0x10579000`, is 4,205 zlib streams: 4,204 inflate to
 65,536 bytes and the last to 27,436. Concatenated, they form one 275,540,780-byte file. That is the 33.4%
-stream coverage [world_census.md](world_census.md) measured for `shaders.rpf`. The gaps between the streams are 0
+stream coverage [world_census.md](world_census.md) measured for `shaders.arc`. The gaps between the streams are 0
 to 12 bytes.
 
 `tools/shader_library.py` finds the first stream that inflates to the header below and appends streams until it
 has the size the header gives. It fails if the sizes don't match exactly.
 
-**No shaders elsewhere.** The other 74 RPF9 and TTPF archives of the package (214 GB: the root archives except
-`movies.rpf`, and everything under `pack/` and `data/`) were scanned raw and through every zlib stream (about 420 GB
+**No shaders elsewhere.** The other 74 ARC9 and TTPF archives of the package (214 GB: the root archives except
+`movies.arc`, and everything under `pack/` and `data/`) were scanned raw and through every zlib stream (about 420 GB
 inflated) for `DXBC`, `XBCH`, `FSSM`, `FSPX` and the shader entries' `_Wrapped` names. There are no shader entries,
 and none of the 148 `XBCH`/`FSSM` hits is a record: no `XBCH` inflates to an `FSSM` blob, and no `FSSM` has a code
 offset with an `s_endpgm` after it. The same checks accept the 52 records of `XboxBvhBuilder.dll` and 200 of 200
@@ -112,7 +112,7 @@ or the library code has another strict wave64 marker. Synthetic cases are in
 ## 4. Tool
 
 ```sh
-python -I tools/shader_library.py <package>/shaders.rpf --out <work>/library --disasm --carve <work>/shaders/dxbc
+python -I tools/shader_library.py <package>/shaders.arc --out <work>/library --disasm --carve <work>/shaders/dxbc
 python -I tools/rdna2spirv.py <work>/library/disasm --out <work>/library/spirv
 ```
 

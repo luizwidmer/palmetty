@@ -1,10 +1,10 @@
-"""Join RPF9 model system pages to their graphics pages without the encrypted TOC.
+"""Join ARC9 model system pages to their graphics pages without the encrypted TOC.
 
-In the rest-of-world RPF9 archives, `rpf9_carve.py` and `restofworld_index.py` see
+In the rest-of-world ARC9 archives, `arc9_carve.py` and `restofworld_index.py` see
 individual zlib streams: zero-prefix system pages (`0x50000000`-based pointers) and
 `42 40 00 00` / meshlet-group graphics pages (`0x60000000`-based pointers). Grouping
 them into complete drawable, drawable-dictionary and fragment resources does not
-require the encrypted RPF9 table of contents:
+require the encrypted ARC9 table of contents:
 
 1. A top-level resource starts on a 4,096-byte archive boundary + 16, preceded by
    16 zero bytes, with eight zero bytes at +0x00 and a `0x50000000`-based pointer
@@ -29,7 +29,7 @@ No asset names, path strings, hashes or payload bytes are written. Reports conta
 archive offsets, stream indices, byte sizes, page counts and geometry totals only.
 
 Usage:
-    python -I tools/restofworld_model_join.py <archive.rpf> <out.json|out.csv>
+    python -I tools/restofworld_model_join.py <archive.arc> <out.json|out.csv>
         [--start N] [--limit BYTES] [--max-inflate BYTES] [--quiet]
     python -I tools/restofworld_model_join.py <carved-dir> <out.json|out.csv>
         [--max-inflate BYTES] [--quiet]
@@ -939,23 +939,23 @@ def _summarise(resources, streams, stats, mode, source, skipped, elapsed):
     }
 
 
-def scan_rpf(path, start=None, limit=None, max_inflate=MAX_INFLATE):
-    """Walk an RPF9 archive data area and join model system pages to graphics pages."""
+def scan_arc(path, start=None, limit=None, max_inflate=MAX_INFLATE):
+    """Walk an ARC9 archive data area and join model system pages to graphics pages."""
     t0 = time.time()
     file_size = os.path.getsize(path)
     if file_size == 0:
         raise ValueError("empty file")
     if file_size < 8:
-        raise ValueError("too short for an RPF9 header")
+        raise ValueError("too short for an ARC9 header")
     streams = []
     skipped = 0
     with open(path, "rb") as fh:
         with mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
-            if m[:4] not in (b"9FPR", b"RPF9"):
-                raise ValueError("not an RPF9 archive")
+            if m[:4] not in (b"9FPR", b"ARC9"):
+                raise ValueError("not an ARC9 archive")
             first = struct.unpack_from("<I", m, 4)[0]
             if first > file_size:
-                raise ValueError("RPF9 data offset is outside the archive")
+                raise ValueError("ARC9 data offset is outside the archive")
             pos = start if start is not None else first
             if not 0 <= pos <= file_size:
                 raise ValueError("start offset is outside the archive")
@@ -1040,12 +1040,12 @@ def scan_rpf(path, start=None, limit=None, max_inflate=MAX_INFLATE):
 
             resources, stats = join_streams(streams, get_payload, require_archive_framing=True)
 
-    summary = _summarise(resources, streams, stats, "rpf9", path, skipped, time.time() - t0)
+    summary = _summarise(resources, streams, stats, "arc9", path, skipped, time.time() - t0)
     return resources, summary
 
 
 def _carve_rows(path):
-    """Read physical stream boundaries in the order recorded by rpf9_carve."""
+    """Read physical stream boundaries in the order recorded by arc9_carve."""
     try:
         fh = open(os.path.join(path, "index.json"), encoding="utf-8")
     except FileNotFoundError:
@@ -1258,9 +1258,9 @@ def _aliases_input(out_path, source_path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("source", help="an .rpf archive or a directory of carved .bin/.bk2 files")
+    ap.add_argument("source", help="an .arc archive or a directory of carved .bin/.bk2 files")
     ap.add_argument("out", help="output path ending in .json or .csv")
-    ap.add_argument("--start", type=offset_arg, help="first byte to scan (default: RPF data start)")
+    ap.add_argument("--start", type=offset_arg, help="first byte to scan (default: ARC data start)")
     ap.add_argument("--limit", type=byte_count_arg, help="number of bytes to scan")
     ap.add_argument("--max-inflate", type=byte_count_arg, default=MAX_INFLATE,
                     help="skip a stream that inflates above this many bytes (default: 512 MiB)")
@@ -1283,7 +1283,7 @@ def main(argv=None):
         if os.path.isdir(args.source):
             resources, summary = scan_dir(args.source, args.max_inflate)
         else:
-            resources, summary = scan_rpf(args.source, args.start, args.limit, args.max_inflate)
+            resources, summary = scan_arc(args.source, args.start, args.limit, args.max_inflate)
     except ValueError as exc:
         print(f"{args.source}: {exc}", file=sys.stderr)
         return 1

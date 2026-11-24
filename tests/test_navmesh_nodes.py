@@ -20,8 +20,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import navmesh_decode as nd  # noqa: E402
 import navmesh_nodes as nn  # noqa: E402
-from test_navmesh_decode import build_0drp, build_navmesh, make_rpf  # noqa: E402
-from test_world_lights_paths import GRAPH_NODES, node_resource, write_rpf  # noqa: E402
+from test_navmesh_decode import build_0drp, build_navmesh, make_arc  # noqa: E402
+from test_world_lights_paths import GRAPH_NODES, node_resource, write_arc  # noqa: E402
 
 TOOL = os.path.join(ROOT, "tools", "navmesh_nodes.py")
 ROAD, OTHER = 0x2100, 0x1000            # +0x18 words of the two synthetic polygons (bits 8 + 13, and bit 12)
@@ -175,12 +175,12 @@ class ArchiveTest(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.levels = os.path.join(self.tmp.name, "levels.rpf")
-        write_rpf(self.levels, [node_resource(GRAPH_NODES)])
-        self.navmeshes = os.path.join(self.tmp.name, "navmeshes.rpf")
+        self.levels = os.path.join(self.tmp.name, "levels.arc")
+        write_arc(self.levels, [node_resource(GRAPH_NODES)])
+        self.navmeshes = os.path.join(self.tmp.name, "navmeshes.arc")
         near = build_tile([(0.0, 0.0, 2.5, 8.0, 0.0, ROAD, MARK), (2.5, 0.0, 6.0, 8.0, 8.0, OTHER, 0)])
         far = build_tile([(0.0, 0.0, 128.0, 128.0, 0.0, OTHER, 0)], sector=(300 << 9) | 300)
-        make_rpf(self.navmeshes, [far, near])
+        make_arc(self.navmeshes, [far, near])
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -211,7 +211,7 @@ class ArchiveTest(unittest.TestCase):
         struct.pack_into("<Q", split_tile, nd.offset_of(nd._u64(split_tile, 8)) + 8, 2)   # declares two streams
         for name, streams in (("0DRP", [cover, near]), ("navmesh", [bytes(split_tile), near])):
             with self.subTest(cut_off=name):
-                make_rpf(self.navmeshes, streams)
+                make_arc(self.navmeshes, streams)
                 tiles = list(nn.navmesh_resources(self.navmeshes))
                 self.assertEqual(len(tiles), 1)
                 self.assertTrue(tiles[0] == near, "the tile read is not the one after the cut-off resource")
@@ -236,7 +236,7 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(json.loads(cp.stdout)["nodes_within_max_dz"], 4)
 
     def test_cli_refuses_bad_arguments(self):
-        missing = os.path.join(self.tmp.name, "nope.rpf")
+        missing = os.path.join(self.tmp.name, "nope.arc")
         cases = (
             [missing, self.levels],
             [self.navmeshes, missing],
@@ -245,7 +245,7 @@ class ArchiveTest(unittest.TestCase):
             [self.navmeshes, self.levels, "--max-dz", "nan"],
             [self.navmeshes, self.levels, "--out", self.levels],
             [self.navmeshes, self.levels, "--out", self.navmeshes],
-            [self.navmeshes, self.levels, "--out", os.path.join(self.tmp.name, ".", "levels.rpf")],
+            [self.navmeshes, self.levels, "--out", os.path.join(self.tmp.name, ".", "levels.arc")],
             [self.navmeshes, self.levels, "--out", self.tmp.name],
         )
         before = (os.path.getsize(self.navmeshes), os.path.getsize(self.levels))
@@ -277,7 +277,7 @@ class ArchiveTest(unittest.TestCase):
             f.write("{}\n")
         os.chmod(out, 0o444)
         try:
-            junk = os.path.join(self.tmp.name, "junk.rpf")
+            junk = os.path.join(self.tmp.name, "junk.arc")
             with open(junk, "wb") as f:
                 f.write(b"not an archive")
             cp = subprocess.run([sys.executable, "-I", TOOL, junk, self.levels, "--out", out],
@@ -285,14 +285,14 @@ class ArchiveTest(unittest.TestCase):
             self.assertEqual(cp.returncode, 2, cp.stderr)
             self.assertIn("read-only", cp.stderr)
             self.assertNotIn("Traceback", cp.stderr)
-            self.assertNotIn("not an RPF9 archive", cp.stderr)   # refused before either archive is read
+            self.assertNotIn("not an ARC9 archive", cp.stderr)   # refused before either archive is read
             with open(out, "rb") as f:
                 self.assertEqual(f.read(), b"{}\n")
         finally:
             os.chmod(out, 0o666)
 
     def test_cli_reports_a_file_that_is_not_an_archive(self):
-        junk = os.path.join(self.tmp.name, "junk.rpf")
+        junk = os.path.join(self.tmp.name, "junk.arc")
         with open(junk, "wb") as f:
             f.write(b"not an archive")
         cp = subprocess.run([sys.executable, "-I", TOOL, junk, self.levels], capture_output=True, text=True)

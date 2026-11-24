@@ -13,7 +13,7 @@ from unittest import mock
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 
-MODULES = ("bvh_index", "manifest_verifier", "navmesh_index", "rpf9_carve")
+MODULES = ("bvh_index", "manifest_verifier", "navmesh_index", "arc9_carve")
 BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
 
 

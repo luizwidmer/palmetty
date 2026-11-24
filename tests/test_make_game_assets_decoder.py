@@ -1,6 +1,6 @@
 """make_game.py: the assets stage exports models and textures again when the decoder that made them changed.
 
-Standard library only; no game data, no .NET: the exporter is a fake that writes a manifest.json the way rpf9dump
+Standard library only; no game data, no .NET: the exporter is a fake that writes a manifest.json the way arc9dump
 does when an export finishes.
 
     python -I tests/test_make_game_assets_decoder.py
@@ -41,9 +41,9 @@ class AssetsDecoderTest(unittest.TestCase):
             with open(os.path.join(folder, "manifest.json"), "w") as f:
                 f.write("{}")
             ran.append(cmd[1])
-        with mock.patch.object(make_game, "MODEL_ARCHIVES", ["scene.rpf"]), \
+        with mock.patch.object(make_game, "MODEL_ARCHIVES", ["scene.arc"]), \
                 mock.patch.object(make_game, "decoder_digest", lambda: digest), \
-                mock.patch.object(make_game, "rpf9dump", lambda w: "rpf9dump"), \
+                mock.patch.object(make_game, "arc9dump", lambda w: "arc9dump"), \
                 mock.patch.object(make_game, "run", fake_run), \
                 mock.patch.object(make_game.shutil, "which", lambda n: None), \
                 mock.patch.object(make_game, "log", lambda *a: None):
@@ -55,7 +55,7 @@ class AssetsDecoderTest(unittest.TestCase):
         with open(os.path.join(self.models, make_game.DECODER_RECORD), encoding="utf-8") as f:
             self.assertEqual(f.read(), "d1\n")
         self.assertEqual(self.export("d1"), [])
-        # A file of the old decoder must not survive: rpf9dump keeps the files it finds.
+        # A file of the old decoder must not survive: arc9dump keeps the files it finds.
         with open(os.path.join(self.models, "old.bin"), "w"):
             pass
         self.assertEqual(self.export("d2"), ["models", "textures"])
@@ -69,9 +69,9 @@ class AssetsDecoderTest(unittest.TestCase):
 
     def test_an_exporter_that_cannot_be_built_keeps_the_old_export(self):
         self.export("d1")
-        with mock.patch.object(make_game, "MODEL_ARCHIVES", ["scene.rpf"]), \
+        with mock.patch.object(make_game, "MODEL_ARCHIVES", ["scene.arc"]), \
                 mock.patch.object(make_game, "decoder_digest", lambda: "d2"), \
-                mock.patch.object(make_game, "rpf9dump", side_effect=SystemExit(1)), \
+                mock.patch.object(make_game, "arc9dump", side_effect=SystemExit(1)), \
                 mock.patch.object(make_game, "log", lambda *a: None):
             with self.assertRaises(SystemExit):
                 make_game.assets(os.path.join(self.work, "game"), self.work, False, 1)
@@ -82,10 +82,10 @@ class AssetsDecoderTest(unittest.TestCase):
 
     def test_the_digest_follows_the_exporter_sources(self):
         with tempfile.TemporaryDirectory() as tools:
-            os.makedirs(os.path.join(tools, "rpf9dump"))
+            os.makedirs(os.path.join(tools, "arc9dump"))
             digests = []
             for text in ("a", "b"):
-                with open(os.path.join(tools, "rpf9dump", "Program.cs"), "w", newline="\n") as f:
+                with open(os.path.join(tools, "arc9dump", "Program.cs"), "w", newline="\n") as f:
                     f.write(text)
                 make_game.decoder_digest.cache_clear()
                 with mock.patch.object(make_game, "TOOLS", tools):
@@ -96,7 +96,7 @@ class AssetsDecoderTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("git"), "needs git")
     def test_the_digest_follows_an_uncommitted_submodule_edit(self):
         with tempfile.TemporaryDirectory() as root:
-            sub = os.path.join(root, "third_party", "rpf9-explorer")
+            sub = os.path.join(root, "third_party", "arc9-explorer")
             os.makedirs(sub)
             src = os.path.join(sub, "Decoder.cs")
 

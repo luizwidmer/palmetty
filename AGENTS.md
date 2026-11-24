@@ -6,7 +6,7 @@ tends to get wrong.
 
 ## What this is
 
-A port template for the Xbox Series build of GTA VI, built on the player's PC from their own copy:
+A port template for the target console build of the target title, built on the player's PC from their own copy:
 `make_game.py` carves and translates the shaders (RDNA2 → SPIR-V), exports the assets and builds `runtime/`, a PE
 loader that maps the game's executable and resolves its imports to shims. Nothing of the game is in the repository.
 
@@ -16,7 +16,7 @@ loader that maps the game's executable and resolves its imports to shims. Nothin
 - `scripts/` holds the GPU/Wine test runners (`run_gpu_tests.py`, `run_wine_tests.py`), the translator suite runner
   `run_semantic_tests.py`, `check_no_game_data.py` (see the first hard rule below) and PowerShell build helpers.
 - `viewer/` is the map viewer: `index.html` plus `serve.py`, a local-only server for the exported world.
-- `third_party/` holds the `rpf9-explorer` submodule (`tools/rpf9dump` needs `git submodule update --init`), the vendored `xtaskqueue` the `xgameruntime` shim links and the vendored `bcpack-rs` rANS decoder of the BCPack calibration tools.
+- `third_party/` holds the `arc9-explorer` submodule (`tools/arc9dump` needs `git submodule update --init`), the vendored `xtaskqueue` the `xgameruntime` shim links and the vendored `bcpack-rs` rANS decoder of the BCPack calibration tools.
 - `game/xbox-1.0.2.1.json` is the per-file size and SHA-256 manifest of the Xbox package — hashes only, no game content.
 - `tests/semantic/` is the translator regression suite; a new translator rule comes with a small hand-written `.asm` fixture there.
 
@@ -29,7 +29,7 @@ loader that maps the game's executable and resolves its imports to shims. Nothin
   renamed file the extension check in CI misses.
 - **No keys, decryption or protection workarounds.** If a format turns out to be encrypted, write that down in
   `docs/design.md` and stop there.
-- **Nothing online**: no Xbox Live or Rockstar services or domains.
+- **Nothing online**: no Xbox Live or the publisher services or domains.
 - **Fix, don't disable**: a shader the translator rejects gets a rule, not a skip list. A new rule goes into the
   contract table in `docs/design.md` with how it was confirmed (a GPU test, a Mesa/LLVM reference, or a count over
   the corpus).
@@ -41,7 +41,7 @@ loader that maps the game's executable and resolves its imports to shims. Nothin
   number:
 
   ```sh
-  gh issue list -R ItsNotRexed/Leonida --state open --search "Coordinating who works on what in:title"
+  gh issue list -R the original project --state open --search "Coordinating who works on what in:title"
   ```
 
   With no `gh` auth, the search link in [CONTRIBUTING.md](CONTRIBUTING.md) works in a browser; say so when you cannot
@@ -54,7 +54,7 @@ loader that maps the game's executable and resolves its imports to shims. Nothin
   Post it in the coordination issue as `finding: <one line>`, followed by where it is (file and line), why it matters,
   and whether it needs game files or particular hardware. The coordinator checks it and lists it for others.
 - For the D3D12 → Vulkan layer (`runtime/shims/d3d12_*`, `runtime/src/vulkan_*`), also read
-  [#313](https://github.com/ItsNotRexed/Leonida/issues/313): most of that work builds on a few open pull requests,
+  [#313](https://github.com/the original project/issues/313): most of that work builds on a few open pull requests,
   and it lists which D3D12 methods are still open.
 
 ## Before you guess, look
@@ -76,14 +76,14 @@ python -I scripts/run_semantic_tests.py tests/semantic   # translator suite, one
 python -m unittest discover -s tests/semantic -p test_<name>.py   # one translator test file
 python -I tests/test_<name>.py                     # standalone standard-library unit test
 node --test tests/test_viewer_streaming.cjs        # viewer streaming; needs Node 22+
-dotnet build tools/rpf9dump/rpf9dump.csproj -c Release
+dotnet build tools/arc9dump/arc9dump.csproj -c Release
 cmake -S runtime -B runtime/build; cmake --build runtime/build --config RelWithDebInfo
 ctest --test-dir runtime/build -C RelWithDebInfo --output-on-failure
 ```
 
-`gta6rt` and the shims are Windows-only, so Linux and macOS configure the portable subset of the runtime tests. The
-runtime tests that need the retail package read `LEONIDA_GAME_DIR` (and `LEONIDA_MOVIE`) and print `SKIP` when
-unset; `loader_test` writes small PE images to `%TEMP%\leonida_loader_test`, which antivirus can block.
+`palmetto` and the shims are Windows-only, so Linux and macOS configure the portable subset of the runtime tests. The
+runtime tests that need the retail package read `PALMETTO_GAME_DIR` (and `PALMETTO_MOVIE`) and print `SKIP` when
+unset; `loader_test` writes small PE images to `%TEMP%\palmetto_loader_test`, which antivirus can block.
 
 For pytest-based tests (the test files with `import pytest`, or no `__main__` block: they fail to import under
 `python -I`), use a virtual environment and install the pinned dependencies in

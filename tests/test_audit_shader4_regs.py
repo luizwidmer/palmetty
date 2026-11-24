@@ -217,7 +217,7 @@ class AuditShader4RegsTests(unittest.TestCase):
                 f.write("\ts_endpgm\n")
             plain_file = os.path.join(tmp, "not-a-folder.bin")
             with open(plain_file, "wb") as f:
-                f.write(b"RPF9")
+                f.write(b"ARC9")
             missing = os.path.join(tmp, "missing")
             a_folder = os.path.join(tmp, "out-folder")
             os.mkdir(a_folder)

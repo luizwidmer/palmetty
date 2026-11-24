@@ -2,8 +2,8 @@
 
 **Status: decoded at container, object-graph, property, animation-block, track-directory and keyframe level; stdlib decoder in [`tools/rsc8_audio.py`](../tools/rsc8_audio.py).**
 
-[story.md](story.md) measured 225,281 raw `RSC8` (version `8001` / `0x1F41`) headers in `story000.rpf`
-(plus 1,957 in `shared_minigame000.rpf` and 9 in `story000_restofworld.rpf`), and the mission-music
+[story.md](story.md) measured 225,281 raw `RSC8` (version `8001` / `0x1F41`) headers in `story000.arc`
+(plus 1,957 in `shared_minigame000.arc` and 9 in `story000_restofworld.arc`), and the mission-music
 search recorded in [audio.md](audio.md#mission-music-home-sweet-home) (#716) left `RSC8` as the only
 undecoded mission-side container.
 
@@ -23,7 +23,7 @@ Full-package scanning resolves what `RSC8` is:
   resources contain an embedded audio container (`ADAT`, `OggS`/`OpusHead`, or `RIFF WAVE`).
 - Consequently, `RSC8` cannot hold undecoded mission music, closing that residual item from #716.
 
-Every figure below is an aggregate measurement from one local Xbox Series 1.0.2.1 package. No game
+Every figure below is an aggregate measurement from one local target console 1.0.2.1 package. No game
 strings, asset names, dialogue lines, audio streams or raw payloads are committed here or emitted by
 `tools/rsc8_audio.py`.
 
@@ -31,30 +31,30 @@ strings, asset names, dialogue lines, audio streams or raw payloads are committe
 
 | Archive | `ADAT` banks | `ADAT` streams | Bytes in `ADAT` | `RSC8` (`0x5c`) | `RSC8` outside `ADAT` | `RSC8` tag bytes | `u32@+0x08` sum | Paired `0x55` Opus (48 kHz mono) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `audio.rpf` | 7,162 | 1,606,241 | 28,505,691,532 | 414,181 | 0 | 5,470,286,400 | 5,465,316,228 | 414,181 / 414,181 |
-| `story000.rpf` | 63,861 | 234,458 | 9,423,830,212 | 225,281 | 0 | 2,680,074,288 | 2,677,370,916 | 225,281 / 225,281 |
-| `shared_minigame000.rpf` | 638 | 4,334 | 359,078,504 | 1,957 | 0 | 32,927,792 | 32,904,308 | 1,957 / 1,957 |
-| `story000_restofworld.rpf` | 15 | 76 | 8,908,216 | 9 | 0 | 71,488 | 71,380 | 9 / 9 |
+| `audio.arc` | 7,162 | 1,606,241 | 28,505,691,532 | 414,181 | 0 | 5,470,286,400 | 5,465,316,228 | 414,181 / 414,181 |
+| `story000.arc` | 63,861 | 234,458 | 9,423,830,212 | 225,281 | 0 | 2,680,074,288 | 2,677,370,916 | 225,281 / 225,281 |
+| `shared_minigame000.arc` | 638 | 4,334 | 359,078,504 | 1,957 | 0 | 32,927,792 | 32,904,308 | 1,957 / 1,957 |
+| `story000_restofworld.arc` | 15 | 76 | 8,908,216 | 9 | 0 | 71,488 | 71,380 | 9 / 9 |
 | **Total (4 archives)** | **71,676** | **1,845,109** | **38,297,508,464** | **641,428** | **0** | **8,183,359,968** | **8,175,662,832** | **641,428 / 641,428** |
 
-Eight additional archives were scanned in full and contain **0** `RSC8` headers: `anim.rpf`,
-`packs.rpf`, `core_restofworld.rpf`, `data.rpf`, `textures.rpf`, `story000_script.rpf`, `common.rpf`,
-and `script.rpf`.
+Eight additional archives were scanned in full and contain **0** `RSC8` headers: `anim.arc`,
+`packs.arc`, `core_restofworld.arc`, `data.arc`, `textures.arc`, `story000_script.arc`, `common.arc`,
+and `script.arc`.
 
-Two of `audio.rpf`'s 7,162 banks are **zero-stream banks**: a complete 20-byte header with stream
+Two of `audio.arc`'s 7,162 banks are **zero-stream banks**: a complete 20-byte header with stream
 count `0`, flags `0xff210001` (the `0x200000` table's `(count + 1) * 4` bytes fill the header exactly)
-and no tags. The encrypted TOC lists both as `.awc` entries, and rpf9-explorer's
+and no tags. The encrypted TOC lists both as `.awc` entries, and arc9-explorer's
 `AwcRecovery.ReadValidated` accepts them, which is why [design.md](design.md)'s audio row has 7,162
 banks. Until the parser learned them, this table said 7,160: `parse_adat_header_bytes` rejected any
 `count == 0` header as malformed. A zero-stream bank is now accepted when the flag-selected tables
 end exactly at the declared header size (no stream ids or tag rows can follow, so any leftover bytes
 mean the header is not what the flags say); header slop, truncation and out-of-bounds sizes are still
 rejected, covered by synthetic tests in `tests/test_rsc8_audio.py`. The other three archives have no
-zero-stream bank, so only `audio.rpf`'s bank and byte counts changed (banks 7,160 → 7,162, +40 bytes).
+zero-stream bank, so only `audio.arc`'s bank and byte counts changed (banks 7,160 → 7,162, +40 bytes).
 
 ## The undocumented `0x5a`/`0xd9` companion tags
 
-`audio.rpf` carries two tag types no other archive has, mostly on streams that hold no `0x5c` clip:
+`audio.arc` carries two tag types no other archive has, mostly on streams that hold no `0x5c` clip:
 **1,185 streams** with a `0x5a` tag (804 of them also with `0xd9`; shapes `{0x36,0x55,0x5a,0x76,0xa3,0xd9}` × 803,
 `{0x36,0x55,0x5a,0x76,0xa3}` × 381, and one `{0x36,0x55,0x5a,0x76,0xa3,0xbd,0xd9}`), all declaring **32,000 Hz**
 (one 32,007).
@@ -66,7 +66,7 @@ invariant below was measured on that full population; the field names describe s
 `p`, `z`, `s`, `t` and the trailer stays a labelled hypothesis.
 
 `0x5a` — `{u32 12345678; N × 20-byte entries; f32 trailer}` (`(size − 8) % 20 == 0` always). The framing is
-@kotorvr's ([finding](https://github.com/ItsNotRexed/Leonida/issues/3232#issuecomment-7084750136)), recounted
+@kotorvr's ([finding](https://github.com/the original project/issues/3232#issuecomment-7084750136)), recounted
 for ASSET-256; read 4 bytes later, as before, each entry paired one entry's fields with the next one's
 position, and the trailer became the last "counter":
 
@@ -99,15 +99,15 @@ value is smaller than the sibling `0x5a` table's entry count** (804/804), so the
 
 The uninflatable raw regions noted in [story.md](story.md) are unencrypted `ADAT` (AWC) audio banks:
 
-- **`story000.rpf` GiB 5–13**: `63,861` `ADAT` banks spanning `9,423,830,212` bytes (`8.78 GiB`),
+- **`story000.arc` GiB 5–13**: `63,861` `ADAT` banks spanning `9,423,830,212` bytes (`8.78 GiB`),
   containing `753` streamed-music (`0x48`) banks (matching #716) and `225,281` spoken dialogue streams
   with `0x5c` facial clips. The `u32@+0x08` sum (`2,677,370,916` bytes = `2.49 GiB`) matches
   [story.md](story.md) to the exact byte; the remainder of the `8.78 GiB` region is the sibling Opus
   speech audio (`0x55`), streamed-music chunks (`0x48`), and per-stream audio metadata tags.
-- **`shared_minigame000.rpf` 360 MB unread gap**: `638` `ADAT` banks spanning `359,078,504` bytes
+- **`shared_minigame000.arc` 360 MB unread gap**: `638` `ADAT` banks spanning `359,078,504` bytes
   (`99.2%` of the `362.1 MB` unread span), containing `7` streamed-music (`0x48`) banks and `1,957`
   `0x5c` facial clips (`u32@+0x08` sum `32,904,308` bytes, matching [story.md](story.md)).
-- **`story000_restofworld.rpf` 8.96 MB unread gap**: `15` `ADAT` banks spanning `8,908,216` bytes
+- **`story000_restofworld.arc` 8.96 MB unread gap**: `15` `ADAT` banks spanning `8,908,216` bytes
   (`99.4%` of the gap), containing `13` streamed-music (`0x48`) tags and `9` `0x5c` facial clips.
 
 ## Companion AWC speech tags
@@ -130,7 +130,7 @@ streamed-music descriptor), speech streams carrying `0x5c` consistently carry th
 An earlier version of this table called `0xbd` "a 16-byte header starting with magic `0xE5C74063`". It is a list
 of 16-byte records with no header, and `0xE5C74063` is one cue name among 167. `tools/rsc8_audio.py` decodes the
 list (`decode_marker_records`) and counts it in every scan (`marker_*` summary keys: 420,168 streams, 781,350
-records, 0 invalid on `audio.rpf`). Over all of `audio.rpf`:
+records, 0 invalid on `audio.arc`). Over all of `audio.arc`:
 
 | Check | Result |
 |---|---:|
@@ -153,7 +153,7 @@ The name word is 0 on 96 records (78 tags start with one); what a nameless recor
 
 - **The name is a joaat of a lowercase word.** Four of the stored values are the hashes of `beat` (`0xe89ae78c`,
   17,770 records), `trackid` (`0xa6d93246`, 1,042), `intro` (`0xda8f5f53`, 835) and `outro` (`0x5d40b28d`, 825),
-  as the [GTA6-Asset-Info](https://github.com/TrinitronClient/GTA6-Asset-Info) byte reference reports
+  as the [the target title-Asset-Info](https://github.com/TrinitronClient/the target title-Asset-Info) byte reference reports
   (`structure/03-audio-awc.md`, commit `029e4c3`); the hashes were computed here, not copied. The names behind
   `0xE5C74063` (418,838 records, 402,357 of them on speech streams with a `0x5c` clip) and `0xdbedd43c` (330,756,
   all on such streams and all with `extra = 0`) are not known.
@@ -169,7 +169,7 @@ The name word is 0 on 96 records (78 tags start with one); what a nameless recor
 
 #### Region cues: `start` and `end` records
 
-The five names whose `value` is the hash of `start` or `end` have 841 records in 22 tags of `audio.rpf`: 420
+The five names whose `value` is the hash of `start` or `end` have 841 records in 22 tags of `audio.arc`: 420
 `start`, 420 `end` and one with a third value. An earlier version of this page read the near-equal counts per name
 (196/197, 101/101, 54/54, 49/49, 20/19) as region pairs without matching them. `tools/rsc8_audio.py` now matches
 them (`pair_marker_regions`, the `marker_regions` block of every scan summary): inside one tag it takes the
@@ -214,8 +214,8 @@ Also measured on the 418 pairs:
 - None of the 22 streams has a `0x76` tag (`tags_with_sample_count` is 0), so this parser has no sample count to
   compare a region's end with.
 
-The other three archives with `ADAT` banks have `0xbd` tags as well (226,788 in `story000.rpf`, 1,959 in
-`shared_minigame000.rpf`, 22 in `story000_restofworld.rpf`) and not one record with either value.
+The other three archives with `ADAT` banks have `0xbd` tags as well (226,788 in `story000.arc`, 1,959 in
+`shared_minigame000.arc`, 22 in `story000_restofworld.arc`) and not one record with either value.
 
 Not known: the words behind the five names and behind `0xdaa2d5ec`, what a region does in the game, and whether
 the two hypotheses above are right. The lengths are in the unit of `offset`; they were not converted to seconds,
@@ -229,7 +229,7 @@ All integers and IEEE-754 floats are little-endian. Every `RSC8` tag payload is 
 
 ```
 +0x00  4s   "RSC8"
-+0x04  u32  version     0x00001F41 (8001) on 641,227 clips; 0x01001F41 on 201 audio.rpf clips
++0x04  u32  version     0x00001F41 (8001) on 641,227 clips; 0x01001F41 on 201 audio.arc clips
 +0x08  u32  body_size   exact byte length after +0x0C: tag_size == body_size + 12 (641,428 / 641,428)
 +0x0C  u32  flags       always 1 (641,428 / 641,428)
 +0x10  ...  virtual segment (`virtual_size == tag_size - 0x10 == body_size - 4`)
@@ -241,7 +241,7 @@ Every internal 64-bit pointer uses virtual base **`0x50000000`** relative to **`
 file_offset = 0x10 + (u64_ptr - 0x50000000)
 ```
 
-The `201` `audio.rpf` clips with `version = 0x01001F41` (`version & 0xFFFF == 8001`, flag bit 24 set)
+The `201` `audio.arc` clips with `version = 0x01001F41` (`version & 0xFFFF == 8001`, flag bit 24 set)
 use the identical binary structure, pointer base, animation block format, and sorted track directory
 as `0x00001F41`.
 
@@ -253,7 +253,7 @@ as `0x00001F41`.
 | `+0x08` | 8 | `vptr` | Block-map node pointer (`+0x08 u32 = 1`) |
 | `+0x38` | 16 | `atString` | 16-byte SSO dictionary name (see §3) |
 | `+0x48` | 8 | `vptr` | Clip `atMap` bucket array (`+0x50 u32 = 11` buckets, `+0x58 u32 = 1` entry) |
-| `+0x68` | 4 | `u32` | `stream_hash` (`stream_hash & 0x1FFFFFFF == AWC stream_id` on 100% of `story000` / `minigame` / `restofworld` and ~99% of `audio.rpf`) |
+| `+0x68` | 4 | `u32` | `stream_hash` (`stream_hash & 0x1FFFFFFF == AWC stream_id` on 100% of `story000` / `minigame` / `restofworld` and ~99% of `audio.arc`) |
 | `+0x6C` | 4 | `u32` | Dictionary flags (`2`) |
 | `+0x70` | 12 | `atArray` | `vptr` (`+0x70`), `u16 count`, `u16 capacity` (`+0x78`) of 16-byte `(vptr anim_dict, u32 hash, u32 1)` entries |
 | `+0x80` | 8 | `vptr` | Secondary hash `atMap` (`+0x88 u32 = 11` buckets, `+0x90 u32 = 1` entry) |
@@ -343,7 +343,7 @@ max_block_size = max(block.anim_size)
 ```
 
 The sorted track directory (`anim_desc+0x60`) holds `track_count` (`90` on all `story000`, `minigame`,
-and `restofworld` clips; `90`, `88`, or `87` on `audio.rpf`) × 12-byte records in ascending
+and `restofworld` clips; `90`, `88`, or `87` on `audio.arc`) × 12-byte records in ascending
 (non-decreasing) unsigned `track_id_hash` order:
 
 ```
@@ -352,22 +352,22 @@ and `restofworld` clips; `90`, `88`, or `87` on `audio.rpf`) × 12-byte records 
 +0x08  u32  track_type      the value format: 4 = one value per frame, 3 = two values per frame
 ```
 
-This is the 12-byte track entry of the clip dictionaries in `anim.rpf` (`{id, track-type hash, value format}`,
+This is the 12-byte track entry of the clip dictionaries in `anim.arc` (`{id, track-type hash, value format}`,
 [animation.md](animation.md#objects)); `facialtranslation` is one of the track types `tools/anim_clips.py` names.
 
 ### 7. Keyframes
 
-A packed block is one **sequence** as [animation.md](animation.md#sequences) describes it for `anim.rpf`: the
+A packed block is one **sequence** as [animation.md](animation.md#sequences) describes it for `anim.arc`: the
 0x20-byte header, the channel definitions grouped by type, `frames x bytes per frame` of frame data, `u16
 count[11]` and the per-type `(track << 2 | component)` lists. Nothing new had to be decoded: `rsc8_audio.py
 --curves` hands every block to `anim_clips`' sequence decoder and counts the outcome. It writes counts only.
 
 | Archive | Clips | Decoded | Type-10 chunk boundaries closed |
 |---|---:|---:|---:|
-| `story000_restofworld.rpf` | 9 | 9 | 593 / 593 |
-| `shared_minigame000.rpf` | 1,957 | 1,957 | 439,313 / 439,313 |
-| `story000.rpf` | 225,281 | 225,281 | 29,144,718 / 29,144,718 |
-| `audio.rpf` | 414,181 | 414,181 | 58,428,044 / 58,428,044 |
+| `story000_restofworld.arc` | 9 | 9 | 593 / 593 |
+| `shared_minigame000.arc` | 1,957 | 1,957 | 439,313 / 439,313 |
+| `story000.arc` | 225,281 | 225,281 | 29,144,718 / 29,144,718 |
+| `audio.arc` | 414,181 | 414,181 | 58,428,044 / 58,428,044 |
 | **Total** | **641,428** | **641,428** | **88,012,668 / 88,012,668** |
 
 Over those 641,428 clips:
@@ -390,13 +390,13 @@ sorted track directory, and absence of embedded audio containers).
 
 | Archive | Valid `RSC8` | Invalid `RSC8` | Version `0x00001F41` / `0x01001F41` | `stream_id` match / mismatch | Blocks `1` / `2` / `3` | Dict name heap / inline | Frame range |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `story000_restofworld.rpf` | 9 | 0 | 9 / 0 | 9 / 0 | 9 / 0 / 0 | 9 / 0 | 50–246 |
-| `shared_minigame000.rpf` | 1,957 | 0 | 1,957 / 0 | 1,957 / 0 | 1,957 / 0 / 0 | 1,638 / 319 | 46–937 |
-| `story000.rpf` | 225,281 | 0 | 225,281 / 0 | 225,281 / 0 | 225,273 / 8 / 0 | 216,814 / 8,467 | 17–1,706 |
-| `audio.rpf` | 414,181 | 0 | 413,980 / 201 | 409,881 / 4,300 | 414,151 / 28 / 2 | 377,008 / 37,173 | 11–1,399 |
+| `story000_restofworld.arc` | 9 | 0 | 9 / 0 | 9 / 0 | 9 / 0 / 0 | 9 / 0 | 50–246 |
+| `shared_minigame000.arc` | 1,957 | 0 | 1,957 / 0 | 1,957 / 0 | 1,957 / 0 / 0 | 1,638 / 319 | 46–937 |
+| `story000.arc` | 225,281 | 0 | 225,281 / 0 | 225,281 / 0 | 225,273 / 8 / 0 | 216,814 / 8,467 | 17–1,706 |
+| `audio.arc` | 414,181 | 0 | 413,980 / 201 | 409,881 / 4,300 | 414,151 / 28 / 2 | 377,008 / 37,173 | 11–1,399 |
 | **Total** | **641,428** | **0** | **641,227 / 201** | **637,128 / 4,300** | **641,390 / 36 / 2** | **595,469 / 45,959** | **11–1,706** |
 
-*(Note: in `audio.rpf`, 4,300 structurally valid speech clips — 1.04% of `audio.rpf` — assign an
+*(Note: in `audio.arc`, 4,300 structurally valid speech clips — 1.04% of `audio.arc` — assign an
 internal `RSC8` clip-name hash whose low 29 bits differ from the enclosing AWC `stream_id`;
 `tools/rsc8_audio.py` reports `stream_id_matches` separately from structural validity. On the full
 641,428-clip corpus, all 24 structural checks pass with **0** failures.)*
@@ -407,7 +407,7 @@ internal `RSC8` clip-name hash whose low 29 bits differ from the enclosing AWC `
   the unit of a value and how the rig evaluates them are not established here; that belongs to the animation
   runtime, not audio extraction.
 - The high u16 of a block's `+0x18` word.
-- The semantic difference (if any) of version flag bit 24 (`0x01001F41`) on the 201 `audio.rpf` clips;
+- The semantic difference (if any) of version flag bit 24 (`0x01001F41`) on the 201 `audio.arc` clips;
   structurally all 201 parse identically to `0x00001F41`.
 
 ## Reproduce
@@ -417,21 +417,21 @@ internal `RSC8` clip-name hash whose low 29 bits differ from the enclosing AWC `
 python -I tests/test_rsc8_audio.py
 
 # Validate RSC8 resources in an archive (summary only, zero game strings emitted)
-python -I tools/rsc8_audio.py <package>\pack\story000_restofworld\story000_restofworld.rpf --summary-only
-python -I tools/rsc8_audio.py <package>\pack\shared_minigame000\shared_minigame000.rpf --summary-only
-python -I tools/rsc8_audio.py <package>\pack\story000\story000.rpf --summary-only
-python -I tools/rsc8_audio.py <package>\audio.rpf --summary-only
+python -I tools/rsc8_audio.py <package>\pack\story000_restofworld\story000_restofworld.arc --summary-only
+python -I tools/rsc8_audio.py <package>\pack\shared_minigame000\shared_minigame000.arc --summary-only
+python -I tools/rsc8_audio.py <package>\pack\story000\story000.arc --summary-only
+python -I tools/rsc8_audio.py <package>\audio.arc --summary-only
 
 # Every summary also has the cue counts (marker_* keys) and the region pairing (marker_regions): pairs and
 # exceptions per name hash, pair lengths, overlaps between names and where each exception sits in its tag.
-# The numbers of "Region cues" above are the audio.rpf summary's (57 to 87 s over three runs of the 28.5 GB archive).
+# The numbers of "Region cues" above are the audio.arc summary's (57 to 87 s over three runs of the 28.5 GB archive).
 
 # Also decode every clip's keyframes and count the outcome (slower: about 40 clips per second per process;
 # split a large archive with --start/--limit and add the summaries)
-python -I tools/rsc8_audio.py <package>\pack\shared_minigame000\shared_minigame000.rpf --summary-only --curves
+python -I tools/rsc8_audio.py <package>\pack\shared_minigame000\shared_minigame000.arc --summary-only --curves
 
 # Optional per-clip structural JSON/CSV export to a local work directory
-python -I tools/rsc8_audio.py <package>\pack\shared_minigame000\shared_minigame000.rpf <work>\rsc8.csv
+python -I tools/rsc8_audio.py <package>\pack\shared_minigame000\shared_minigame000.arc <work>\rsc8.csv
 ```
 
 ## No-sharing rule

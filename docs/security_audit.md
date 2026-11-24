@@ -12,7 +12,7 @@ This program loads a retail console game image into its own process and runs it.
 - **Game code executing arbitrary code is by design.** It is not a finding, and no sandbox is claimed.
 - **Single-user desktop.** There is no multi-tenant or server boundary to cross.
 - **The attacker considered here** is a third party who can (a) modify or substitute the game package, (b) place a
-  file next to `gta6rt.exe` or in the working directory, (c) set environment variables for the process, or
+  file next to `palmetto.exe` or in the working directory, (c) set environment variables for the process, or
   (d) hand the user a crafted archive/save/index to process.
 - **Out of scope by construction:** memory corruption caused by the title's own code, exotic instruction sequences,
   and anything requiring the attacker to already have the user's token.
@@ -38,10 +38,10 @@ what keeps the loader-related issues at Medium rather than High.
 | S7 | `XBCH` declared size from a shader container is used directly as the inflate ceiling: up to 4 GiB from a few MiB, and `bad_alloc` escapes a COM method that returns `HRESULT` elsewhere | Low | read |
 | S8 | Save blobs are read whole with no ceiling (`istreambuf_iterator`) while the *write* path enforces a 1 GiB quota; a sparse file turns into a huge allocation | Low | read |
 | S9 | `MicrosoftGame.Config` and save `.display` files are read whole with no size limit (the locale path keeps two copies) | Low | read |
-| S10 | `tools/rpf9_carve.py` inflates a whole zlib stream with no `max_length` and no running cap, unlike every sibling tool | Low | read |
+| S10 | `tools/arc9_carve.py` inflates a whole zlib stream with no `max_length` and no running cap, unlike every sibling tool | Low | read |
 | S11 | `index.json` entry names are concatenated into a filesystem path unvalidated (producer sanitizes today; a third-party index would not) | Info | read |
 | S12 | `LoadLibraryEx` flags supplied by the title are forwarded verbatim, including `LOAD_IGNORE_CODE_AUTHZ_LEVEL` (a code-integrity bypass on a policy-managed machine) | Info | read |
-| S13 | `LEONIDA_COMPAT_DIR` selects native DLLs from an environment variable, consulted before every shim, with no integrity check | Info (by design) | read |
+| S13 | `PALMETTO_COMPAT_DIR` selects native DLLs from an environment variable, consulted before every shim, with no integrity check | Info (by design) | read |
 | S14 | RWX thunk pools: executable memory that only holds runtime-generated constants (W^X weakness, not an injection path) | Info | read |
 
 ### S1 — `dwmapi.dll` bare-name load (Medium)
@@ -58,10 +58,10 @@ void wait_for_vblank() {
 
 `WaitForVBlank` is an ordinary DXGI call reached during normal rendering, the DLL name is fixed, and the application
 directory is searched **before** System32. Checked on this host: 38 KnownDLLs, `gdi32.dll` present,
-**`dwmapi.dll` absent** — so a `dwmapi.dll` placed beside `gta6rt.exe` is loaded instead of the system copy, and its
+**`dwmapi.dll` absent** — so a `dwmapi.dll` placed beside `palmetto.exe` is loaded instead of the system copy, and its
 `DllMain` runs in the runtime process.
 
-The app directory is already a code-loading directory by design (`gta6rt_tls_host.dll` is loaded from it by full
+The app directory is already a code-loading directory by design (`palmetto_tls_host.dll` is loaded from it by full
 path), so an attacker who can write there already wins. It still deserves fixing because it needs **no package
 modification and no unusual behaviour** — just a dropped file and a call the title always makes.
 
@@ -130,7 +130,7 @@ Fix: `fs::file_size` check against the quota before allocating; clamp or refuse 
 
 ### S6 — TLS helper clone (Low, reasoned)
 
-`runtime/src/pe_loader.cpp:290-336` stages `%TEMP%\leonida_tls_host_<pid>_<slot>.dll.new`, opens a guard on it with
+`runtime/src/pe_loader.cpp:290-336` stages `%TEMP%\palmetto_tls_host_<pid>_<slot>.dll.new`, opens a guard on it with
 `GENERIC_READ` and `FILE_SHARE_READ | FILE_SHARE_DELETE`, renames it to the final name, then loads it by path. The
 shared `FILE_SHARE_DELETE` permits another process of the same user to open the clone with `DELETE` access, rename it
 away and place its own file at the path before `LoadLibraryExW`. The window is small but the name is predictable.
@@ -140,11 +140,11 @@ does not need to.
 Fix: hold the guard without `FILE_SHARE_DELETE` across the load where possible, randomize the name, and verify the
 loaded module's path (`GetModuleFileName`) after load.
 
-### S10 — Unbounded inflate in the RPF9 carver (Low)
+### S10 — Unbounded inflate in the ARC9 carver (Low)
 
-`tools/rpf9_carve.py:218-231` calls `d.decompress(chunk)` with no `max_length` and joins every piece. Every sibling
+`tools/arc9_carve.py:218-231` calls `d.decompress(chunk)` with no `max_length` and joins every piece. Every sibling
 tool caps inflation (`navmesh_decode.py:68` 256 MiB, `ped_catalogues.py:102` 64 MiB, `restofworld_index.py:43`
-512 MiB, `rpf9_names.py:140` passes `DECOMPRESS_MAX`). A crafted archive can exhaust memory in the carve process.
+512 MiB, `arc9_names.py:140` passes `DECOMPRESS_MAX`). A crafted archive can exhaust memory in the carve process.
 
 Fix: a running cap with `decompress(chunk, remaining)` and a skip once exceeded, matching the siblings.
 
@@ -168,7 +168,7 @@ These are the reasons several whole classes of bug are *not* findings, and they 
 - **The path shims confine `GAME:`/`T:` access** to the drive roots (no `..` climb, no `:` component, overlay-internal
   names refused) and classify `MAXIMUM_ALLOWED` as a write; save names are `%`-encoded so separators and a leading
   dot cannot appear.
-- **Archive extraction is sanitized.** `tools/leonida_mods.py` rejects `..`, absolute, drive-letter, ADS and device
+- **Archive extraction is sanitized.** `tools/palmetto_mods.py` rejects `..`, absolute, drive-letter, ADS and device
   names, then re-checks containment with `commonpath` and rejects symlink members. Carved outputs are named by
   offset (`%012x`), and `shader_carve.py` strips `<>:"/\|?*` and reserved names.
 - **The local gallery is loopback-only** with a `Host` allowlist that closes DNS rebinding, `realpath`-contained
@@ -194,7 +194,7 @@ variable, registry and file-path site in `runtime/src` and `runtime/shims`; ever
 package or save bytes; the Python archive→path boundary, subprocess call sites, servers and fetch paths.
 
 Dynamic checks were limited to host-only probes (a `VirtualAlloc` protection check and a `KnownDLLs` read). The game
-package was not opened for this audit and is not referenced. Not audited: the C# `rpf9-explorer` submodule (the
+package was not opened for this audit and is not referenced. Not audited: the C# `arc9-explorer` submodule (the
 component that actually decodes asset names), the ~90 per-opcode shader probe tools beyond sampling, and the GPU
 driver's own parser surface.
 

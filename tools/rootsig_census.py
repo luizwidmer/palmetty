@@ -1,6 +1,6 @@
 r"""Census of the root signatures the package carries next to a shader, and the two packing models (stdlib only).
 
-No game shader carries its root signature: all 26,503 containers in `shaders.rpf` have `SFI0`, `ISG1`, `OSG1`, `PSV0`,
+No game shader carries its root signature: all 26,503 containers in `shaders.arc` have `SFI0`, `ISG1`, `OSG1`, `PSV0`,
 `HASH`, `DXIL` and `PRIV`, and none has `RTS0`, so a game shader cannot say which root parameters it was compiled
 against (docs/d3d12_vulkan.md section 3.5). The 29 compute containers in `amd_fidelityfx_upscaler_xbox.dll` do: each
 carries `RTS0` beside its `ACCC`/`FSPX` program, and `tools/fspx_unpack.py` decodes that program's

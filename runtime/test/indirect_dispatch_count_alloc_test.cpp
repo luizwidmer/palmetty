@@ -164,7 +164,7 @@ VkPhysicalDeviceLimits make_limits(std::uint32_t max_wg_x = 65535u) {
 }  // namespace
 
 int main() {
-    using namespace leonida;
+    using namespace palmetto;
     const VkDevice dummy_device = make_handle<VkDevice>(1);
     const VkBuffer args_buf = make_handle<VkBuffer>(100);
     const VkBuffer count_buf = make_handle<VkBuffer>(200);

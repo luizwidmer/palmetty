@@ -8,7 +8,7 @@ Tools:      llvm-mc from ROCm/AOMP 18.0-12 (LLVM 19.0.0git), SPIRV-Tools v2026.4
             MSVC 19.44.35230.0, Python 3.11.9
 run_gpu_tests.py: 247 shaders: 247 translated, 247 pass spirv-val
             native:                 224/241 passed, 16 skipped, 1 failed
-            LEONIDA_W64_EMULATE=1:  225/241 passed, 16 skipped, 0 failed
+            PALMETTO_W64_EMULATE=1:  225/241 passed, 16 skipped, 0 failed
 Failed:     ms_wave_info_s3: at (0,0) got (-1.0000,-1.0000,-1.0000,-1.0000), want
             (0.0078,0.0078,0.5,1.0). Native: 3 of 3 isolated --filter reruns failed.
             Emulated: the one full-suite run passed it, then 1 of 3 isolated reruns

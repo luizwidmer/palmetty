@@ -12,11 +12,11 @@ that into a presented frame. The fields marked "measured" in section 6 come from
 
 ## 1. Why a registration hook
 
-`runtime/shims/d3d12_xs_device.cpp` is compiled into the runtime (`gta6rt_d3d12_com`) **and** directly into the GPU-free
+`runtime/shims/d3d12_xs_device.cpp` is compiled into the runtime (`palmetto_d3d12_com`) **and** directly into the GPU-free
 proxy tests (`xs_proxy_mock_test`, `device_proxy_test`), which link neither Vulkan nor `d3d12_com.cpp`. A console
 PresentX handler in that file therefore cannot call `XboxPresentation` directly - the GPU-free links would fail - and
-that is exactly why the repo's other cross-layer calls go through `leonida_register_*`
-(`leonida_register_console_heap`, `leonida_register_graphics_standin`, `leonida_register_fence_value_watcher`).
+that is exactly why the repo's other cross-layer calls go through `palmetto_register_*`
+(`palmetto_register_console_heap`, `palmetto_register_graphics_standin`, `palmetto_register_fence_value_watcher`).
 
 This page's hook follows the same pattern, with the storage in the presentation header so that it costs the proxy
 translation unit nothing:
@@ -24,11 +24,11 @@ translation unit nothing:
 * `runtime/shims/xbox_present.h` has two layers. The lower one - the console structs, the window struct and the
   registration hook - needs only `windows.h`, `d3d12.h` and `src/frame_pacer.h`. The upper one (class
   `XboxPresentation`) additionally includes `d3d12_com.h` and `vulkan_present.h`. A translation unit that defines
-  `LEONIDA_XBOX_PRESENT_HOOK_ONLY` before the include gets **only the lower layer** and no Vulkan dependency:
+  `PALMETTO_XBOX_PRESENT_HOOK_ONLY` before the include gets **only the lower layer** and no Vulkan dependency:
   ```cpp
-  #define LEONIDA_XBOX_PRESENT_HOOK_ONLY
+  #define PALMETTO_XBOX_PRESENT_HOOK_ONLY
   #include "xbox_present.h"
-  #undef LEONIDA_XBOX_PRESENT_HOOK_ONLY
+  #undef PALMETTO_XBOX_PRESENT_HOOK_ONLY
   ```
 * The hook slot is a C++17 inline variable, `rt::d3d12::xbox_present_hook::registered`: one instance per process,
   written by `xbox_present.cpp` and read by the proxy's translation unit, with no symbol passing between them.
@@ -52,8 +52,8 @@ struct XboxPresentBackend {
 };
 
 const XboxPresentBackend* create_xbox_present_backend(ID3D12Device* device);  // null for a null device
-extern "C" HRESULT leonida_register_xbox_present(void* backend);   // defined in xbox_present.cpp
-extern "C" void leonida_unregister_xbox_present();                 // defined in xbox_present.cpp
+extern "C" HRESULT palmetto_register_xbox_present(void* backend);   // defined in xbox_present.cpp
+extern "C" void palmetto_unregister_xbox_present();                 // defined in xbox_present.cpp
 ```
 
 The backend's whole job is one call after its device exists ("the backend registers the window presenter factory over
@@ -62,11 +62,11 @@ the device it presents through, and the core fills in the present-to-queue call 
 ```cpp
 // runtime/shims/d3d12_vulkan_device.cpp, at the end of create_vulkan_device() (line ~9049), once the device is built:
 if (const rt::d3d12::XboxPresentBackend* backend = rt::d3d12::create_xbox_present_backend(device)) {
-    leonida_register_xbox_present(const_cast<rt::d3d12::XboxPresentBackend*>(backend));
+    palmetto_register_xbox_present(const_cast<rt::d3d12::XboxPresentBackend*>(backend));
 }
 ```
 
-`leonida_register_xbox_present` validates the record and logs the outcome once: `S_OK`; `E_INVALIDARG` for a null
+`palmetto_register_xbox_present` validates the record and logs the outcome once: `S_OK`; `E_INVALIDARG` for a null
 record, a record shorter than this version of the struct, a version mismatch, or one without a device, a window
 presenter factory or the core's callbacks. Registering again replaces the record (a recreated Vulkan device). The
 record from `create_xbox_present_backend` is the module's process-lifetime storage; the backend never fills its own
@@ -130,10 +130,10 @@ leave 78/79 where they are.
 
 | property | choice |
 |---|---|
-| class | `LeonidaPresentX` (window procedure `DefWindowProcW`: the swapchain is driven by the present calls, no message loop is needed) |
-| title | `GTA6 Xbox runtime - PresentX` |
-| client area | 1280x720 by default; `LEONIDA_PRESENT_WIDTH` / `LEONIDA_PRESENT_HEIGHT` override it, each clamped to 320..7680 (an unusable value keeps the default and is logged once) |
-| visibility | created hidden; `LEONIDA_PRESENT_WINDOW=auto` (default) shows it from the first **presented** frame, `=shown` shows it at creation, `=hidden` never shows it; any other value is `auto`, logged once |
+| class | `PalmettoPresentX` (window procedure `DefWindowProcW`: the swapchain is driven by the present calls, no message loop is needed) |
+| title | `the target title Xbox runtime - PresentX` |
+| client area | 1280x720 by default; `PALMETTO_PRESENT_WIDTH` / `PALMETTO_PRESENT_HEIGHT` override it, each clamped to 320..7680 (an unusable value keeps the default and is logged once) |
+| visibility | created hidden; `PALMETTO_PRESENT_WINDOW=auto` (default) shows it from the first **presented** frame, `=shown` shows it at creation, `=hidden` never shows it; any other value is `auto`, logged once |
 | lifecycle | created at the first present through the hook (or the first reported token), then process lifetime; the swapchain is created against it by the registered window presenter factory |
 
 `auto` is the default on purpose: while the title's surface is still null, a wired present refuses `E_INVALIDARG`, so
@@ -141,8 +141,8 @@ leave 78/79 where they are.
 visibility choice and the first-frame show are each logged once:
 
 ```
-[rt] present: created the PresentX window "GTA6 Xbox runtime - PresentX" with a 1280x720 client area, hidden until
-    the first presented frame (LEONIDA_PRESENT_WINDOW=auto); the window and its swapchain live for the process
+[rt] present: created the PresentX window "the target title Xbox runtime - PresentX" with a 1280x720 client area, hidden until
+    the first presented frame (PALMETTO_PRESENT_WINDOW=auto); the window and its swapchain live for the process
 [rt] present: showing the PresentX window (1280x720 client): the presented frames are in it now
 ```
 
@@ -158,13 +158,13 @@ includes):
 ```cpp
 // docs/present_wiring.md: the presentation core publishes the PresentX path through this hook; the hook-only layer
 // keeps this translation unit free of the Vulkan layer (it is also linked into GPU-free test binaries).
-#define LEONIDA_XBOX_PRESENT_HOOK_ONLY
+#define PALMETTO_XBOX_PRESENT_HOOK_ONLY
 #include "xbox_present.h"
-#undef LEONIDA_XBOX_PRESENT_HOOK_ONLY
+#undef PALMETTO_XBOX_PRESENT_HOOK_ONLY
 ```
 
 1. **Queue slot 32 (PresentX)** - replace the final `E_NOTIMPL` refusal in the `K == ChildKind::queue && Slot == 32`
-   branch (keep the sampled plane dump and the off-by-default `LEONIDA_PRESENT_STUB` measurement branch in front of
+   branch (keep the sampled plane dump and the off-by-default `PALMETTO_PRESENT_STUB` measurement branch in front of
    it):
 
 ```cpp
@@ -198,11 +198,11 @@ This is the only token-bridge edit: the proxy keeps issuing tokens, the report m
 
 ```cpp
     if (const rt::d3d12::XboxPresentBackend* backend = rt::d3d12::create_xbox_present_backend(device)) {
-        leonida_register_xbox_present(const_cast<rt::d3d12::XboxPresentBackend*>(backend));
+        palmetto_register_xbox_present(const_cast<rt::d3d12::XboxPresentBackend*>(backend));
     }
 ```
 
-The GPU build already links `xbox_present.cpp` through `gta6rt_d3d12_com`; the GPU-free binaries only see the header's
+The GPU build already links `xbox_present.cpp` through `palmetto_d3d12_com`; the GPU-free binaries only see the header's
 hook-only layer. `device` is the Vulkan-backed `ID3D12Device` that `create_vulkan_device` returns (`create_window_presenter`
 accepts the console proxy form too, if the registration is moved to where only that form exists).
 
@@ -214,15 +214,15 @@ null), and the `[rt] present:` lines name which one happened.
 
 ## 6. Measured: one 150 s boot with the wiring in
 
-run: `gta6rt.exe --run <title> --game-dir <package> --overlay F:\leonida-overlay --trace <out>/boot.jsonl
---trace-d3d12` through `tools/boot_report.py` (env: `LEONIDA_SHADERS=F:\leonida-work\shaders\spirv`,
-`LEONIDA_D3D12=vulkan`, `LEONIDA_SKIP_INT3=1`, `LEONIDA_SEED_GLOBAL=75DF268:D8`), 150 s timeout, retired image
+run: `palmetto.exe --run <title> --game-dir <package> --overlay F:\palmetto-overlay --trace <out>/boot.jsonl
+--trace-d3d12` through `tools/boot_report.py` (env: `PALMETTO_SHADERS=F:\palmetto-work\shaders\spirv`,
+`PALMETTO_D3D12=vulkan`, `PALMETTO_SKIP_INT3=1`, `PALMETTO_SEED_GLOBAL=75DF268:D8`), 150 s timeout, retired image
 1.0.2.1. The surface fix (console device slot 127) was in the same binary. The boot log lines, in order:
 
 ```
 [rt] present: registered the PresentX backend: PC device ..., window presenter factory, frame-token bridge
-[rt] present: created the PresentX window "GTA6 Xbox runtime - PresentX" with a 1280x720 client area, hidden until
-     the first presented frame (LEONIDA_PRESENT_WINDOW=auto); the window and its swapchain live for the process
+[rt] present: created the PresentX window "the target title Xbox runtime - PresentX" with a 1280x720 client area, hidden until
+     the first presented frame (PALMETTO_PRESENT_WINDOW=auto); the window and its swapchain live for the process
 [rt] present: PresentX with a frame token issued by the device proxy, not by the pacer (frame-token bridge):
      presented; no statistics entry and no tear for such a token
 [rt] present: showing the PresentX window (1280x720 client): the presented frames are in it now
@@ -231,11 +231,11 @@ run: `gta6rt.exe --run <title> --game-dir <package> --overlay F:\leonida-overlay
 * **PresentX succeeds**: 62 `XboxPresentation::PresentX ok` trace lines, 0 failed, and no `[rt] d3d12: present failed`
   (VkResult) line. The queue proxy's console PresentX (slot 32) is what produced them; the frame-token bridge's report
   was accepted once and from then on every frame token is accepted (the bridge log line appears once, by design).
-* **Window**: the service created the 1280x720 `GTA6 Xbox runtime - PresentX` window at the first present, hidden, and
+* **Window**: the service created the 1280x720 `the target title Xbox runtime - PresentX` window at the first present, hidden, and
   showed it from the first successfully presented frame (`auto`), so the window is visible for the rest of the run.
-  A second boot polled the process's top-level windows: the window appears as `GTA6 Xbox runtime - PresentX`,
+  A second boot polled the process's top-level windows: the window appears as `the target title Xbox runtime - PresentX`,
   `IsWindowVisible` true, 1280x720 client, first seen at t=34 s (its first present is earlier in that second), while the
-  title's own `Americas` window is already up at t=4 s. The window title and class are the documented ones; nothing
+  title's own `the title's window` window is already up at t=4 s. The window title and class are the documented ones; nothing
   about the title's package is in them.
 * **Run health**: ALIVE 150.2 s, killed by the harness timeout; 0 exception events in the JSONL trace; 0 failed
   `Close`; the boot did not hang, crash or drop submits because of the present.
@@ -243,7 +243,7 @@ run: `gta6rt.exe --run <title> --game-dir <package> --overlay F:\leonida-overlay
   #55,837 and the first PresentX is #53,635 - because the 150 s is dominated by the state/pipeline phase
   (`XboxID3D12Device::Slot57` 7,760, `CreateReservedResource1 failed` 41,062 from the separate slot-55 frontier,
   `ID3D12GraphicsCommandList::Close ok` 752). A control boot with the same tree and the present stubbed out
-  (`LEONIDA_PRESENT_STUB=1`, S_OK without a presenter or window) has the same shape: 57 queue submits, the first at
+  (`PALMETTO_PRESENT_STUB=1`, S_OK without a presenter or window) has the same shape: 57 queue submits, the first at
   trace #52,906 of #53,993 - so the late, short frame loop is the tree's startup phase, not the wired present. The
   present did not cost the loop frames: the wired boot produced 124 queue submits / 62 presents where the stub produced
   57 / 57.
@@ -273,10 +273,10 @@ one); no new test needs the game or movie data.
   entry for an external token, and the pacer's own next token still issued/presented;
 * the whole registered path end to end over the test's Vulkan device: a frame presented through
   `xbox_present_queue_present` with a reported token is `S_OK`; a token past the bridge is `E_INVALIDARG`; a null
-  plane resource is `E_INVALIDARG`; after `leonida_unregister_xbox_present` the call is back to
+  plane resource is `E_INVALIDARG`; after `palmetto_unregister_xbox_present` the call is back to
   `ERROR_INVALID_STATE`.
 
-`runtime/test/d3d12_boot_movie_test.cpp` (package-gated, exits 77 without `LEONIDA_GAME_DIR`/`LEONIDA_MOVIE`): the same
+`runtime/test/d3d12_boot_movie_test.cpp` (package-gated, exits 77 without `PALMETTO_GAME_DIR`/`PALMETTO_MOVIE`): the same
 registered path over a real decoded boot-movie frame, plus the null-plane refusal through the hook.
 
 The existing presentation cases (blank frame, 1 and 2 planes, composition, tokens, suspend/resume, statistics,
@@ -285,7 +285,7 @@ same pixels.
 
 Results: all of the above passes (`xbox_present_test: all cases pass`), and `xs_proxy_mock_test` passes with its slot-32
 expectation updated to the hook's `ERROR_INVALID_STATE` (that file is also compiled GPU-free and has no presentation
-registered). The gates are `build_gta6rt.cmd` -> `GTA6RT_OK` and `build_tests.cmd` -> `TESTS_BUILT`; the known
+registered). The gates are `build_palmetto.cmd` -> `PALMETTO_OK` and `build_tests.cmd` -> `TESTS_BUILT`; the known
 pre-existing failure `d3d12_fence_timing_test` is untouched.
 
 While making the existing presentation cases runnable again, one pre-existing test-side defect had to be fixed outside

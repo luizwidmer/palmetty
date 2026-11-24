@@ -1,17 +1,17 @@
-"""Index the RPF9 resource page-directory streams in a navmesh archive or a carve folder.
+"""Index the ARC9 resource page-directory streams in a navmesh archive or a carve folder.
 
 The measured directory page carries the four bytes ``0DRP`` at offset 16, followed by version ``0x7A``
-(122), a presumed page count at offset 32 and an opaque 64-bit key at offset 0x60. That marker is the RPF9
-page-directory container, **not** a navmesh-specific magic (it also occurs in ``data.rpf`` and
-``levels.rpf``), so this tool indexes containers. Run it on ``navmeshes.rpf`` to inventory its directory
+(122), a presumed page count at offset 32 and an opaque 64-bit key at offset 0x60. That marker is the ARC9
+page-directory container, **not** a navmesh-specific magic (it also occurs in ``data.arc`` and
+``levels.arc``), so this tool indexes containers. Run it on ``navmeshes.arc`` to inventory its directory
 pages.
 
-The archive walk is the fixed one from ``rpf9_carve.py`` (advance by the bytes actually read, not by the
+The archive walk is the fixed one from ``arc9_carve.py`` (advance by the bytes actually read, not by the
 1 MiB chunk size). Tables of contents are encrypted and are not touched; only zlib streams are read.
 No payload is written, and the output is metadata only.
 
 Usage:
-    python -I navmesh_index.py <archive.rpf|dir> [--out FILE] [--csv FILE]
+    python -I navmesh_index.py <archive.arc|dir> [--out FILE] [--csv FILE]
                               [--start N] [--limit BYTES] [--pattern GLOB]
 
     --out     JSON path (default: <input name>.navmesh-index.json in the current directory)
@@ -152,7 +152,7 @@ def scan_archive(path, start=None, limit=None):
             unread += gap_unread
     span = end - start
     summary = {
-        "input": path, "mode": "rpf", "start": start, "span": span, "streams": total,
+        "input": path, "mode": "arc", "start": start, "span": span, "streams": total,
         "matched": len(rows), "compressed_bytes": total_stored, "inflated_bytes": total_inflated,
         "matched_stored_bytes": sum(r["stored"] for r in rows),
         "matched_inflated_bytes": sum(r["size"] for r in rows),
@@ -307,7 +307,7 @@ def is_scanned_input(path, input_path, pattern):
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("input", help="RPF9 archive, or a directory of carved .bin files")
+    ap.add_argument("input", help="ARC9 archive, or a directory of carved .bin files")
     ap.add_argument("--out", help="JSON output (default: <input name>.navmesh-index.json)")
     ap.add_argument("--csv", help="optional CSV output")
     ap.add_argument("--start", type=offset, help="first byte to scan in an archive")
@@ -342,7 +342,7 @@ def main() -> int:
         except OSError as e:
             ap.error(f"{a.input}: {getattr(e, 'strerror', None) or e}")
         if len(magic) < 8 or magic[1:4] != b"FPR" or magic[0] not in b"789":
-            ap.error(f"{a.input}: not an RPF7/8/9 archive (magic {magic[:4]!r})")
+            ap.error(f"{a.input}: not an ARC7/8/9 archive (magic {magic[:4]!r})")
         try:
             rows, summary = scan_archive(a.input, a.start, a.limit)
         except ValueError as e:

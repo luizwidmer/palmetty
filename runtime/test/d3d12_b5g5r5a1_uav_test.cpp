@@ -11,7 +11,7 @@
 //   4. A multisampled B5G5R5A1 UAV texture is still refused
 // On a GPU with native A1R5G5B5 storage nothing is emulated and the test exits 77.
 //
-// Synthetic data only; no game files. Set LEONIDA_VK_VALIDATION=1 to run under VK_LAYER_KHRONOS_validation.
+// Synthetic data only; no game files. Set PALMETTO_VK_VALIDATION=1 to run under VK_LAYER_KHRONOS_validation.
 #include "vk_test_device.h"
 #include "../shims/d3d12_com.h"
 #include "../src/gfx10_descriptors.h"
@@ -27,7 +27,7 @@
 
 namespace {
 
-namespace g = leonida::gfx10;
+namespace g = palmetto::gfx10;
 
 template<class T>
 struct Ref {
@@ -197,7 +197,7 @@ int main() {
     EXPECT(SUCCEEDED(list->Close()));
     ID3D12CommandList* lists[] = {list.p};
     queue->ExecuteCommandLists(1, lists);
-    EXPECT(rt::d3d12::last_execute_result(queue.p) == leonida::ReplayResult::success);
+    EXPECT(rt::d3d12::last_execute_result(queue.p) == palmetto::ReplayResult::success);
     EXPECT(SUCCEEDED(queue->Signal(fence.p, 1)) && SUCCEEDED(fence->SetEventOnCompletion(1, nullptr)));
 
     void* mapped = nullptr;

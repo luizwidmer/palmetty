@@ -153,15 +153,15 @@ int main() {
         // unavailable". create_vulkan_device_standalone prints why it returned E_FAIL on stderr.
         const HRESULT created = rt::d3d12::create_vulkan_device_standalone(IID_PPV_ARGS(&device));
         if (FAILED(created)) {
-            std::printf("SKIP Leonida create_vulkan_device_standalone hr=0x%08lx\n",
+            std::printf("SKIP Palmetto create_vulkan_device_standalone hr=0x%08lx\n",
                         static_cast<unsigned long>(created));
             return 77;
         }
         if (!rt::d3d12::device_sparse_buffer_tiles(device.Get())) {
-            std::puts("SKIP Leonida sparse_buffer_tiles not supported");
+            std::puts("SKIP Palmetto sparse_buffer_tiles not supported");
             return 77;
         }
-        std::puts("LEONIDA Vulkan-layer test; independent D3D12 API surface, direct->copy->compute queues");
+        std::puts("PALMETTO Vulkan-layer test; independent D3D12 API surface, direct->copy->compute queues");
         auto direct = make_queue(device.Get(), D3D12_COMMAND_LIST_TYPE_DIRECT);
         auto copy = make_queue(device.Get(), D3D12_COMMAND_LIST_TYPE_COPY);
         auto compute = make_queue(device.Get(), D3D12_COMMAND_LIST_TYPE_COMPUTE);

@@ -110,7 +110,7 @@ class DictionaryTest(unittest.TestCase):
         }))
         names = self.write("names.txt", "synthetic_name_a\n# comment\nsynthetic_name_b\n")
         xml = self.write("common.xml",
-                         "<root><filename>platform:/levels/synthetic/synthetic_cell_b.rpf</filename>"
+                         "<root><filename>platform:/levels/synthetic/synthetic_cell_b.arc</filename>"
                          "<name>SyntheticCellC</name></root>")
         dictionary = WN.build_dictionary([manifest], [scan], [names], [xml])
         counts = dictionary.counts()
@@ -119,11 +119,11 @@ class DictionaryTest(unittest.TestCase):
         self.assertEqual(counts["exact_collisions"], 0)
         for name in ("synthetic_prop", "synthetic_prop_lod", "synthetic_cell_a",
                      "synthetic_name_a", "synthetic_name_b", "synthetic_cell_b",
-                     "synthetic_cell_b.rpf", "SyntheticCellC"):
+                     "synthetic_cell_b.arc", "SyntheticCellC"):
             self.assertIn(name, WN._unique_names(dictionary.names))
 
-    def test_rpf9_names_index(self):
-        index = self.write("rpf9_names.json", json.dumps({
+    def test_arc9_names_index(self):
+        index = self.write("arc9_names.json", json.dumps({
             "summary": {"types": ["dr", "ft"]},
             "files": [
                 {"offset": 16, "names": ["synthetic_tile_01_lod.#dr", "synthetic_tile_02_lod.#dr"]},
@@ -131,11 +131,11 @@ class DictionaryTest(unittest.TestCase):
                 {"offset": 96, "names": "not a list"},
             ],
         }))
-        dictionary = WN.build_dictionary(rpf9_names=[index])
+        dictionary = WN.build_dictionary(arc9_names=[index])
         self.assertEqual(WN._unique_names(dictionary.names),
                          {"synthetic_tile_01_lod", "synthetic_tile_02_lod", "synthetic_frag"})
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(WN.main(["build", "--rpf9-names", index,
+            self.assertEqual(WN.main(["build", "--arc9-names", index,
                                       "--out", os.path.join(self.dir, "names.json")]), 0)
 
     def test_directory_manifest_discovery(self):
@@ -289,11 +289,11 @@ class CliTest(unittest.TestCase):
             with open(xml, "w", encoding="utf-8") as handle:
                 handle.write("<root><name>First</name><!-- cut off here\n"
                              '<?xml version="1.0"?><root><name>RealName</name>'
-                             "<filename>x/Real.rpf</filename></root>")
+                             "<filename>x/Real.arc</filename></root>")
             d = WN.NameDictionary()
             d.add_xml(xml)
             self.assertEqual(sorted(n for names in d.to_json()["names"].values() for n in names),
-                             ["First", "Real", "Real.rpf", "RealName"])
+                             ["First", "Real", "Real.arc", "RealName"])
 
     def test_a_lone_surrogate_name_is_skipped_not_fatal(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -320,16 +320,16 @@ class CliTest(unittest.TestCase):
             xml = os.path.join(tmp, "names.xml")
             out = os.path.join(tmp, "out.json")
             with open(xml, "w", encoding="utf-8") as handle:
-                handle.write("<root><!-- <name>ghost</name><filename>ghost.rpf</filename> -->"
+                handle.write("<root><!-- <name>ghost</name><filename>ghost.arc</filename> -->"
                              "<name>A&amp;B</name></root>\n"
                              '<?xml version="1.0"?><root>'
-                             "<filename>levels/Cell&#x26;Prop.rpf</filename></root>")
+                             "<filename>levels/Cell&#x26;Prop.arc</filename></root>")
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(WN.main(["build", "--xml", xml, "--out", out]), 0)
             with open(out, encoding="utf-8") as handle:
                 names = json.load(handle)["names"]
             self.assertEqual(names, {WN.joaat_hex(name): [name]
-                                     for name in ("A&B", "Cell&Prop", "Cell&Prop.rpf")})
+                                     for name in ("A&B", "Cell&Prop", "Cell&Prop.arc")})
 
     def test_xml_names_require_matching_end_tags_in_fragments(self):
         fragment = (
@@ -529,7 +529,7 @@ class CliTest(unittest.TestCase):
             manifest = os.path.join(tmp, "manifest.json")
             scan = os.path.join(tmp, "scan.json")
             names = os.path.join(tmp, "names.txt")
-            rpf9 = os.path.join(tmp, "rpf9_names.json")
+            arc9 = os.path.join(tmp, "arc9_names.json")
             xml = os.path.join(tmp, "common.xml")
             models_dir = os.path.join(tmp, "assets", "archive", "models")
             os.makedirs(models_dir)
@@ -543,7 +543,7 @@ class CliTest(unittest.TestCase):
                 json.dump({"entries": [{"Path": "models/synthetic_s._dr_at_0000000000000010.r9modeldata"}]}, handle)
             with open(names, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write("synthetic_n\n")
-            with open(rpf9, "w", encoding="utf-8", newline="\n") as handle:
+            with open(arc9, "w", encoding="utf-8", newline="\n") as handle:
                 json.dump({"files": [{"names": ["synthetic_r.#dr"]}]}, handle)
             with open(xml, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write("<root><name>synthetic_x</name></root>\n")
@@ -553,7 +553,7 @@ class CliTest(unittest.TestCase):
                 ("manifest_dir", ["--manifest", os.path.join(tmp, "assets")], dir_manifest),
                 ("scan", ["--scan", scan], scan),
                 ("names", ["--names", names], names),
-                ("rpf9_names", ["--rpf9-names", rpf9], rpf9),
+                ("arc9_names", ["--arc9-names", arc9], arc9),
                 ("xml", ["--xml", xml], xml),
             ]
             for label, prefix, source in cases:

@@ -1,6 +1,6 @@
-"""tools/leonida_mods.py: local mod manifests, folders and ZIP packages. No game data.
+"""tools/palmetto_mods.py: local mod manifests, folders and ZIP packages. No game data.
 
-    python -I tests/test_leonida_mods.py -v
+    python -I tests/test_palmetto_mods.py -v
 """
 import contextlib
 import io
@@ -14,7 +14,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-import leonida_mods  # noqa: E402
+import palmetto_mods  # noqa: E402
 
 MANDY = {
     "name": "Mandy in the prison intro",
@@ -41,29 +41,29 @@ def read_json(path):
 def cli(*argv):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = leonida_mods.main(list(argv))
+        code = palmetto_mods.main(list(argv))
     return code, out.getvalue(), err.getvalue()
 
 
 class ManifestTests(unittest.TestCase):
     def test_hashes_match_the_runtime_contract(self):
-        self.assertEqual(leonida_mods.joaat("player_story000_00"), 0xE472B687)
-        self.assertEqual(leonida_mods.joaat("cs_mandy"), 0xD7C0CDFF)
-        self.assertEqual(leonida_mods.parse_model_id("0xD7C0CDFF"), 0xD7C0CDFF)
+        self.assertEqual(palmetto_mods.joaat("player_story000_00"), 0xE472B687)
+        self.assertEqual(palmetto_mods.joaat("cs_mandy"), 0xD7C0CDFF)
+        self.assertEqual(palmetto_mods.parse_model_id("0xD7C0CDFF"), 0xD7C0CDFF)
         with self.assertRaises(ValueError):
-            leonida_mods.parse_model_id("0x")
+            palmetto_mods.parse_model_id("0x")
         with self.assertRaises(ValueError):
-            leonida_mods.parse_model_id("0x123456789")
+            palmetto_mods.parse_model_id("0x123456789")
 
     def test_manifest_validation_matches_runtime_rules(self):
-        mod = leonida_mods.validate_manifest(MANDY, "mandy_prison_intro")
+        mod = palmetto_mods.validate_manifest(MANDY, "mandy_prison_intro")
         self.assertEqual(mod.name, "Mandy in the prison intro")
         self.assertEqual(mod.swaps[0].from_id, 0xE472B687)
         self.assertEqual(mod.swaps[0].to_id, 0xD7C0CDFF)
 
         def bad(data, needle):
-            with self.assertRaises(leonida_mods.ModsError) as cm:
-                leonida_mods.validate_manifest(data, "bad")
+            with self.assertRaises(palmetto_mods.ModsError) as cm:
+                palmetto_mods.validate_manifest(data, "bad")
             self.assertIn(needle, str(cm.exception))
 
         bad({"enabled": "yes"}, '"enabled" must be true or false')
@@ -111,7 +111,7 @@ class ManagerTests(unittest.TestCase):
             installed = Path(mods, "mandy_prison_intro", "mod.json")
             self.assertEqual(read_json(installed), MANDY)
 
-            packed = Path(tmp, "mandy.leonidamod")
+            packed = Path(tmp, "mandy.palmettomod")
             code, out, err = cli("--dir", mods, "pack", "mandy_prison_intro", "--out", str(packed))
             self.assertEqual((code, err), (0, ""))
             self.assertTrue(packed.is_file())
@@ -146,15 +146,15 @@ class ManagerTests(unittest.TestCase):
             self.assertIn("skipped broken:", out)
             self.assertEqual(err, "")
 
-    def test_run_print_builds_gta6rt_command(self):
+    def test_run_print_builds_palmetto_command(self):
         with tempfile.TemporaryDirectory() as tmp:
             port = Path(tmp, "port")
             game = Path(tmp, "game")
             port.mkdir()
             game.mkdir()
-            port.joinpath("gta6rt.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+            port.joinpath("palmetto.sh").write_text("#!/bin/sh\n", encoding="utf-8")
             port.joinpath("game_path.txt").write_text(str(game) + "\n", encoding="utf-8")
-            image = game / leonida_mods.EXPECTED_EXE
+            image = game / palmetto_mods.EXPECTED_EXE
             image.write_bytes(b"MZ")
             code, out, err = cli("--port", str(port), "run", "--dry-run", "--print",
                                  "--archetype-lookup", "1A2B3C0", "--", "--windowed")
@@ -168,7 +168,7 @@ class ManagerTests(unittest.TestCase):
 
 class SamplesAndGuiTests(unittest.TestCase):
     def test_bundled_basic_mods_are_valid_and_safe(self):
-        mods, errors = leonida_mods.load_mods(str(ROOT / "mods"))
+        mods, errors = palmetto_mods.load_mods(str(ROOT / "mods"))
         self.assertEqual(errors, [])
         by_folder = {m.folder: m for m in mods}
         self.assertIn("mandy_prison_intro", by_folder)
@@ -179,20 +179,20 @@ class SamplesAndGuiTests(unittest.TestCase):
         self.assertFalse(by_folder["monalisa_player_model"].enabled)
         self.assertFalse(by_folder["lucia_cutscene_model"].enabled)
         self.assertFalse(by_folder["mandy_to_monalisa"].enabled)
-        active = leonida_mods.active_swaps(mods)
+        active = palmetto_mods.active_swaps(mods)
         self.assertEqual(active, {0xE472B687: by_folder["mandy_prison_intro"].swaps[0]})
 
     def test_gui_is_an_explicit_lazy_tkinter_entry_point(self):
-        source = (ROOT / "tools" / "leonida_mods.py").read_text(encoding="utf-8")
+        source = (ROOT / "tools" / "palmetto_mods.py").read_text(encoding="utf-8")
         self.assertIn('commands.add_parser("gui"', source)
         self.assertIn("import tkinter as tk", source)
         self.assertLess(source.index("def run_gui"), source.index("import tkinter as tk"))
-        args = leonida_mods.build_parser().parse_args(["--dir", "mods", "gui"])
+        args = palmetto_mods.build_parser().parse_args(["--dir", "mods", "gui"])
         self.assertEqual(args.command, "gui")
 
     def test_windows_launcher_opens_the_gui(self):
         launcher = (ROOT / "Mods.bat").read_text(encoding="utf-8")
-        self.assertIn("leonida_mods.py", launcher)
+        self.assertIn("palmetto_mods.py", launcher)
         self.assertIn(" gui ", launcher + " ")
 
 

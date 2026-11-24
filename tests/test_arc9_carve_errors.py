@@ -1,6 +1,6 @@
-"""Regression tests for clean OSError handling when writing carved streams in tools/rpf9_carve.py.
+"""Regression tests for clean OSError handling when writing carved streams in tools/arc9_carve.py.
 
-    python -I tests/test_rpf9_carve_errors.py
+    python -I tests/test_arc9_carve_errors.py
 """
 import os
 import struct
@@ -11,10 +11,10 @@ import unittest
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOOL = os.path.join(ROOT, "tools", "rpf9_carve.py")
+TOOL = os.path.join(ROOT, "tools", "arc9_carve.py")
 
 
-class Rpf9CarveWriteErrorTests(unittest.TestCase):
+class Arc9CarveWriteErrorTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -27,10 +27,10 @@ class Rpf9CarveWriteErrorTests(unittest.TestCase):
 
     def test_unwritable_bin_stream_exits_without_traceback(self):
         zdata = zlib.compress(b"A" * 128)
-        rpf = self._write_archive("bin.rpf", zdata, base=16)
+        arc = self._write_archive("bin.arc", zdata, base=16)
         out_dir = os.path.join(self.tmp.name, "out_bin")
         os.makedirs(os.path.join(out_dir, f"{16:012x}.bin"))
-        p = subprocess.run([sys.executable, "-I", TOOL, rpf, out_dir], capture_output=True, text=True)
+        p = subprocess.run([sys.executable, "-I", TOOL, arc, out_dir], capture_output=True, text=True)
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("cannot write", p.stderr)
         self.assertIn(f"{16:012x}.bin", p.stderr)
@@ -42,10 +42,10 @@ class Rpf9CarveWriteErrorTests(unittest.TestCase):
         bk2[0:4] = b"KB2i"
         struct.pack_into("<II", bk2, 4, blen - 8, 10)
         struct.pack_into("<II", bk2, 0x14, 1280, 720)
-        rpf = self._write_archive("bk2.rpf", bytes(bk2), base=16)
+        arc = self._write_archive("bk2.arc", bytes(bk2), base=16)
         out_dir = os.path.join(self.tmp.name, "out_bk2")
         os.makedirs(os.path.join(out_dir, f"{16:012x}.bk2"))
-        p = subprocess.run([sys.executable, "-I", TOOL, rpf, out_dir], capture_output=True, text=True)
+        p = subprocess.run([sys.executable, "-I", TOOL, arc, out_dir], capture_output=True, text=True)
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("cannot write", p.stderr)
         self.assertIn(f"{16:012x}.bk2", p.stderr)

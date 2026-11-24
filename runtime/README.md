@@ -1,6 +1,6 @@
-# gta6rt
+# palmetto
 
-`gta6rt` is the native Windows runtime for the Xbox Series build. It is deliberately small: the game
+`palmetto` is the native Windows runtime for the target console build. It is deliberately small: the game
 executable is still missing from the package used here, so this directory contains the machinery that
 can be built and tested without it — the PE loader, the measured import shims, and the GPU/Vulkan test
 tools.
@@ -14,7 +14,7 @@ powershell -File scripts/build_runtime.ps1
 ```
 
 It uses CMake + Ninja from Visual Studio when available, otherwise `cl.exe`, and writes
-`runtime\build\gta6rt.exe` plus `gta6rt_tls_host.dll` (the loader's TLS-index helper; it must stay next to
+`runtime\build\palmetto.exe` plus `palmetto_tls_host.dll` (the loader's TLS-index helper; it must stay next to
 the executable). The direct CMake path works too:
 
 ```powershell
@@ -29,7 +29,7 @@ other machine.
 ## Dry run
 
 ```powershell
-gta6rt --dry-run <image.exe|image.dll> [--game-dir <package>] [--overlay <dir>]
+palmetto --dry-run <image.exe|image.dll> [--game-dir <package>] [--overlay <dir>]
 ```
 
 `--overlay` is where a mapped title's writes go (default `<game-dir>\overlay`); `GAME:` paths read from
@@ -40,9 +40,9 @@ import through the shim registry, a host DLL, or another bundled module, parses 
 TLS for the calling thread, applies section protections, and
 prints a per-module report. It does **not** call `DllMain`, TLS callbacks, or the entry point, so no
 code from the mapped images runs. TLS reserves its module index through the runtime's own
-`gta6rt_tls_host.dll`, and host imports load system DLLs, as they did before.
+`palmetto_tls_host.dll`, and host imports load system DLLs, as they did before.
 
-`gta6rt --init <image>` runs the same mapping and then `Loader::initialise()`: each module's TLS
+`palmetto --init <image>` runs the same mapping and then `Loader::initialise()`: each module's TLS
 callbacks and each DLL's `DllMain(DLL_PROCESS_ATTACH)`, dependencies first. An EXE's entry point is not
 run. When the loader is destroyed, initialised modules receive TLS callbacks and DLL entry-point calls with
 `DLL_PROCESS_DETACH`, in reverse initialisation order. All mapped images, unwind tables and static TLS stay
@@ -55,7 +55,7 @@ print the usage and exit 2 before anything is mapped.
 `--init` and `--run` first check that the host can run the game's AVX code (CPUID.1 AVX and OSXSAVE, XCR0 YMM
 state; `src/host_cpu.h`). Without it they print one line naming what is missing and exit 4 before anything is
 mapped. In a virtual machine, pass the host CPU through (QEMU `-cpu host`); under Rosetta on macOS, set
-`ROSETTA_ADVERTISE_AVX=1`. `LEONIDA_SKIP_CPU_CHECK=1` skips the check; `--dry-run` never runs it.
+`ROSETTA_ADVERTISE_AVX=1`. `PALMETTO_SKIP_CPU_CHECK=1` skips the check; `--dry-run` never runs it.
 
 The report line is:
 
@@ -75,10 +75,10 @@ After the totals the report counts the unimplemented imports by return class, an
 unimplemented by return policy: hresult=1 other=0
 ```
 
-### Unimplemented imports at run time: `LEONIDA_UNIMPLEMENTED`
+### Unimplemented imports at run time: `PALMETTO_UNIMPLEMENTED`
 
 An import with no shim, host function or bundled module is bound to a thunk. What a call to it does is set by the
-environment variable `LEONIDA_UNIMPLEMENTED`, read once per process:
+environment variable `PALMETTO_UNIMPLEMENTED`, read once per process:
 
 | value | a call to the thunk |
 |---|---|
@@ -101,9 +101,9 @@ The thunk keeps the Win64 argument registers and the return address intact (it i
 reaches a shared stub that saves them, so a floating-point caller still reads 0.0 from xmm0 and a debugger can unwind
 through it.
 
-### Compat modules: `LEONIDA_COMPAT_DIR`
+### Compat modules: `PALMETTO_COMPAT_DIR`
 
-Opt-in. When `LEONIDA_COMPAT_DIR` names a folder, an import whose DLL is a file in that folder (matched by file name,
+Opt-in. When `PALMETTO_COMPAT_DIR` names a folder, an import whose DLL is a file in that folder (matched by file name,
 any case) is served by that DLL: Windows loads it from the full path with `LoadLibraryExW`
 (`LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32`, never the game folder), so its CRT, TLS and SEH
 work as for any host DLL and it takes no slot of the mapper's static TLS. This step comes before the shims, the
@@ -156,10 +156,10 @@ process lifetime and answers as Windows does when no `Loader` is alive.
 
 `load()` also installs static TLS for the calling thread. `__declspec(thread)` reads `TEB->ThreadLocalStoragePointer[_tls_index]`, which is a
 different index space from the `TlsAlloc` slots, and only the OS loader can allocate a module index.
-The runtime therefore ships a minimal `gta6rt_tls_host.dll`; the loader reuses the index the OS assigns
+The runtime therefore ships a minimal `palmetto_tls_host.dll`; the loader reuses the index the OS assigns
 it, writes that index into the image's `AddressOfIndex`, and copies the image's TLS template into the
 slot. This reserves one index; every additional simultaneous TLS module gets its own by mapping a fresh
-clone of the helper from `%TEMP%\leonida_tls_host_<pid>_<slot>.dll`, so up to 16 modules can be live at
+clone of the helper from `%TEMP%\palmetto_tls_host_<pid>_<slot>.dll`, so up to 16 modules can be live at
 once and a further one is rejected with an error instead of sharing a slot. Images without a TLS
 directory (or with an all-zero one) load normally.
 
@@ -170,18 +170,18 @@ slot-0 read in an executable section to the same instruction reading `TEB->TlsSl
 (`patch_ga_tls_reads`), with one `TlsAlloc` slot per image; the rewrite is the same length, so nothing
 else in the image moves. It applies only to an EXE whose own TLS index is not 0 and that has a TLS
 directory; the loader's log names the image, the number of rewritten reads and the slot. Set
-`LEONIDA_TLS_GA_PATCH=0` to turn the rewrite off, for measuring what the image does without it; any other
+`PALMETTO_TLS_GA_PATCH=0` to turn the rewrite off, for measuring what the image does without it; any other
 value, or leaving it unset, keeps it on.
 
 Current limits, by design:
 
 - `load()` runs no image code. Static TLS is data, not code. The TLS index helper is the runtime's own
-  `gta6rt_tls_host.dll`; host imports still load system DLLs as before.
+  `palmetto_tls_host.dll`; host imports still load system DLLs as before.
 - `--dry-run` never runs image code. `initialise()` runs TLS callbacks and a DLL's `DllMain`;
   `run_tls_callbacks()` is the seam for callers that do not use `initialise()`. An EXE's entry point is
   the caller's to run.
 - Every thread started after `load()` gets its own copy of the TLS template, from
-  `gta6rt_tls_host.dll`'s `DLL_THREAD_ATTACH`, and gives it back at `DLL_THREAD_DETACH`, also when the
+  `palmetto_tls_host.dll`'s `DLL_THREAD_ATTACH`, and gives it back at `DLL_THREAD_DETACH`, also when the
   thread outlives its `Loader`. From `initialise()` until `~Loader` starts the process detach, those
   events also run the module's TLS callbacks, with the thread's copy already in place. A thread that
   was already running when `load()` ran, such as a worker of the process thread pool that the task queue later runs a
@@ -189,7 +189,7 @@ Current limits, by design:
   loads: a block, no `DLL_THREAD_ATTACH`, `DLL_THREAD_DETACH` when it ends, and `~Loader` takes the block back.
   `install_tls_for_thread()` and `uninstall_tls_for_thread()` are no-ops on such a thread. Mapped DLLs' `DllMain` is not called with thread events. Destroy the `Loader` on the thread that
   called `load()`.
-- The TOC of the game's RPF archives is encrypted and is not read here. The loader works on the PE
+- The TOC of the game's ARC archives is encrypted and is not read here. The loader works on the PE
   files and on any images the caller passes it.
 
 ## Shims
@@ -215,7 +215,7 @@ Current limits, by design:
   `D3D12CreateRootSignatureDeserializer`, with the console root-signature high byte (`0x03000000`)
   cleared on a copy before forwarding to the PC `d3d12.dll`. `D3D12XboxCreateDevice` wraps a device in
   the measured-slot Xbox-ABI proxy: the host PC `ID3D12Device` by default, or the Vulkan-backed device
-  (`shims/d3d12_vulkan_device.cpp`) when `LEONIDA_D3D12=vulkan` is set and the runtime was built with the
+  (`shims/d3d12_vulkan_device.cpp`) when `PALMETTO_D3D12=vulkan` is set and the runtime was built with the
   Vulkan SDK and Python 3. The Vulkan device covers command submission, descriptor heaps, render-target and
   depth views, committed resources and copies (uploads, readbacks, BC textures), root signatures, graphics and
   compute pipeline states, draws, dispatches and `ExecuteIndirect`; see `docs/d3d12_vulkan.md` for what is
@@ -225,8 +225,8 @@ Current limits, by design:
   (`shims/gameinput.cpp`), so any controller SDL supports works, with rumble, Xbox trigger rumble, force feedback
   and trigger haptics where SDL opens the pad as a haptic device, and on a DualSense adaptive-trigger effects and the
   lightbar. Optional and CMake-only: built when an installed SDL3 is found,
-  or with `-DLEONIDA_SDL3_FETCH=ON` to download the pinned release; nothing is downloaded otherwise, and the
-  `scripts/build_runtime.ps1` cl.exe fallback never builds it. See [docs/gameinput.md](../docs/gameinput.md) for the mapping, the `LEONIDA_DS_*` settings and what is
+  or with `-DPALMETTO_SDL3_FETCH=ON` to download the pinned release; nothing is downloaded otherwise, and the
+  `scripts/build_runtime.ps1` cl.exe fallback never builds it. See [docs/gameinput.md](../docs/gameinput.md) for the mapping, the `PALMETTO_DS_*` settings and what is
   unverified.
 
 ### What `xgameruntime.dll` reports: environment overrides
@@ -234,16 +234,16 @@ Current limits, by design:
 The `xgameruntime` shim (`shims/xgameruntime.cpp`) answers the title's questions about the console and its package
 with fixed values. Five environment variables change an answer, for trying another of the title's code paths. Each
 is read on every call, and a value that is empty or too long for its buffer is ignored.
-`tests/test_docs_env_vars.py` fails when the runtime or `make_game.py` reads a `LEONIDA_*` variable that no
+`tests/test_docs_env_vars.py` fails when the runtime or `make_game.py` reads a `PALMETTO_*` variable that no
 document names.
 
 | variable | default | what it changes |
 |---|---|---|
-| `LEONIDA_DEVICE_TYPE` | `7` | The `XSystemDeviceType` that `XSystemGetDeviceType` returns: `0` Unknown, `1` Pc, `2` XboxOne, `3` XboxOneS, `4` XboxOneX, `5` XboxOneXDevkit, `6` XboxScarlettLockhart (Series S), `7` XboxScarlettAnaconda (Series X), `8` XboxScarlettDevkit. A number outside 0..8 is ignored; text that is not a number counts as `0`. `6` also makes `XSystemGetAnalyticsInfo` report the form `Xbox Series S` instead of `Xbox Series X`. |
-| `LEONIDA_ANALYTICS_FORM` | unset | The `form` string of `XSystemGetAnalyticsInfo`, in place of the one the device type gives (up to 63 characters). |
-| `LEONIDA_PACKAGE_ID` | `LeonidaPackageIdentifier00000000` | The identifier `XPackageGetCurrentProcessPackageIdentifier` returns (up to 32 characters). It is also the one identifier `XPackageMount` refuses with `E_ACCESSDENIED`, as the game's own package. |
-| `LEONIDA_CONTENT_PACKAGES` | unset | The content packages `XPackageMount` can mount: `id1=path1;id2=path2` (up to 1,023 characters). The mount path of a listed identifier is its path, as written; any other identifier is `ERROR_NOT_FOUND`, and a path longer than 259 characters is `ERROR_INSUFFICIENT_BUFFER`. |
-| `LEONIDA_PACKAGED` | `1` | `0`, or text that is not a number, makes `XPackageIsPackagedProcess` return false. Any other number keeps it true. |
+| `PALMETTO_DEVICE_TYPE` | `7` | The `XSystemDeviceType` that `XSystemGetDeviceType` returns: `0` Unknown, `1` Pc, `2` XboxOne, `3` XboxOneS, `4` XboxOneX, `5` XboxOneXDevkit, `6` XboxConsoleLockhart (Series S), `7` XboxConsoleAnaconda (Series X), `8` XboxConsoleDevkit. A number outside 0..8 is ignored; text that is not a number counts as `0`. `6` also makes `XSystemGetAnalyticsInfo` report the form `target console` instead of `target console`. |
+| `PALMETTO_ANALYTICS_FORM` | unset | The `form` string of `XSystemGetAnalyticsInfo`, in place of the one the device type gives (up to 63 characters). |
+| `PALMETTO_PACKAGE_ID` | `PalmettoPackageIdentifier00000000` | The identifier `XPackageGetCurrentProcessPackageIdentifier` returns (up to 32 characters). It is also the one identifier `XPackageMount` refuses with `E_ACCESSDENIED`, as the game's own package. |
+| `PALMETTO_CONTENT_PACKAGES` | unset | The content packages `XPackageMount` can mount: `id1=path1;id2=path2` (up to 1,023 characters). The mount path of a listed identifier is its path, as written; any other identifier is `ERROR_NOT_FOUND`, and a path longer than 259 characters is `ERROR_INSUFFICIENT_BUFFER`. |
+| `PALMETTO_PACKAGED` | `1` | `0`, or text that is not a number, makes `XPackageIsPackagedProcess` return false. Any other number keeps it true. |
 
 The two serializer functions and `D3D12XboxCreateDevice` are the only `d3d12_xs` imports used by the
 shipped DLLs (measured; see `docs/design.md` and `docs/d3d12_vulkan.md`). The game executable's own
@@ -260,7 +260,7 @@ ctest --test-dir runtime/build -C RelWithDebInfo --output-on-failure
 On Windows the build configures the CPU tests that do not need a GPU or game files, including the
 root-signature forwarding test (`root_sig_test`) and the clear-command test. The Vulkan tools and
 D3D12-over-Vulkan COM targets are built when Vulkan headers are found (via `VULKAN_SDK`, an installed
-SDK, or `-DLEONIDA_VULKAN_HEADERS_FETCH=ON` to download the pinned Khronos Vulkan-Headers release):
+SDK, or `-DPALMETTO_VULKAN_HEADERS_FETCH=ON` to download the pinned Khronos Vulkan-Headers release):
 
 - `vk_harness` — hand-written RDNA2 shader programs on a real Vulkan device.
 - `vk_texture_test`, `vk_compute_test`, `vk_store_test` — texture, LDS/compute, and buffer-store paths.
@@ -293,7 +293,7 @@ SDK, or `-DLEONIDA_VULKAN_HEADERS_FETCH=ON` to download the pinned Khronos Vulka
   capture) and on screen where GDI can read it. A driver double then injects an
   out-of-date and a suboptimal present, a failed semaphore during a swapchain recreation and a failed blit
   submission, which the presenter must survive. Set
-  `LEONIDA_VK_VALIDATION=1` to run them under the Khronos validation layer.
+  `PALMETTO_VK_VALIDATION=1` to run them under the Khronos validation layer.
 - `vk_pipeline_check <spirv dir> [cache.bin] [--jobs N] [--start I] [--count N] [--max-bytes N]` -
   creates a shader module and, for compute shaders, a pipeline for every entry in the translator's
   `index.json`; reports `MODULE FAIL` / `PIPELINE FAIL` per shader and a summary. `--max-bytes`
@@ -332,20 +332,20 @@ with many threads, most of each case is the loader's snapshot of every thread in
 (`install_on_existing_threads`); expect a few cases per second.
 
 ```powershell
-pe_loader_fuzz --iters 20000                 # or --seconds 3600; LEONIDA_LOADER_FUZZ_ITERS/_SECONDS/_SEED
+pe_loader_fuzz --iters 20000                 # or --seconds 3600; PALMETTO_LOADER_FUZZ_ITERS/_SECONDS/_SEED
 pe_loader_fuzz --seed 0x4C454F4E49444131 --case 1234 --verbose
 pe_loader_fuzz --minimize 1234
 pe_loader_fuzz --start 10000000 --seconds 3600   # a second process on another range of cases
 ```
 
-For AddressSanitizer, configure a separate build with `-DLEONIDA_LOADER_FUZZ_ASAN=ON` and `RelWithDebInfo`
+For AddressSanitizer, configure a separate build with `-DPALMETTO_LOADER_FUZZ_ASAN=ON` and `RelWithDebInfo`
 (`/fsanitize=address` does not combine with Debug's `/RTC1`). That instruments the fuzzer and the loader sources
 compiled into it, and copies `clang_rt.asan_dynamic-x86_64.dll` beside the test. MSVC needs the Visual Studio
 component "C++ AddressSanitizer". clang-cl from an official LLVM release works with the MSVC headers and libraries
 (LLVM 23.1.5 with MSVC 14.44 was tested). Run it from an x64 Developer prompt:
 
 ```powershell
-cmake -S runtime -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLEONIDA_LOADER_FUZZ_ASAN=ON `
+cmake -S runtime -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPALMETTO_LOADER_FUZZ_ASAN=ON `
   -DCMAKE_C_COMPILER=<llvm>/bin/clang-cl.exe -DCMAKE_CXX_COMPILER=<llvm>/bin/clang-cl.exe `
   -DCMAKE_LINKER=<llvm>/bin/lld-link.exe -DCMAKE_AR=<llvm>/bin/llvm-lib.exe -DCMAKE_RC_COMPILER=<llvm>/bin/llvm-rc.exe `
   -DCMAKE_MT=<llvm>/bin/llvm-mt.exe
@@ -360,30 +360,30 @@ every rejected image is a thrown exception. STL container annotations are off (`
 built without ASan.
 
 The PE-loader and Bink-decode tests that need the retail package are optional: when
-`LEONIDA_GAME_DIR` (and, for Bink, `LEONIDA_MOVIE`) is unset they print `SKIP` and exit 0. They read
+`PALMETTO_GAME_DIR` (and, for Bink, `PALMETTO_MOVIE`) is unset they print `SKIP` and exit 0. They read
 the files in place and never copy or commit game data.
 
 `shader_library_corpus_test` runs the D3D12 layer's shader lookup (`src/shader_library.h`) over a work folder
-that `make_game.py --stages shaders` built from your copy. With `LEONIDA_SHADERS=<work>/shaders/spirv` it takes
-every container in `<work>/shaders/dxbc` (or `LEONIDA_SHADER_DXBC`), inflates its FSSM program and looks it up
+that `make_game.py --stages shaders` built from your copy. With `PALMETTO_SHADERS=<work>/shaders/spirv` it takes
+every container in `<work>/shaders/dxbc` (or `PALMETTO_SHADER_DXBC`), inflates its FSSM program and looks it up
 under the stage its DXIL program header names. Each container has to find its own `index.json` entry and a
 readable `.spv`, every entry has to be reached, and in containers with more than one 0x0D payload no earlier
-payload may be the indexed program. Without `LEONIDA_SHADERS` it prints `SKIP` (CTest reports it as skipped).
+payload may be the indexed program. Without `PALMETTO_SHADERS` it prints `SKIP` (CTest reports it as skipped).
 It prints counts only; on the 1.0.2.1 corpus all 26,503 containers resolve.
 
 ## Current limits
 
-`gta6rt --run <exe> [-- args]` runs an executable's entry point inside the runtime (`shims/process.cpp` gives it its
+`palmetto --run <exe> [-- args]` runs an executable's entry point inside the runtime (`shims/process.cpp` gives it its
 own command line and turns its `exit` into the end of the run); CTest's `run_tiny_game` does that with a stand-in game.
 The game's `atexit` handlers and static destructors go to a table of the run's own (the CRT's process-wide one is
-shared with gta6rt): `exit` and a return from `main` run them newest first before the run ends, `_cexit` runs them and
+shared with palmetto): `exit` and a return from `main` run them newest first before the run ends, `_cexit` runs them and
 returns, and `_exit`, `quick_exit`, `ExitProcess` and `abort` skip them, as natively. `run_tiny_atexit` runs a stand-in
 program natively and through `--run` for each of those paths (and for `_exit` from a second thread during `exit`) and
 holds both to the Windows sequence (under Wine, whose CRT differs, a native difference is only reported). Not covered
 yet: `at_quick_exit` handlers (`quick_exit` runs none) and the thread-local destructor callback
 (`_register_thread_local_exe_atexit_callback`); both still reach the host CRT.
 `run_tiny_frame` does it with a stand-in that imports `d3d12_xs.dll!D3D12XboxCreateDevice` and, with
-`LEONIDA_D3D12=vulkan`, clears a render target and reads it back on the Vulkan device: the loader, the game thread,
+`PALMETTO_D3D12=vulkan`, clears a render target and reads it back on the Vulkan device: the loader, the game thread,
 the Xbox-ABI proxies and the device in one process (`test/fixtures/tiny_frame.cpp`; `test/check_tiny_frame.py` checks
 the verdict, the `shim` binding and the call order in the `--trace-d3d12` output, and skips without a Vulkan GPU).
 The game does not boot yet. The missing executable blocks the import-driven work: the real device
@@ -415,11 +415,11 @@ No game data, keys, or extracted assets belong in this directory or in the repos
 ### First-boot D3D12 trace
 
 On a Vulkan-enabled build, select the Vulkan backend to trace device, command-list and queue calls handled
-by Leonida. Put `--trace-d3d12` before the separator for game arguments.
+by Palmetto. Put `--trace-d3d12` before the separator for game arguments.
 
 ```powershell
-$env:LEONIDA_D3D12 = 'vulkan'
-.\runtime\build\gta6rt.exe --run $gameExe --trace-d3d12 2>&1 |
+$env:PALMETTO_D3D12 = 'vulkan'
+.\runtime\build\palmetto.exe --run $gameExe --trace-d3d12 2>&1 |
     Select-String '^\[d3d12-trace\]'
 ```
 
@@ -431,7 +431,7 @@ Share only the lines prefixed with `[d3d12-trace]`. Other runtime diagnostics ar
 
 `--trace FILE` (with `--dry-run`, `--init` or `--run`, before the `--` separator) writes one JSON object per line
 to FILE, flushed per event so the file survives a crash ([shims/startup_trace.h](shims/startup_trace.h)). FILE must
-not exist yet: the trace is created before the loader reads anything, so gta6rt refuses an existing path (exit code 2)
+not exist yet: the trace is created before the loader reads anything, so palmetto refuses an existing path (exit code 2)
 rather than risk truncating an input such as the image. The file is UTF-8; `OutputDebugStringA` text is converted
 from the ANSI code page.
 
@@ -445,21 +445,21 @@ from the ANSI code page.
 | `xmem_attributes` | the first `XMemAlloc`, `XMemFree`, `XMemAllocDefault`, `XMemFreeDefault` and `XMemVirtualAlloc` for each distinct raw attribute word (not every allocation) | `api`, `attributes`, `size` (not for the frees), `caller` (module+RVA) |
 | `xmem_physical_pages` | the first `XMemAllocatePhysicalPages` for each distinct attribute word | `api`, `attributes`, `pages`, `caller` |
 | `file_open_failed` | a guest `CreateFileW`/`CreateFile2` that fails (at most 256 events) | `api`, `path` (as the title passed it), `error` (Win32), `caller` (module+RVA) |
-| `int3_skipped` | with `LEONIDA_SKIP_INT3` set: first int3 at each address, which is then stepped over | `at` (module+RVA) |
+| `int3_skipped` | with `PALMETTO_SKIP_INT3` set: first int3 at each address, which is then stepped over | `at` (module+RVA) |
 | `debug_string` | `OutputDebugStringA/W` with no debugger attached | `text` |
 | `exception` | any exception, before handlers run | `code`, `at`, `access`/`address` for access violations, `cpp` for C++ throws, `stack` (up to 16 frames) |
 | `exit` / `error` | `--run` returns, or the loader throws | `code` / `what` |
 
 Every line also has `seq` and `t` (seconds since the trace opened). Addresses are `module+0xRVA` for mapped images,
 `host:name.dll+0xRVA` for host modules. The exception handler only records: it returns `EXCEPTION_CONTINUE_SEARCH`,
-so the process behaves the same with or without the trace (except under the diagnostic `LEONIDA_SKIP_INT3`, which
-steps over int3). It works with any `LEONIDA_UNIMPLEMENTED` policy.
+so the process behaves the same with or without the trace (except under the diagnostic `PALMETTO_SKIP_INT3`, which
+steps over int3). It works with any `PALMETTO_UNIMPLEMENTED` policy.
 
 The file can quote what the game prints, so it stays on your machine. In issues and pull requests, share counts or
 lines from synthetic fixtures only.
 
 ```powershell
-.\runtime\build\gta6rt.exe --run $gameExe --trace startup.jsonl
+.\runtime\build\palmetto.exe --run $gameExe --trace startup.jsonl
 Get-Content startup.jsonl | ConvertFrom-Json | Group-Object kind | Select-Object Count, Name
 ```
 
@@ -483,7 +483,7 @@ The GPU test runs explicitly, while the CPU test is registered in CTest.
 
 ```powershell
 ctest --test-dir runtime/build -C RelWithDebInfo -R '^clear_color$' --output-on-failure
-$env:LEONIDA_VK_VALIDATION = '1'
+$env:PALMETTO_VK_VALIDATION = '1'
 $env:VK_VALIDATION_VALIDATE_SYNC = '1'
 .\runtime\build\RelWithDebInfo\d3d12_clear_test.exe
 ```
@@ -498,7 +498,7 @@ snapshots, alternating view formats, SRGB with UAV resource usage, and invalid v
 
 ```powershell
 ctest --test-dir runtime/build -C RelWithDebInfo -R '^typeless_rtv$' --output-on-failure
-$env:LEONIDA_VK_VALIDATION = '1'
+$env:PALMETTO_VK_VALIDATION = '1'
 $env:VK_VALIDATION_VALIDATE_SYNC = '1'
 .\runtime\build\RelWithDebInfo\d3d12_typeless_rtv_test.exe
 ```
@@ -512,7 +512,7 @@ upload and a readback take. `d3d12_descriptor_test` samples them (alpha reads as
 is registered in CTest (`d3d12_rgb96`).
 
 ```powershell
-$env:LEONIDA_VK_VALIDATION = '1'
+$env:PALMETTO_VK_VALIDATION = '1'
 $env:VK_VALIDATION_VALIDATE_SYNC = '1'
 .\runtime\build\RelWithDebInfo\d3d12_rgb96_test.exe
 ```
@@ -532,7 +532,7 @@ host refuses is skipped, and one only the layer refuses is listed and not compar
 Vulkan GPU and runs explicitly.
 
 ```powershell
-$env:LEONIDA_VK_VALIDATION = '1'
+$env:PALMETTO_VK_VALIDATION = '1'
 .\runtime\build\RelWithDebInfo\d3d12_resource_desc_test.exe
 ```
 
@@ -543,7 +543,7 @@ dimension outside the enum must be refused alike. It also copies a pattern throu
 3D texture and a placed 1D array and back, and checks the bytes. It needs a Vulkan GPU.
 
 ```powershell
-$env:LEONIDA_VK_VALIDATION = '1'
+$env:PALMETTO_VK_VALIDATION = '1'
 .\runtime\build\RelWithDebInfo\d3d12_placed_dimensions_test.exe
 ```
 
@@ -557,7 +557,7 @@ the layer must create it and `GetResourceAllocationInfo` must answer a size. It 
 rectangle, and compares every subresource's bytes with WARP. It is registered in CTest (`d3d12_texture1d_target`).
 
 ```powershell
-$env:LEONIDA_VK_VALIDATION = '1'
+$env:PALMETTO_VK_VALIDATION = '1'
 .\runtime\build\RelWithDebInfo\d3d12_texture1d_target_test.exe
 ```
 
@@ -570,7 +570,7 @@ destinations read back. Calls the layer refuses must fail `Close` and leave the 
 every sample of a pixel one value, so the modes over differing samples are not checked. It needs a Vulkan GPU.
 
 ```powershell
-$env:LEONIDA_VK_VALIDATION = '1'
+$env:PALMETTO_VK_VALIDATION = '1'
 .\runtime\build\RelWithDebInfo\d3d12_depth_resolve_test.exe
 ```
 
@@ -580,8 +580,8 @@ $env:LEONIDA_VK_VALIDATION = '1'
 
 ### A synthetic guest draws its first offscreen frame
 
-On a Windows Vulkan build, configure CMake with `-DLEONIDA_TEST_GUEST_DRAW=ON` and build the
-`tiny_guest_draw` and `gta6rt` targets. With llvm-mc, spirv-as and spirv-val available at configure
+On a Windows Vulkan build, configure CMake with `-DPALMETTO_TEST_GUEST_DRAW=ON` and build the
+`tiny_guest_draw` and `palmetto` targets. With llvm-mc, spirv-as and spirv-val available at configure
 time, run `ctest --test-dir runtime/build -C Release -R "^d3d12_translated_draw_guest$" -V`.
 The loader maps the test executable. It imports the Xbox device factory, submits three draws using two
 handwritten shaders, reads back a 64×64 offscreen texture and checks every pixel.
@@ -597,7 +597,7 @@ fixture beside the loader:
 fixture=$(winepath -w "$PWD/m15_shaders")
 shaders=$(winepath -w "$PWD/m15_shaders/spirv")
 guest=$(winepath -w "$PWD/tiny_guest_draw.exe")
-LEONIDA_D3D12=vulkan LEONIDA_SHADERS="$shaders" wine ./gta6rt.exe --run "$guest" -- "$fixture"
+PALMETTO_D3D12=vulkan PALMETTO_SHADERS="$shaders" wine ./palmetto.exe --run "$guest" -- "$fixture"
 ```
 
 A passing run exits zero and prints `M1.5 guest: PASS, 4064 of 4096 pixels exact, 32 edge pixels the clear colour`.
@@ -605,14 +605,14 @@ The 32 diagonal pixels must all match the clear colour exactly. The fixture does
 
 ### A 600-frame headless guest scene
 
-Configure a Windows Vulkan build with `-DLEONIDA_GUEST_SCENE=ON` and static SDL3
-(`SDL3_DIR` or `-DLEONIDA_SDL3_FETCH=ON`). Build `gta6rt` and `tiny_guest_draw`.
+Configure a Windows Vulkan build with `-DPALMETTO_GUEST_SCENE=ON` and static SDL3
+(`SDL3_DIR` or `-DPALMETTO_SDL3_FETCH=ON`). Build `palmetto` and `tiny_guest_draw`.
 With the shader tools and Python available at configure time, CTest runs the existing
 one-frame test and the scene with `ctest -R "^(d3d12_translated_draw_guest|d3d12_guest_scene)$" -V`.
 For an externally generated M1.5 shader fixture, use the runner directly:
 
 ```sh
-python -I scripts/run_guest_scene.py --loader path/to/gta6rt.exe --guest path/to/tiny_guest_draw.exe \
+python -I scripts/run_guest_scene.py --loader path/to/palmetto.exe --guest path/to/tiny_guest_draw.exe \
     --shaders path/to/m15_shaders --out new-scene-run --negative-controls
 ```
 

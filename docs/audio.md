@@ -1,6 +1,6 @@
 # Audio
 
-`audio.rpf` is one of the few archives that is not mostly zlib. It holds **AWC** banks, and each bank uses the
+`audio.arc` is one of the few archives that is not mostly zlib. It holds **AWC** banks, and each bank uses the
 little-endian **`ADAT`** container. The build exports the banks whole, then repackages or decodes their streams:
 
 - Opus (codec `0x0B`) becomes standard **Ogg Opus**, losslessly: the stored packets are rewrapped, not re-encoded.
@@ -64,7 +64,7 @@ what their records mark is in [audio_config.md](audio_config.md#marker-events-aw
 | `0x5a` | 20-byte entries, a sample position and a pitch each (`12345678` marker; see [rsc8_audio.md](rsc8_audio.md#the-undocumented-0x5a0xd9-companion-tags)) |
 | `0xd9` | grouped ascending index runs into the sibling `0x5a` entries |
 
-Both appear only in `audio.rpf`, on 1,185 streams (32,000 Hz; 804 of them carry both).
+Both appear only in `audio.arc`, on 1,185 streams (32,000 Hz; 804 of them carry both).
 
 ### Format tag (`0x76`)
 
@@ -108,7 +108,7 @@ the 1.6M-stream corpus). The exporter uses `+0x0C` only when it agrees with `+0`
 and otherwise falls back to `+0 / channels`, so a malformed block cannot silently truncate audio. It never scales
 either count by the rate field, because scaling a 32 kHz stream by 48000/32000 leaves padding untrimmed.
 
-Codec `5` is not handled by `tools/awc_opus.py`. `rpf9dump xma` writes it as RIFF XMA2, and ffmpeg does the decode.
+Codec `5` is not handled by `tools/awc_opus.py`. `arc9dump xma` writes it as RIFF XMA2, and ffmpeg does the decode.
 
 ### Streamed music (`0x48`)
 
@@ -142,12 +142,12 @@ count unchanged. Reading `samples` as a frame count produces a file that reports
 
 ## What the exporters write
 
-`rpf9dump` puts output under `<out>/<archive basename>/`. For `audio.rpf`, that is `<out>/audio/`.
+`arc9dump` puts output under `<out>/<archive basename>/`. For `audio.arc`, that is `<out>/audio/`.
 
 | Command | Output |
 |---|---|
-| `rpf9dump audio <audio.rpf> <out>` | `<out>/audio/awc/<path>.awc` (the original banks) and `<out>/audio/audio_manifest.json` |
-| `rpf9dump xma <audio.rpf> <out>` | `<out>/audio/xma/<bank>/<stream id>.xma.wav` for every codec-5 stream |
+| `arc9dump audio <audio.arc> <out>` | `<out>/audio/awc/<path>.awc` (the original banks) and `<out>/audio/audio_manifest.json` |
+| `arc9dump xma <audio.arc> <out>` | `<out>/audio/xma/<bank>/<stream id>.xma.wav` for every codec-5 stream |
 | `python -I tools/awc_opus.py <bank or dir> <out> [--jobs N] [--pre-skip N]` | `<out>/<bank>/<stream id>.ogg`, or `.wav` for codec 0/2; `--jobs` processes that many banks at once |
 | `python -I tools/opus_tags.py <ogg dir> --names <csv> [--dialogue <csv>]` | the same `.ogg` files, with names, dialogue labels and subtitles in their `OpusTags` header (see *Tags: names and subtitles*) |
 | `python -I tools/audio_wav.py <ogg dir> --out <wav dir> [--jobs N]` | 16-bit PCM WAV mirroring the Ogg tree; `--jobs` ffmpeg processes at once |
@@ -187,10 +187,10 @@ With no `--out`, a directory writes to `<src>/wav` and a single file writes next
 The `assets` stage runs these in order:
 
 ```
-rpf9dump audio   -> <work>/assets/audio/awc + audio_manifest.json
+arc9dump audio   -> <work>/assets/audio/awc + audio_manifest.json
 awc_opus.py      -> <work>/assets/audio/ogg
 audio_wav.py     -> <work>/assets/audio/wav        (only with --wav)
-rpf9dump xma     -> <work>/assets/audio/xma/<bank>/<stream id>.xma.wav
+arc9dump xma     -> <work>/assets/audio/xma/<bank>/<stream id>.xma.wav
 ffmpeg           -> <work>/assets/audio/xma/<bank>/<stream id>.wav
 ```
 
@@ -227,10 +227,10 @@ long mixes.
 The credited "Burn This Shit Down" is not a radio-station track. It is the song for the
 **Home Sweet Home** mission (Chapter 1, mission 21/25): Lucia at Jason's house in Key Lento
 during the house fire and the escape. The mission and its localized objective/fail strings are
-present in `data.rpf`.
+present in `data.arc`.
 
 The song audio is in 1.0.2.1 too, as stems, not as one stream (found by @jefftern4 in the coordination thread,
-PROC-178). It is the plain (not streamed) `audio.rpf` bank at offset `0x300695000`, 9,481,280 bytes, bank 5,573 of
+PROC-178). It is the plain (not streamed) `audio.arc` bank at offset `0x300695000`, 9,481,280 bytes, bank 5,573 of
 7,162 in the exporter's `audio_manifest.json` order:
 
 | Field | Value |
@@ -245,33 +245,33 @@ slot, by the finder's listening), so no single stream is the song and a whole-fi
 misses it. That is why the searches below came back empty. The bank's shape (field values above) was re-measured
 from `audio_manifest.json` on a second 1.0.2.1 copy; the stem roles are the finder's and were not re-checked here.
 
-Measured coverage of the earlier search, which looked for the song as one stream. The `audio.rpf` all-banks row
+Measured coverage of the earlier search, which looked for the song as one stream. The `audio.arc` all-banks row
 is the one the stems fall under:
 
 | Container | Searched | Result |
 |---|---|---|
-| `story000.rpf` streamed-music banks | 753 banks / 2,642 channels | none |
-| `story000.rpf` plain banks | 201 banks / 1,950 streams | none |
-| `story000.rpf` Bink | 264 streams / 162 with audio / 165 tracks / 5,090 s | none |
-| `movies.rpf` Bink | 229 tracks / 12,401 s | none |
-| `audio.rpf` streamed cues under 30 s | 1,149 channels / 5.78 h | none |
-| `audio.rpf` all banks | 7,162 banks, all streams | none as a single stream; the stems are bank `0x300695000` (above) |
+| `story000.arc` streamed-music banks | 753 banks / 2,642 channels | none |
+| `story000.arc` plain banks | 201 banks / 1,950 streams | none |
+| `story000.arc` Bink | 264 streams / 162 with audio / 165 tracks / 5,090 s | none |
+| `movies.arc` Bink | 229 tracks / 12,401 s | none |
+| `audio.arc` streamed cues under 30 s | 1,149 channels / 5.78 h | none |
+| `audio.arc` all banks | 7,162 banks, all streams | none as a single stream; the stems are bank `0x300695000` (above) |
 | loop/chunked banks | 1,099 banks / 118,180 streams | none |
-| `packs.rpf` inflated | 144,364 files / 9.74 GB | 0 AWC, 0 Bink2 |
-| `data.rpf` inflated | 28,509 files / 1.41 GB | mission text, 0 song strings |
-| `script.rpf`, `common.rpf`, `story000_script.rpf` | 1,058 / 955 / 2,633 files | none |
-| `levels.rpf` raw | 94 `ADAT` magics, 2,820 `KB2` patterns | 0 valid AWC/Bink |
+| `packs.arc` inflated | 144,364 files / 9.74 GB | 0 AWC, 0 Bink2 |
+| `data.arc` inflated | 28,509 files / 1.41 GB | mission text, 0 song strings |
+| `script.arc`, `common.arc`, `story000_script.arc` | 1,058 / 955 / 2,633 files | none |
+| `levels.arc` raw | 94 `ADAT` magics, 2,820 `KB2` patterns | 0 valid AWC/Bink |
 
 Fingerprint search: about 19,807 files / 19.9 M Chromaprint frames / 653 fingerprint-hours, with a
 0.50-2.00 tempo sweep over the story-music and long-AWC targets. No candidate passes the vote
 threshold. The positive controls keep their earlier results: Sensimilla 2,284 votes / 0.911 bits
 / 100 %; Don't Break My Heart 88 votes / 7.046 bits / 94.5 %.
 
-A `data.rpf` hash table contains 12 occurrences of `joaat("burn")`, but it is not the song: the
+A `data.arc` hash table contains 12 occurrences of `joaat("burn")`, but it is not the song: the
 config blob has none, no AWC stream ID matches its low 29 bits, and the table has no audio
 reference.
 
-Residual uncertainty: `levels.rpf` (76 GB) was not fully inflated; the retail track may be a third
+Residual uncertainty: `levels.arc` (76 GB) was not fully inflated; the retail track may be a third
 master or patch content not covered by the public references; sub-30 s stings were not exhaustively
 fingerprinted. No game audio is stored in the repository; the searches ran on a local copy and
 `radio-dump-v3` was not modified.
@@ -282,8 +282,8 @@ copy and `radio-dump-v3` was not modified.
 
 This search first listed the `RSC8` resources of the story and minigame archives as the only
 mission-side container not decoded. They are decoded in [rsc8_audio.md](rsc8_audio.md), and none of
-them holds the song: all 641,428 raw `RSC8` headers in the package (225,281 in `story000.rpf`, 1,957
-in `shared_minigame000.rpf`, 9 in `story000_restofworld.rpf` and 414,181 in `audio.rpf`) are AWC tag
+them holds the song: all 641,428 raw `RSC8` headers in the package (225,281 in `story000.arc`, 1,957
+in `shared_minigame000.arc`, 9 in `story000_restofworld.arc` and 414,181 in `audio.arc`) are AWC tag
 `0x5c` facial/lip-sync clips. Each sits in an `ADAT` bank next to the 48 kHz mono Opus dialogue line
 it animates, none lies outside a bank, and none contains an `ADAT`, Ogg Opus or RIFF WAVE header.
 
@@ -308,8 +308,8 @@ The dictionary comes from two kinds of input:
 - `--words`: plain word lists, or a `hashdict.py` JSON (its values).
 - `--conversations`: conversation data, which pairs a dialogue key with its line labels as
   `<ROOT>AU_<XXXX>\0<LABEL>\0`. A key with N distinct labels yields the waves `<key>_01` .. `<key>_<N>`. Wave `_01`
-  speaks the first label, `_02` the second, and so on. In 1.0.2.1 the pairs are in 594 carved `story000.rpf`
-  streams, 4 `shared_minigame000.rpf` streams, 2 `data.rpf` streams and 1 `story000_restofworld.rpf` stream, and
+  speaks the first label, `_02` the second, and so on. In 1.0.2.1 the pairs are in 594 carved `story000.arc`
+  streams, 4 `shared_minigame000.arc` streams, 2 `data.arc` streams and 1 `story000_restofworld.arc` stream, and
   they give 138,104 wave names.
 
 Measured on the 1.0.2.1 package (2026-11-22) with 2,455,498 distinct lowercase words: identifiers harvested from the
@@ -319,13 +319,13 @@ counts once in each (`Index.streams` in `tools/awc_names.py`):
 
 | Archive | Banks | Distinct bank/ID pairs | Named | Dialogue | Family | Control (expected false) |
 |---|---:|---:|---:|---:|---:|---:|
-| `audio.rpf` | 7,162 | 1,606,237 | 92,043 | 0 | 92,043 | 352 |
-| `story000.rpf` | 63,861 | 234,458 | 173,800 | 120,511 | 53,289 | 62 |
-| `shared_minigame000.rpf` | 638 | 4,334 | 1,957 | 1,957 | 0 | 3 |
+| `audio.arc` | 7,162 | 1,606,237 | 92,043 | 0 | 92,043 | 352 |
+| `story000.arc` | 63,861 | 234,458 | 173,800 | 120,511 | 53,289 | 62 |
+| `shared_minigame000.arc` | 638 | 4,334 | 1,957 | 1,957 | 0 | 3 |
 
-`story000.rpf` is 74.1% named: dialogue is named almost entirely, because conversation data lists every key.
-`audio.rpf` is 5.7% named. Its sound effects, ambience and music have no list, so only numbered families are
-found. Without the one `story000_restofworld.rpf` conversation stream, 1,019 dialogue streams stay unnamed. When two
+`story000.arc` is 74.1% named: dialogue is named almost entirely, because conversation data lists every key.
+`audio.arc` is 5.7% named. Its sound effects, ambience and music have no list, so only numbered families are
+found. Without the one `story000_restofworld.arc` conversation stream, 1,019 dialogue streams stay unnamed. When two
 accepted families claim the same id in one bank (3 rows), the first family in sorted base order keeps it.
 
 The output names game files: keep it local, and do not commit it or attach it to an issue.
@@ -337,7 +337,7 @@ python -I tools/awc_names.py <work>/assets/audio/awc --words <temp>/hashes.json 
 ```
 
 Each positional source is reported and thresholded on its own. A source is a directory of `.awc` banks, a single
-bank, or an `audio_manifest.json` from `rpf9dump audio` (read without opening the banks). Pure Python; the run above
+bank, or an `audio_manifest.json` from `arc9dump audio` (read without opening the banks). Pure Python; the run above
 took about 3 minutes on one core.
 
 The dictionary is also readable the other way, which needs no carve folder:
@@ -380,10 +380,10 @@ positions stay byte for byte as `awc_opus.py` wrote them, and a second run repla
 streams are not touched. A tags packet that would not fit in one Ogg page (65,024 bytes) is skipped and counted;
 dialogue tags are a few kilobytes. `--dry-run` counts without writing.
 
-Checked on the 1.0.2.1 package (2026-11-22) with all 638 `shared_minigame000.rpf` banks and the first 3,000
-`story000.rpf` banks (83,088 Ogg Opus files): 45,311 named streams tagged, exactly the names CSV rows for those
+Checked on the 1.0.2.1 package (2026-11-22) with all 638 `shared_minigame000.arc` banks and the first 3,000
+`story000.arc` banks (83,088 Ogg Opus files): 45,311 named streams tagged, exactly the names CSV rows for those
 banks; 1,980 of them are dialogue lines and 1,703 have a subtitle. A fresh `awc_opus.py` export of
-`shared_minigame000.rpf` matches the tagged files on every page except page 1 (4,315 of 4,315 files). ffprobe
+`shared_minigame000.arc` matches the tagged files on every page except page 1 (4,315 of 4,315 files). ffprobe
 reads the comments, and ffmpeg decodes a sample of 8,299 tagged files without errors. The run takes about 4 s.
 
 The tagged files hold game text as well as game audio: they stay in the work folder like any other export.
@@ -401,7 +401,7 @@ the audio itself is not. See the ground rules in [design.md](design.md#ground-ru
   per-channel frame counts after the EOS fix; 300 random streams decode with no errors. The earlier
   "lengths match" check read the granule-derived duration, not decoded frames, so it did not catch
   the backwards-EOS case.
-- All 1,818 XMA2 streams decode after `rpf9dump xma`.
+- All 1,818 XMA2 streams decode after `arc9dump xma`.
 - A 4-channel streamed-music bank gives four 42.0 s mono channels with real levels and no decoder errors.
 - A 1-channel streamed-music descriptor can carry stereo Opus packets; it exports as one stereo Ogg with the
   interleaved sample count halved, and a 3-channel descriptor with stereo packets exports three stereo Oggs.

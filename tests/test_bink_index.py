@@ -141,34 +141,34 @@ class TestScanAndWrite(unittest.TestCase):
         self.assertEqual(summary["unread_bytes"], 20)
         self.assertEqual(summary["zero_padding"], 0)
 
-    def rpf(self, trailer_size, trailer, magic=b"9FPR"):
-        """A synthetic RPF9: header (data start 0x40, +12 = trailer_size), one stream, 100 zeros, the trailer."""
+    def arc(self, trailer_size, trailer, magic=b"9FPR"):
+        """A synthetic ARC9: header (data start 0x40, +12 = trailer_size), one stream, 100 zeros, the trailer."""
         header = magic + struct.pack("<III", 0x40, 0x30, trailer_size) + bytes(0x30)
-        path = os.path.join(self.dir, "synthetic.rpf")
+        path = os.path.join(self.dir, "synthetic.arc")
         with open(path, "wb") as fh:
             fh.write(header + make_stream(frames=3) + bytes(100) + trailer)
         return path
 
-    def test_rpf_trailer_after_the_last_stream(self):
-        rows, summary = bink.scan_target(self.rpf(48, bytes(range(1, 49))))
+    def test_arc_trailer_after_the_last_stream(self):
+        rows, summary = bink.scan_target(self.arc(48, bytes(range(1, 49))))
         self.assertEqual(len(rows), 1)
-        self.assertEqual((summary["zero_padding"], summary["rpf_trailer"], summary["unread_bytes"]), (100, 48, 0))
+        self.assertEqual((summary["zero_padding"], summary["arc_trailer"], summary["unread_bytes"]), (100, 48, 0))
 
-    def test_rpf_trailer_longer_than_the_gap_is_not_split_off(self):
-        rows, summary = bink.scan_target(self.rpf(4096, bytes(range(1, 49))))
+    def test_arc_trailer_longer_than_the_gap_is_not_split_off(self):
+        rows, summary = bink.scan_target(self.arc(4096, bytes(range(1, 49))))
         self.assertEqual(len(rows), 1)
-        self.assertEqual((summary["zero_padding"], summary["rpf_trailer"], summary["unread_bytes"]), (0, 0, 148))
+        self.assertEqual((summary["zero_padding"], summary["arc_trailer"], summary["unread_bytes"]), (0, 0, 148))
 
-    def test_only_an_rpf9_header_declares_a_trailer(self):
-        # An RPF8-style or other "?FPR" header still gives the data start, but its +12 is not a measured trailer.
-        rows, summary = bink.scan_target(self.rpf(48, bytes(range(1, 49)), magic=b"8FPR"))
+    def test_only_an_arc9_header_declares_a_trailer(self):
+        # An ARC8-style or other "?FPR" header still gives the data start, but its +12 is not a measured trailer.
+        rows, summary = bink.scan_target(self.arc(48, bytes(range(1, 49)), magic=b"8FPR"))
         self.assertEqual(len(rows), 1)
-        self.assertEqual((summary["zero_padding"], summary["rpf_trailer"], summary["unread_bytes"]), (0, 0, 148))
+        self.assertEqual((summary["zero_padding"], summary["arc_trailer"], summary["unread_bytes"]), (0, 0, 148))
 
     def test_a_trailer_size_that_is_not_a_multiple_of_16_is_not_split_off(self):
-        rows, summary = bink.scan_target(self.rpf(47, bytes(range(1, 48))))
+        rows, summary = bink.scan_target(self.arc(47, bytes(range(1, 48))))
         self.assertEqual(len(rows), 1)
-        self.assertEqual((summary["zero_padding"], summary["rpf_trailer"], summary["unread_bytes"]), (0, 0, 147))
+        self.assertEqual((summary["zero_padding"], summary["arc_trailer"], summary["unread_bytes"]), (0, 0, 147))
 
     def test_fractional_rates_are_indexed(self):
         path = os.path.join(self.dir, "fractional.bk2")
@@ -279,7 +279,7 @@ class TestCommandLine(unittest.TestCase):
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(bink.main([junk]), 2)
         self.assertEqual(err.getvalue().splitlines(),
-                         [f"bink_index: error: {junk}: not a Bink 2 stream (KB2) or an RPF archive"])
+                         [f"bink_index: error: {junk}: not a Bink 2 stream (KB2) or an ARC archive"])
 
     def test_an_empty_named_file_is_an_error(self):
         empty = os.path.join(self.tmp.name, "empty.bk2")
@@ -290,9 +290,9 @@ class TestCommandLine(unittest.TestCase):
             self.assertEqual(bink.main([empty]), 2)
         self.assertEqual(err.getvalue().splitlines(), [f"bink_index: error: {empty}: empty file"])
 
-    def test_a_named_rpf_without_a_stream_still_scans(self):
+    def test_a_named_arc_without_a_stream_still_scans(self):
         # An archive that holds no movie is a real answer, not a wrong path.
-        archive = os.path.join(self.tmp.name, "empty-movies.rpf")
+        archive = os.path.join(self.tmp.name, "empty-movies.arc")
         with open(archive, "wb") as fh:
             fh.write(b"9FPR" + struct.pack("<III", 0x40, 0, 0) + bytes(0x34))
         err = io.StringIO()
@@ -422,7 +422,7 @@ class TestCommandLine(unittest.TestCase):
         self.assertEqual(summaries[0]["files_scanned"], 1)
         self.assertEqual(summaries[0]["streams"], 1)
 
-    def test_a_single_named_file_that_is_not_a_stream_or_rpf_is_refused(self):
+    def test_a_single_named_file_that_is_not_a_stream_or_arc_is_refused(self):
         path = os.path.join(self.tmp.name, "junk.bin")
         with open(path, "wb") as fh:
             fh.write(b"not a movie" * 64)
@@ -430,7 +430,7 @@ class TestCommandLine(unittest.TestCase):
         err = io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(bink.main([path, "--out", out]), 2)
-        self.assertIn("not a Bink 2 stream (KB2) or an RPF archive", err.getvalue())
+        self.assertIn("not a Bink 2 stream (KB2) or an ARC archive", err.getvalue())
         self.assertNotIn("Traceback", err.getvalue())
         self.assertFalse(os.path.exists(out))
 
@@ -447,9 +447,9 @@ class TestCommandLine(unittest.TestCase):
         self.assertIn("0 Bink 2 streams", err.getvalue())
         self.assertTrue(out.getvalue().splitlines())
 
-    def test_an_rpf_archive_with_no_stream_is_still_indexed(self):
-        # A named file with an RPF header is an archive, even if it holds no Bink 2 stream.
-        path = os.path.join(self.tmp.name, "empty.rpf")
+    def test_an_arc_archive_with_no_stream_is_still_indexed(self):
+        # A named file with an ARC header is an archive, even if it holds no Bink 2 stream.
+        path = os.path.join(self.tmp.name, "empty.arc")
         with open(path, "wb") as fh:
             fh.write(b"9FPR" + struct.pack("<III", 0x40, 0x30, 0) + bytes(0x30))
         err = io.StringIO()

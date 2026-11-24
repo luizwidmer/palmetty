@@ -1,12 +1,12 @@
 """Export a skinned character part with its skeleton and decoded clips as an animated binary glTF (.glb).
 
 Three readers meet here: the skeleton that a character fragment carries at drawable + 0x18, the skin streams of
-a part drawable (docs/character_skeleton.md, ASSET-12) and the clip dictionaries of anim.rpf (anim_clips.py). Each
+a part drawable (docs/character_skeleton.md, ASSET-12) and the clip dictionaries of anim.arc (anim_clips.py). Each
 part mesh is bound to the skeleton through its model's bone list, and each clip track to a skeleton joint through
 its bone hash. Nothing is invented: a part whose weighted bones are not in the skeleton is refused, and clip tracks
 that name no joint are counted and left out.
 
-Skeleton (measured on the 596-bone female and 560-bone male humanoid fragments of packs.rpf):
+Skeleton (measured on the 596-bone female and 560-bone male humanoid fragments of packs.arc):
 
     header = drawable + 0x18      +0x28 bone records, +0x30 inverse bind matrices (64 bytes each),
                                   +0x40 u16 parent indices (0xFFFF = root), +0x6C/+0x6E u16 bone count
@@ -20,7 +20,7 @@ The matrices are row-vector (D3D) matrices; stored row by row, they are glTF's c
 
 Part meshes: grmModel + 0x14 u16 bone count, grmModel + 0x28 pointer to that many u32 bone hashes (joaat32 of the
 bone names). A vertex's bone indices (FVF semantics 20/21) index this list; its weights are the UNORM bytes of
-semantics 16/17 (they sum to 255). Positions and the clustered index buffer are read as rpf9-explorer reads them.
+semantics 16/17 (they sum to 255). Positions and the clustered index buffer are read as arc9-explorer reads them.
 
 Clips: a `.clip` lists animations, each played over its own [start, end] window at its rate. A track is
 {joaat32(bone name), track type, format}: `bonerotation` (quaternion), `bonetranslation` (vec3) and `bonescale`
@@ -30,13 +30,13 @@ above the skeleton. Other track types (`genericcontrol`, facial, camera) are cou
 The skeleton, meshes and clips stay in RAGE's Z-up space; one root node turns it into glTF's Y-up.
 
 Usage:
-    python -I anim_glb.py <archive.rpf> <out.glb> --skeleton <offset> --part <offset>[:<child>] [--part ...]
-                          [--anim <anim.rpf> --dictionary <offset> [--clip <name or 0xhash> ...]]
+    python -I anim_glb.py <archive.arc> <out.glb> --skeleton <offset> --part <offset>[:<child>] [--part ...]
+                          [--anim <anim.arc> --dictionary <offset> [--clip <name or 0xhash> ...]]
                           [--lod N] [--max-influences 4|8] [--no-root-motion] [--report <out.json>]
-    python -I anim_glb.py --coverage <archive.rpf> --skeleton <offset> --anim <anim.rpf> --report <out.json>
+    python -I anim_glb.py --coverage <archive.arc> --skeleton <offset> --anim <anim.arc> --report <out.json>
                           [--jobs N]
 
-Offsets are the resources' zlib stream offsets in the archive (the `0x...` offsets rpf9dump and skin_streams
+Offsets are the resources' zlib stream offsets in the archive (the `0x...` offsets arc9dump and skin_streams
 report). `--part` takes a drawable, a fragment or a drawable dictionary; `:<child>` picks a dictionary child.
 `--coverage` writes counts only: how many clip-dictionary bone tracks name a joint of the skeleton.
 Usage: `python -I tools/anim_glb.py --help` lists the options.
@@ -522,7 +522,7 @@ def _floats(values):
     return struct.pack(f"<{len(values)}f", *values)
 
 
-def build(joints, meshes, clips, *, root_motion=True, generator="Leonida anim_glb"):
+def build(joints, meshes, clips, *, root_motion=True, generator="Palmetto anim_glb"):
     """glTF JSON + binary chunk for the skeleton, the bound meshes and the clip channels -> GLB bytes."""
     buf, views, accessors = bytearray(), [], []
     nodes = [{"name": "rage_z_up", "rotation": Z_UP_TO_Y_UP, "children": []}]
@@ -665,7 +665,7 @@ def export(args):
 
 
 def coverage_worker(job):
-    """Count the bone tracks of the clip dictionaries in one slice of anim.rpf that name a skeleton joint."""
+    """Count the bone tracks of the clip dictionaries in one slice of anim.arc that name a skeleton joint."""
     path, segments_list, hashes = job
     counts = collections.Counter()
     hashes = set(hashes)
@@ -706,7 +706,7 @@ def coverage(args):
     with open(args.archive, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
         sys_pages, _gfx = load_resource(m, args.skeleton[0])
         joints, worst = read_skeleton(sys_pages, drawable_at(sys_pages, args.skeleton[1]))
-    rows, _walk = anim_index.scan_rpf(args.anim)
+    rows, _walk = anim_index.scan_arc(args.anim)
     with open(args.anim, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
         groups, _unresolved, _gaps = anim_clips.group(m, rows)
     segments = [[anim_clips.segment(rows, k) for k in parts] for _root, parts in groups]
@@ -750,11 +750,11 @@ def write_report(path, text):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("archive", help="archive holding the skeleton and the parts (packs.rpf)")
+    ap.add_argument("archive", help="archive holding the skeleton and the parts (packs.arc)")
     ap.add_argument("out", nargs="?", help="output .glb (export mode)")
     ap.add_argument("--skeleton", type=parse_offset, required=True, help="resource with the skeleton, <offset>[:<child>]")
     ap.add_argument("--part", type=parse_offset, action="append", default=[], help="part drawable, <offset>[:<child>]")
-    ap.add_argument("--anim", help="anim.rpf")
+    ap.add_argument("--anim", help="anim.arc")
     ap.add_argument("--dictionary", type=lambda t: parse_offset(t)[0], help="export: clip dictionary offset in --anim")
     ap.add_argument("--clip", action="append", default=[],
                     help="export: name (without pack:/ and .clip) or 0xhash in the selected --anim dictionary")

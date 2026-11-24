@@ -1,6 +1,6 @@
-"""Build a content-set and reference graph for the ``common.rpf`` XML catalog.
+"""Build a content-set and reference graph for the ``common.arc`` XML catalog.
 
-``gamedata_xml.py`` catalogs the XML documents recovered from an RPF9 carve and counts reference
+``gamedata_xml.py`` catalogs the XML documents recovered from an ARC9 carve and counts reference
 tokens, but it drops the target strings. This tool keeps them long enough to build and measure a
 directed graph:
 
@@ -31,7 +31,7 @@ sites, inheritance chain depths and cycles. They never become document edges.
 
 The output is aggregate and schema-only: counts, root names, category names and reference prefixes.
 Target strings, ids, offsets, source names and element values are never written. This keeps the JSON reviewable without copying game data, and the tests are
-synthetic. The encrypted RPF9 table of contents is still the reason an archive path cannot be
+synthetic. The encrypted ARC9 table of contents is still the reason an archive path cannot be
 mapped to a carved document; those targets remain target nodes rather than invented document
 edges. This is a mount/reference graph, not a full runtime schema: the catalog carries names and
 categories, not field types.

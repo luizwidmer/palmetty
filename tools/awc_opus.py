@@ -2,7 +2,7 @@
 
     python -I awc_opus.py <bank.awc | dir of .awc> <out dir> [--limit N] [--jobs N] [--pre-skip N]
 
-AWC layout (little-endian "ADAT"), as read by rpf9-explorer's OpusPreview.cpp: a stream table of u32
+AWC layout (little-endian "ADAT"), as read by arc9-explorer's OpusPreview.cpp: a stream table of u32
 (id[28:0] | tag count[31:29]), then 8-byte tags (type[63:56], size[55:28], offset[27:0]). Tag 0x55 = data,
 0x76 = format (u32 samples, u16 rate at +8, u32 per-channel Opus frame count at +12, codec at +28, channels at
 +29). Codec 0x0B = Opus at 48 kHz: data is 2048-byte blocks of [u16 length][packet] ..., a zero length pads the
@@ -120,7 +120,7 @@ def write_ogg_opus(path: str, packets: list, channels: int, serial: int, length:
     if pre_skip > total:
         pre_skip = total          # a granule below the pre-skip makes the stream undecodable
     head = b"OpusHead" + struct.pack("<BBHIhB", 1, channels, pre_skip, 48000, 0, 0)
-    tags = b"OpusTags" + struct.pack("<I", 8) + b"leonida " + struct.pack("<I", 0)
+    tags = b"OpusTags" + struct.pack("<I", 8) + b"palmetto " + struct.pack("<I", 0)
     out = [ogg_page(serial, 0, 0, [head], 0x02), ogg_page(serial, 1, 0, [tags], 0x00)]
     seq, granule, pending, size = 2, 0, [], 0
     target = pre_skip + length if length > 0 else None

@@ -2,7 +2,7 @@
 
     python -I tests/test_gamedata_reader.py
 
-Every document is written here by hand, in the conventions docs/gamedata.md describes for common.rpf.
+Every document is written here by hand, in the conventions docs/gamedata.md describes for common.arc.
 """
 import io
 import json

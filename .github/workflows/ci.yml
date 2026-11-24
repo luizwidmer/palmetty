@@ -94,20 +94,20 @@ jobs:
             for t in "${failed[@]}"; do echo "::error file=$t::$t failed"; done
             exit 1
           fi
-      - name: Build rpf9dump
-        run: dotnet build tools/rpf9dump/rpf9dump.csproj -c Release
+      - name: Build arc9dump
+        run: dotnet build tools/arc9dump/arc9dump.csproj -c Release
       - name: Test TTPF export retry
         env:
-          RPF9DUMP_DLL: tools/rpf9dump/bin/Release/net8.0/rpf9dump.dll
+          ARC9DUMP_DLL: tools/arc9dump/bin/Release/net8.0/arc9dump.dll
         run: python -I tests/test_ttpf_export_resume.py
-      # The standard-library loop above runs this file before rpf9dump is built, where it skips for lack of the DLL.
-      - name: Test rpf9dump exit codes
+      # The standard-library loop above runs this file before arc9dump is built, where it skips for lack of the DLL.
+      - name: Test arc9dump exit codes
         env:
-          RPF9DUMP_DLL: tools/rpf9dump/bin/Release/net8.0/rpf9dump.dll
-        run: python -I tests/test_rpf9dump_exit_codes.py
+          ARC9DUMP_DLL: tools/arc9dump/bin/Release/net8.0/arc9dump.dll
+        run: python -I tests/test_arc9dump_exit_codes.py
       - name: Build the calibrated BCPack reader and test the texture pipeline
         env:
-          RPF9DUMP_DLL: tools/rpf9dump/bin/Release/net8.0/rpf9dump.dll
+          ARC9DUMP_DLL: tools/arc9dump/bin/Release/net8.0/arc9dump.dll
         shell: bash
         run: |
           python -m pip install -c tests/requirements.txt numpy
@@ -115,8 +115,8 @@ jobs:
           python -I -c "import sys; sys.path.insert(0, 'tools'); import calibrated_texture; calibrated_texture.native()"
           python -I tests/test_calibrated_texture.py
           python -I tests/test_ttpf_assets.py
-      - name: Test rpf9dump diagnostics
-        run: dotnet run --project tests/Rpf9DumpDiagnostics/Rpf9DumpDiagnostics.csproj -c Release
+      - name: Test arc9dump diagnostics
+        run: dotnet run --project tests/Arc9DumpDiagnostics/Arc9DumpDiagnostics.csproj -c Release
   translator-tests:
     needs: change-scope
     if: ${{ !cancelled() && needs.change-scope.outputs.docs-only != 'true' }}
@@ -177,7 +177,7 @@ jobs:
           python-version: "3.12"
       # Some semantic tests assemble and validate the translator's output with spirv-as / spirv-val and skip without
       # them (test_fma_khr, test_bary_fallback, test_image_coherent...). The runner images have neither, so a skip
-      # here reads as a pass. The Linux leg installs SPIRV-Tools and LEONIDA_REQUIRE_SPIRV_TOOLS=1 makes
+      # here reads as a pass. The Linux leg installs SPIRV-Tools and PALMETTO_REQUIRE_SPIRV_TOOLS=1 makes
       # tests/semantic/test_spirv_tools_required.py fail when they are missing, so those tests cannot go quiet again.
       # The Windows leg has no SPIRV-Tools and still skips them.
       - name: Install SPIRV-Tools
@@ -190,7 +190,7 @@ jobs:
           spirv-val --version
       - name: Translator semantic tests
         env:
-          LEONIDA_REQUIRE_SPIRV_TOOLS: ${{ runner.os == 'Linux' && '1' || '0' }}
+          PALMETTO_REQUIRE_SPIRV_TOOLS: ${{ runner.os == 'Linux' && '1' || '0' }}
         run: python -I scripts/run_semantic_tests.py tests/semantic -v
 
   # The Python suites on an Apple Silicon Mac: the standard-library loop of the check job, the translator semantic

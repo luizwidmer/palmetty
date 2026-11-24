@@ -21,7 +21,7 @@ import report_paths  # noqa: E402
 
 # Tools that use report_paths and must not define their own copy again.
 SHARED = ("anim_index", "awc_manifest", "gamedata_index", "gamedata_xml", "gen_d3d12_stubs", "glb_inspect",
-          "navmesh_index", "rpf_probe", "tile_probe", "world_index", "world_lights_paths", "world_names")
+          "navmesh_index", "arc_probe", "tile_probe", "world_index", "world_lights_paths", "world_names")
 # The one tool that still carries its own copy (an open pull request edits its call site). Do not add to this list:
 # import report_paths instead.
 LEGACY_COPIES = {"navmesh_decode"}
@@ -102,15 +102,15 @@ class MacVolumeTests(unittest.TestCase):
     def test_macos_case_insensitive_volume_folds_case_and_accents(self):
         with self.darwin(0):
             self.assertTrue(report_paths.case_insensitive_volume(os.getcwd()))
-            self.assertEqual(report_paths.path_key("/tmp/leonida_x/R.json"), report_paths.path_key("/tmp/leonida_x/r.json"))
-            self.assertEqual(report_paths.path_key("/tmp/leonida_x/café.json"),
-                             report_paths.path_key("/tmp/leonida_x/café.json"))
-            self.assertTrue(report_paths.same_report_path("/tmp/leonida_x/R.json", "/tmp/leonida_x/r.json"))
+            self.assertEqual(report_paths.path_key("/tmp/palmetto_x/R.json"), report_paths.path_key("/tmp/palmetto_x/r.json"))
+            self.assertEqual(report_paths.path_key("/tmp/palmetto_x/café.json"),
+                             report_paths.path_key("/tmp/palmetto_x/café.json"))
+            self.assertTrue(report_paths.same_report_path("/tmp/palmetto_x/R.json", "/tmp/palmetto_x/r.json"))
 
     def test_macos_case_sensitive_volume_keeps_case(self):
         with self.darwin(1):
             self.assertFalse(report_paths.case_insensitive_volume(os.getcwd()))
-            self.assertNotEqual(report_paths.path_key("/tmp/leonida_x/R.json"), report_paths.path_key("/tmp/leonida_x/r.json"))
+            self.assertNotEqual(report_paths.path_key("/tmp/palmetto_x/R.json"), report_paths.path_key("/tmp/palmetto_x/r.json"))
 
     def test_macos_pathconf_failure_counts_as_case_insensitive(self):
         # The macOS default; folding can only refuse a pair of reports, never let one overwrite the other.

@@ -214,11 +214,11 @@ class ArchiveTests(unittest.TestCase):
     def test_end_to_end(self):
         V, P = resource()
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "fake.rpf")
+            path = os.path.join(tmp, "fake.arc")
             first = zlib.compress(V)
             first += b"\0" * (-len(first) % 16)
             with open(path, "wb") as fh:
-                fh.write(b"RPF9" + struct.pack("<I", 16) + b"\0" * 8 + first + zlib.compress(P))
+                fh.write(b"ARC9" + struct.pack("<I", 16) + b"\0" * 8 + first + zlib.compress(P))
             out = os.path.join(tmp, "out.json")
             r = subprocess.run([sys.executable, "-I", TOOL, path, "--json", out], capture_output=True, text=True, errors="replace")
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -235,10 +235,10 @@ class ArchiveTests(unittest.TestCase):
     @staticmethod
     def _archive(tmp):
         V, P = resource()
-        path = os.path.join(tmp, "fake.rpf")
+        path = os.path.join(tmp, "fake.arc")
         first = zlib.compress(V)
         first += b"\0" * (-len(first) % 16)
-        data = b"RPF9" + struct.pack("<I", 16) + b"\0" * 8 + first + zlib.compress(P)
+        data = b"ARC9" + struct.pack("<I", 16) + b"\0" * 8 + first + zlib.compress(P)
         with open(path, "wb") as fh:
             fh.write(data)
         return path, data
@@ -246,7 +246,7 @@ class ArchiveTests(unittest.TestCase):
     def test_json_over_an_input_archive_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             path, data = self._archive(tmp)
-            other = os.path.join(tmp, ".", "fake.rpf")
+            other = os.path.join(tmp, ".", "fake.arc")
             r = subprocess.run([sys.executable, "-I", TOOL, path, "--json", other], capture_output=True, text=True, errors="replace")
             self.assertEqual(r.returncode, 2, r.stderr)
             self.assertIn("would overwrite the input", r.stderr)
@@ -286,14 +286,14 @@ class ArchiveTests(unittest.TestCase):
             self.assertNotIn("Traceback", r.stderr)
             self.assertIn('"resources_with_lists"', r.stdout)
 
-    def test_short_or_non_rpf_archives_are_rejected(self):
+    def test_short_or_non_arc_archives_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             cases = (
-                ("empty.rpf", b"", "not an RPF9 archive"),
-                ("short.rpf", b"RPF9", "not an RPF9 archive"),
-                ("bad_magic.rpf", b"NOPE" + struct.pack("<I", 8) + b"\0" * 8, "not an RPF9 archive"),
-                ("bad_start.rpf", b"RPF9" + struct.pack("<I", 4) + b"\0" * 8, "data start is outside"),
-                ("past_end.rpf", b"RPF9" + struct.pack("<I", 64) + b"\0" * 8, "data start is outside"),
+                ("empty.arc", b"", "not an ARC9 archive"),
+                ("short.arc", b"ARC9", "not an ARC9 archive"),
+                ("bad_magic.arc", b"NOPE" + struct.pack("<I", 8) + b"\0" * 8, "not an ARC9 archive"),
+                ("bad_start.arc", b"ARC9" + struct.pack("<I", 4) + b"\0" * 8, "data start is outside"),
+                ("past_end.arc", b"ARC9" + struct.pack("<I", 64) + b"\0" * 8, "data start is outside"),
             )
             for name, payload, expected in cases:
                 with self.subTest(name=name):

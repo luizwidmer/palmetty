@@ -1,4 +1,4 @@
-"""Carve the PSO/shader cache out of an RPF9 archive, reproducibly and without the encrypted TOC.
+"""Carve the PSO/shader cache out of an ARC9 archive, reproducibly and without the encrypted TOC.
 
 The cache starts with the magic ``PS\\0\\x09``. In the measured package it is one resource stored as a chain of
 zlib streams in an archive's data area: 4,205 adjacent streams, 4,204 of 64 KiB and a 27,436-byte last one,
@@ -8,7 +8,7 @@ archive, but that is not assumed here.
 How the search stays bounded and deterministic:
 
 1. The archive header gives the data start (`u32` at +4). From there the tool walks the stream table in archive
-   order, the same walk `rpf9_carve.py` uses. A stream starts at a zlib header (`78 01/5e/9c/da`); anything else
+   order, the same walk `arc9_carve.py` uses. A stream starts at a zlib header (`78 01/5e/9c/da`); anything else
    between streams is zero padding or unread bytes. Every stream is inflated in 1 MiB pieces so the walk learns
    where it ends; only the first 4 inflated bytes are kept for the test. The output is discarded otherwise.
 2. The first stream whose inflated bytes start with ``PS\\0\\x09`` wins and the scan stops. If none is found
@@ -22,7 +22,7 @@ How the search stays bounded and deterministic:
    ``psocache_inspect.inspect``. The exit code is 0 only when that model holds.
 
 Usage:
-    python -I psocache_extract.py <archive.rpf|folder> <out> [--budget BYTES] [--max-streams N] [--quiet]
+    python -I psocache_extract.py <archive.arc|folder> <out> [--budget BYTES] [--max-streams N] [--quiet]
 
 Exit code: 0 extracted and the model holds, 1 extracted but the model disagrees, 2 not found, unreadable input,
 a source budget exhausted, or an output path outside the temporary directory. The tool prints counts, offsets
@@ -203,7 +203,7 @@ def extract(
             if size < 8:
                 continue
             with mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
-                if bytes(m[:4]) not in (b"RPF9", b"9FPR"):
+                if bytes(m[:4]) not in (b"ARC9", b"9FPR"):
                     continue
                 data_start = struct.unpack_from("<I", m, 4)[0]
                 if not 8 <= data_start <= size:
@@ -252,9 +252,9 @@ def extract(
 
 def main(argv=None):
     ap = argparse.ArgumentParser(
-        description="Carve the PS\\0\\x09 PSO/shader cache out of an RPF9 archive, using its stream table."
+        description="Carve the PS\\0\\x09 PSO/shader cache out of an ARC9 archive, using its stream table."
     )
-    ap.add_argument("source", help="RPF9 archive, or a folder of archives")
+    ap.add_argument("source", help="ARC9 archive, or a folder of archives")
     ap.add_argument("out", help="output cache file, inside the temporary directory")
     ap.add_argument(
         "--budget",

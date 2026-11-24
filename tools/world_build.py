@@ -1,6 +1,6 @@
-"""Build streamed spatial world.json and .glb chunks from rpf9dump asset exports.
+"""Build streamed spatial world.json and .glb chunks from arc9dump asset exports.
 
-Consumes rpf9dump model manifests (models/manifest.json + .obj + <stem>_tex/*.dds) and
+Consumes arc9dump model manifests (models/manifest.json + .obj + <stem>_tex/*.dds) and
 optional TTPF texture manifests (manifest.json + *.dds), groups geometry into spatial
 or grid-laid-out XZ chunks, embeds decoded PNG textures into binary glTF 2.0 (.glb)
 chunks, and writes world.json atomically for viewer/serve.py + viewer/index.html.
@@ -760,7 +760,7 @@ def _is_model_manifest(path: str) -> bool:
     items = data.get("Items")
     if not isinstance(items, list):
         return False
-    # rpf9dump textures mode writes textures/manifest.json with Items containing
+    # arc9dump textures mode writes textures/manifest.json with Items containing
     # {"Dir": ..., "Textures": [...]} and no "File" field. Exclude those.
     parent_name = os.path.basename(os.path.dirname(os.path.abspath(path))).lower()
     if parent_name == "textures":
@@ -777,7 +777,7 @@ def _is_model_manifest(path: str) -> bool:
 
 
 def discover_model_manifests(assets_dir: str) -> list[str]:
-    """Find all rpf9dump model manifest.json files under assets_dir.
+    """Find all arc9dump model manifest.json files under assets_dir.
 
     Handles:
       - a single models/ directory containing manifest.json
@@ -1257,7 +1257,7 @@ CHUNK_STAGING_PREFIX = ".chunks-staging-"
 _STAGING_BACKUP = "previous"
 _STAGING_JOURNAL = "publication.json"
 _STAGING_WORLD = "world.json"
-_WORLD_BUILD_LOCK = "leonida-world-build-"
+_WORLD_BUILD_LOCK = "palmetto-world-build-"
 
 
 @contextmanager
@@ -1469,7 +1469,7 @@ def build_world(
     instancing: str = "gpu",
     lod_sets: bool = False,
 ) -> dict:
-    """Build world.json and chunk .glb files from rpf9dump asset exports.
+    """Build world.json and chunk .glb files from arc9dump asset exports.
 
     With ``placements`` (a ``world_index.py --entities-out`` file), every selected entity whose archetype
     resolves to an exported model becomes one placed instance; models are not placed at their own coordinates.
@@ -1501,7 +1501,7 @@ def build_world(
         if grid_layout:
             raise ValueError("--placements and --grid-layout cannot be combined")
         if up_axis != "z":
-            raise ValueError("--placements needs the rpf9dump OBJ axes (--up z)")
+            raise ValueError("--placements needs the arc9dump OBJ axes (--up z)")
         if not os.path.isfile(placements):
             raise FileNotFoundError(f"placements file does not exist: {placements}")
         if region is not None and (len(region) != 4 or not (region[0] < region[2] and region[1] < region[3])):
@@ -1866,7 +1866,7 @@ def _region(text: str) -> tuple[float, float, float, float]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        description="Build spatial world.json and .glb chunks from rpf9dump asset exports."
+        description="Build spatial world.json and .glb chunks from arc9dump asset exports."
     )
     ap.add_argument(
         "assets_dir",

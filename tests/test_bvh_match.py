@@ -50,7 +50,7 @@ def write_obj(path, groups):
 
 
 def item(offset, file, triangles, hashes=None, buckets=None):
-    """One manifest row, as tools/rpf9dump writes it: per geometry triangles and shader index, and with `buckets`
+    """One manifest row, as tools/arc9dump writes it: per geometry triangles and shader index, and with `buckets`
     one render bucket per material (None leaves the field out, as an older export does)."""
     materials = [{"ShaderIndex": i, "Shader": "%08X" % h} for i, h in enumerate(hashes or [])]
     for material, bucket in zip(materials, buckets or []):

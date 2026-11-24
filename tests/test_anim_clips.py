@@ -2,7 +2,7 @@
 
     python -I tests/test_anim_clips.py
 
-Every byte here is built by the test: a fake RPF9 data area holding clip-dictionary resources made by the
+Every byte here is built by the test: a fake ARC9 data area holding clip-dictionary resources made by the
 encoder below (dictionary root, clip, animation pack, animation, sequences and every decoded channel type,
 including a type-10 channel). No game file or game asset name is used.
 """
@@ -478,7 +478,7 @@ def two_sequence_dictionary(name="synthetic@dict", **kw):
     return dictionary(name, [sequence(0, 41), sequence(40, NF)], NF, TRACKS, **kw)
 
 
-def write_rpf(path, streams, gap_before=()):
+def write_arc(path, streams, gap_before=()):
     """streams: list of inflated payloads; each is zlib-compressed and 16-byte aligned, or preceded by a 4 KiB
     gap when its index is in `gap_before`."""
     header = bytearray(0x100)
@@ -1052,9 +1052,9 @@ class DecodeTest(unittest.TestCase):
         with self.assertRaises(anim_clips.DecodeError):
             anim_clips.parse_dictionary(anim_clips.System(data))
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "trunc.rpf")
-            write_rpf(rpf, [data])
-            _rows, summary = anim_clips.scan(rpf)
+            arc = os.path.join(tmp, "trunc.arc")
+            write_arc(arc, [data])
+            _rows, summary = anim_clips.scan(arc)
             self.assertEqual(summary["counts"]["dictionaries_unparsed"], 1)
 
     def test_null_and_truncated_sequence_raise_decode_error(self):
@@ -1118,7 +1118,7 @@ class DecodeTest(unittest.TestCase):
 
 
 def write_raw(path, parts):
-    """parts: [(bytes, compress?)] written 16-byte aligned after a minimal RPF9 header."""
+    """parts: [(bytes, compress?)] written 16-byte aligned after a minimal ARC9 header."""
     body = bytearray(0x100)
     body[:4] = b"9FPR"
     struct.pack_into("<I", body, 4, 0x100)
@@ -1139,14 +1139,14 @@ class GapPageTest(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.rpf = os.path.join(self.tmp.name, "gap.rpf")
+        self.arc = os.path.join(self.tmp.name, "gap.arc")
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def scan(self, parts):
-        write_raw(self.rpf, parts)
-        return anim_clips.scan(self.rpf)
+        write_raw(self.arc, parts)
+        return anim_clips.scan(self.arc)
 
     def test_small_zlib_last_page(self):
         page = two_sequence_dictionary("small@dict")
@@ -1197,9 +1197,9 @@ class GapPageTest(unittest.TestCase):
         body += zlib.compress(a)
         body += bytes((-len(body)) % 16)
         body += zb
-        with open(self.rpf, "wb") as f:
+        with open(self.arc, "wb") as f:
             f.write(body)
-        _rows, summary = anim_clips.scan(self.rpf)
+        _rows, summary = anim_clips.scan(self.arc)
         self.assertEqual(summary["gap_pages"], {"small zlib page": 1})
         self.assertEqual(summary["unresolved"], {})
         self.assertEqual(summary["counts"]["dictionaries"], 1)
@@ -1227,7 +1227,7 @@ class GapPageTest(unittest.TestCase):
 class ArchiveTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.rpf = os.path.join(self.tmp.name, "synthetic.rpf")
+        self.arc = os.path.join(self.tmp.name, "synthetic.arc")
         second, nowhere = joaat32("second@dict"), joaat32("nowhere@dict")
         clip_duration = (NF - 1) / 30.0                    # the `.clip` (hash 1) in every synthetic dictionary
         one = two_sequence_dictionary("first@dict", children=[(1, second), (7, second), (1, nowhere)],
@@ -1243,13 +1243,13 @@ class ArchiveTest(unittest.TestCase):
         other[16:20] = b"0DRP"
         struct.pack_into("<I", other, 0x14, 122)
         # stream 5 (third dictionary's second page) sits after a gap, so it is not the next stream
-        self.offsets = write_rpf(self.rpf, [one, a, b, bytes(other), c, d], gap_before={5})
+        self.offsets = write_arc(self.arc, [one, a, b, bytes(other), c, d], gap_before={5})
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def test_scan_counts(self):
-        rows, summary = anim_clips.scan(self.rpf)
+        rows, summary = anim_clips.scan(self.arc)
         self.assertEqual(summary["streams"], 6)
         self.assertEqual(summary["dictionary_roots"], 3)
         self.assertEqual(summary["dictionaries_grouped"], 2)
@@ -1286,22 +1286,22 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual([r["streams"] for r in rows], [1, 2])
 
     def test_jobs_give_the_same_counts(self):
-        rows1, one = anim_clips.scan(self.rpf, jobs=1)
-        rows2, two = anim_clips.scan(self.rpf, jobs=2)
+        rows1, one = anim_clips.scan(self.arc, jobs=1)
+        rows2, two = anim_clips.scan(self.arc, jobs=2)
         for summary in (one, two):
             summary.pop("slowest_dictionary_seconds")
         self.assertEqual(one, two)
         self.assertEqual([r["offset"] for r in rows1], [r["offset"] for r in rows2])
 
     def test_budget_skips_instead_of_blocking(self):
-        _rows, summary = anim_clips.scan(self.rpf, budget=0)
+        _rows, summary = anim_clips.scan(self.arc, budget=0)
         c = summary["counts"]
         self.assertEqual(c["animations_skipped_over_budget"], 2)
         self.assertEqual(c["dictionaries_over_budget"], 2)
 
     def test_cli_writes_counts_and_no_values(self):
         out = os.path.join(self.tmp.name, "out.json")
-        r = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--quiet"], capture_output=True, text=True, errors="replace")
+        r = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--quiet"], capture_output=True, text=True, errors="replace")
         self.assertEqual(r.returncode, 0, r.stderr)
         with open(out, encoding="utf-8") as f:
             doc = json.load(f)
@@ -1311,7 +1311,7 @@ class ArchiveTest(unittest.TestCase):
 
     def test_decode_rejects_negative_frames(self):
         result = subprocess.run(
-            [sys.executable, "-I", TOOL, self.rpf, "--decode", str(self.offsets[1]), "--frames", "-1"],
+            [sys.executable, "-I", TOOL, self.arc, "--decode", str(self.offsets[1]), "--frames", "-1"],
             capture_output=True, text=True, errors="replace",
         )
         self.assertEqual(result.returncode, 2, result.stderr)
@@ -1319,13 +1319,13 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(result.stdout, "")
 
     def test_decode_prints_values(self):
-        d = anim_clips.decode_one(self.rpf, self.offsets[1], 2)
+        d = anim_clips.decode_one(self.arc, self.offsets[1], 2)
         anim = d["packs"][0]["animations"][0]
         self.assertEqual(anim["decoded_frames"], NF)
         self.assertEqual(anim["decoded"]["2"], [[1.0, 2.0, 3.0]] * 2)
         self.assertEqual(anim["tracks"][0]["type"], "bonerotation")
         with self.assertRaisesRegex(ValueError, "no clip dictionary"):
-            anim_clips.decode_one(self.rpf, self.offsets[3], 2)
+            anim_clips.decode_one(self.arc, self.offsets[3], 2)
 
     def test_decode_prints_track_values_from_a_six_page_dictionary(self) -> None:
         data = bytearray(two_sequence_dictionary("six-pages@dict"))
@@ -1333,8 +1333,8 @@ class ArchiveTest(unittest.TestCase):
         data[page_map + 8] = 6
         pages = [data[i:i + 256] for i in range(0, 5 * 256, 256)] + [data[5 * 256:]]
         self.assertTrue(all(len(page) >= 64 for page in pages))
-        path = os.path.join(self.tmp.name, "six-pages.rpf")
-        root, *_ = write_rpf(path, pages)
+        path = os.path.join(self.tmp.name, "six-pages.arc")
+        root, *_ = write_arc(path, pages)
         _, summary = anim_clips.scan(path)
         self.assertEqual(summary["pages"], {"6": 1})
         self.assertEqual(summary["counts"]["animations_decoded"], 1)
@@ -1358,8 +1358,8 @@ class ArchiveTest(unittest.TestCase):
         for last_page in (pm, pm + 9):
             cuts = [0, 256, 512, 768, 1024, last_page, len(data)]
             pages = [data[a:b] for a, b in zip(cuts, cuts[1:])]
-            root, *_ = write_rpf(self.rpf, pages)
-            result = subprocess.run([sys.executable, "-I", TOOL, self.rpf, "--decode", str(root)],
+            root, *_ = write_arc(self.arc, pages)
+            result = subprocess.run([sys.executable, "-I", TOOL, self.arc, "--decode", str(root)],
                                     capture_output=True, text=True, errors="replace")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout)["packs"][0]["animations"][0]["decoded_frames"], NF)
@@ -1370,15 +1370,15 @@ class ArchiveTest(unittest.TestCase):
             struct.pack_into("<Q", data, 8, SYSTEM + pm)
             following = bytearray(two_sequence_dictionary())
             following[72] = 2
-            write_rpf(self.rpf, [data, following])
-            _, summary = anim_clips.scan(self.rpf)
+            write_arc(self.arc, [data, following])
+            _, summary = anim_clips.scan(self.arc)
             self.assertEqual(summary["unresolved"], {"page map not in the next stream": 1})
             self.assertEqual(summary["pages"], {"1": 1})
 
     def test_budget_rejects_nan_and_negative(self):
         for value in ("nan", "-1"):
             r = subprocess.run(
-                [sys.executable, "-I", TOOL, self.rpf, os.path.join(self.tmp.name, "o.json"),
+                [sys.executable, "-I", TOOL, self.arc, os.path.join(self.tmp.name, "o.json"),
                  "--budget", value],
                 capture_output=True, text=True, errors="replace",
             )
@@ -1388,15 +1388,15 @@ class ArchiveTest(unittest.TestCase):
 
     def test_bad_arguments(self):
         for args in (["--jobs", "0", "x.json"], [], ["x.json", "--start", "-1"]):
-            r = subprocess.run([sys.executable, "-I", TOOL, self.rpf, *args], capture_output=True, text=True, errors="replace")
+            r = subprocess.run([sys.executable, "-I", TOOL, self.arc, *args], capture_output=True, text=True, errors="replace")
             self.assertEqual(r.returncode, 2, args)
-        missing = os.path.join(self.tmp.name, "missing.rpf")
+        missing = os.path.join(self.tmp.name, "missing.arc")
         r = subprocess.run([sys.executable, "-I", TOOL, missing, os.path.join(self.tmp.name, "o.json")],
                            capture_output=True, text=True, errors="replace")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("missing.rpf", r.stderr)
+        self.assertIn("missing.arc", r.stderr)
         self.assertEqual(len(r.stderr.strip().splitlines()), 1)
-        empty = os.path.join(self.tmp.name, "empty.rpf")
+        empty = os.path.join(self.tmp.name, "empty.arc")
         open(empty, "wb").close()
         for source in (empty, self.tmp.name):
             r = subprocess.run([sys.executable, "-I", TOOL, source, os.path.join(self.tmp.name, "o.json")],
@@ -1406,19 +1406,19 @@ class ArchiveTest(unittest.TestCase):
 
 
     def test_output_cannot_overwrite_source_archive(self):
-        with open(self.rpf, "rb") as f:
+        with open(self.arc, "rb") as f:
             data = f.read()
-        other = os.path.join(os.path.dirname(self.rpf), ".", os.path.basename(self.rpf))
-        r = subprocess.run([sys.executable, "-I", TOOL, self.rpf, other, "--quiet"],
+        other = os.path.join(os.path.dirname(self.arc), ".", os.path.basename(self.arc))
+        r = subprocess.run([sys.executable, "-I", TOOL, self.arc, other, "--quiet"],
                            capture_output=True, text=True, errors="replace")
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("output must not overwrite the input archive", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
-        with open(self.rpf, "rb") as f:
+        with open(self.arc, "rb") as f:
             self.assertEqual(f.read(), data)
 
     def test_output_that_is_a_directory_is_refused_before_the_scan(self):
-        r = subprocess.run([sys.executable, "-I", TOOL, self.rpf, self.tmp.name, "--quiet"],
+        r = subprocess.run([sys.executable, "-I", TOOL, self.arc, self.tmp.name, "--quiet"],
                            capture_output=True, text=True, errors="replace")
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("is a directory", r.stderr)
@@ -1426,7 +1426,7 @@ class ArchiveTest(unittest.TestCase):
 
     def test_output_in_a_missing_folder_is_created(self):
         out = os.path.join(self.tmp.name, "reports", "sub", "out.json")
-        r = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--quiet"],
+        r = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--quiet"],
                            capture_output=True, text=True, errors="replace")
         self.assertEqual(r.returncode, 0, r.stderr)
         with open(out, encoding="utf-8") as f:

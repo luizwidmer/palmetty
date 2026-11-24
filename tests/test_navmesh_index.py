@@ -1,8 +1,8 @@
-"""navmesh_index must find the measured 0DRP page directory in an RPF9 stream and in carved files.
+"""navmesh_index must find the measured 0DRP page directory in an ARC9 stream and in carved files.
 
     python -I tests/test_navmesh_index.py
 
-Everything is synthetic: a hand-built RPF9 header, zlib streams and a fake page. No game data is used.
+Everything is synthetic: a hand-built ARC9 header, zlib streams and a fake page. No game data is used.
 """
 import importlib.util
 import json
@@ -40,10 +40,10 @@ def page(version=122, pages=3, key=KEY, field68=FIELD68):
     return bytes(b)
 
 
-def make_rpf(path):
-    """RPF9-like header (start word at 4) followed by three zlib streams."""
+def make_arc(path):
+    """ARC9-like header (start word at 4) followed by three zlib streams."""
     header = bytearray(0x780)
-    header[0:4] = b"9FPR"                           # bytes of little-endian 'RPF9'
+    header[0:4] = b"9FPR"                           # bytes of little-endian 'ARC9'
     struct.pack_into("<I", header, 4, 0x780)
     streams = [zlib.compress(page(), 9),
                zlib.compress(b"not a page directory" * 100, 9),
@@ -66,15 +66,15 @@ class NavmeshIndexTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return r
 
-    def test_rpf_stream(self):
-        rpf = os.path.join(self.root, "test.rpf")
-        streams = make_rpf(rpf)
+    def test_arc_stream(self):
+        arc = os.path.join(self.root, "test.arc")
+        streams = make_arc(arc)
         out, csv_path = os.path.join(self.root, "index.json"), os.path.join(self.root, "index.csv")
-        self.run_tool(rpf, "--out", out, "--csv", csv_path)
+        self.run_tool(arc, "--out", out, "--csv", csv_path)
         with open(out, encoding="utf-8") as f:
             doc = json.load(f)
         s = doc["summary"]
-        self.assertEqual(s["mode"], "rpf")
+        self.assertEqual(s["mode"], "arc")
         self.assertEqual(s["streams"], 3)
         self.assertEqual(s["matched"], 1)
         self.assertEqual(s["versions"], {"122": 1})
@@ -183,22 +183,22 @@ class NavmeshIndexTest(unittest.TestCase):
         self.assertEqual(doc["summary"]["matched"], 1)
 
     def test_a_non_archive_input_is_a_usage_error(self):
-        # Before: a non-RPF7/8/9 file (or a truncated header) raised SystemExit -> exit 1 with a bare message;
+        # Before: a non-ARC7/8/9 file (or a truncated header) raised SystemExit -> exit 1 with a bare message;
         # the convention is one error line and exit 2 (the tool's own ap.error cases above).
-        bad = os.path.join(self.root, "notrpf.bin")
+        bad = os.path.join(self.root, "notarc.bin")
         with open(bad, "wb") as f:
             f.write(b"\x00" * 64)
         r = subprocess.run([sys.executable, "-I", TOOL, bad], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("error:", r.stderr)
-        self.assertIn("not an RPF7/8/9 archive", r.stderr)
+        self.assertIn("not an ARC7/8/9 archive", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
-        short = os.path.join(self.root, "short.rpf")
+        short = os.path.join(self.root, "short.arc")
         with open(short, "wb") as f:
             f.write(b"7")
         r = subprocess.run([sys.executable, "-I", TOOL, short], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertIn("not an RPF7/8/9 archive", r.stderr)
+        self.assertIn("not an ARC7/8/9 archive", r.stderr)
 
     def test_hard_link_to_a_scanned_file_in_a_glob_named_input_is_refused(self):
         folder = os.path.join(self.root, "carve [v1]")
@@ -243,15 +243,15 @@ class NavmeshIndexTest(unittest.TestCase):
 
     def test_explicit_output_collision_before_scan(self):
         # A missing input would give a different error if the scan started.
-        self.assert_output_collision("missing.rpf", "--out", "new.json", "--csv", "./new.json")
+        self.assert_output_collision("missing.arc", "--out", "new.json", "--csv", "./new.json")
         self.assertFalse(os.path.exists(os.path.join(self.root, "new.json")))
 
     def test_default_output_collision_preserves_report(self):
-        make_rpf(os.path.join(self.root, "nav.rpf"))
+        make_arc(os.path.join(self.root, "nav.arc"))
         report = os.path.join(self.root, "nav.navmesh-index.json")
         with open(report, "wb") as f:
             f.write(b"previous report")
-        self.assert_output_collision("nav.rpf", "--csv", report)
+        self.assert_output_collision("nav.arc", "--csv", report)
         with open(report, "rb") as f:
             self.assertEqual(f.read(), b"previous report")
 
@@ -274,14 +274,14 @@ class NavmeshIndexTest(unittest.TestCase):
         carved = os.path.join(folder, "page.bin")
         with open(carved, "wb") as f:
             f.write(page(pages=4))
-        rpf = os.path.join(self.root, "nav.rpf")
-        make_rpf(rpf)
+        arc = os.path.join(self.root, "nav.arc")
+        make_arc(arc)
         originals = {}
-        for path in (carved, rpf):
+        for path in (carved, arc):
             with open(path, "rb") as f:
                 originals[path] = f.read()
         cases = [((folder, "--out", carved), carved), ((folder, "--csv", carved), carved),
-                 ((rpf, "--out", rpf), rpf), ((rpf, "--csv", rpf), rpf)]
+                 ((arc, "--out", arc), arc), ((arc, "--csv", arc), arc)]
         for args, path in cases:
             r = subprocess.run([sys.executable, "-I", TOOL, *args], cwd=ROOT, capture_output=True, text=True,
                                check=False)
@@ -364,18 +364,18 @@ class NavmeshIndexTest(unittest.TestCase):
         self.assertFalse(module.is_scanned_input(report, folder, None))
         self.assertFalse(module.is_scanned_input(os.path.join(folder, "missing.bin"), folder, None))
 
-    def test_not_an_rpf(self):
-        path = os.path.join(self.root, "not.rpf")
+    def test_not_an_arc(self):
+        path = os.path.join(self.root, "not.arc")
         with open(path, "wb") as f:
             f.write(b"nope" * 64)
         r = subprocess.run([sys.executable, "-I", TOOL, path, "--out", os.path.join(self.root, "x.json")],
                            cwd=ROOT, capture_output=True, text=True)
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("not an RPF7/8/9 archive", r.stderr)
+        self.assertIn("not an ARC7/8/9 archive", r.stderr)
 
     def test_limit_below_one_is_refused(self):
-        path = os.path.join(self.root, "nav.rpf")
-        make_rpf(path)
+        path = os.path.join(self.root, "nav.arc")
+        make_arc(path)
         for extra in (("--limit", "0"), ("--limit", "-100"), ("--start", "-1")):
             out = os.path.join(self.root, "x.json")
             r = subprocess.run([sys.executable, "-I", TOOL, path, "--out", out, *extra],
@@ -397,11 +397,11 @@ class NavmeshIndexTest(unittest.TestCase):
             self.assertFalse(os.path.exists(out))
 
     def test_archive_refuses_pattern(self):
-        rpf = os.path.join(self.root, "nav.rpf")
-        make_rpf(rpf)
+        arc = os.path.join(self.root, "nav.arc")
+        make_arc(arc)
         for pat in ("*.bin", "*.dat"):
-            out = os.path.join(self.root, "rpf_bad.json")
-            r = subprocess.run([sys.executable, "-I", TOOL, rpf, "--out", out, "--pattern", pat],
+            out = os.path.join(self.root, "arc_bad.json")
+            r = subprocess.run([sys.executable, "-I", TOOL, arc, "--out", out, "--pattern", pat],
                                cwd=ROOT, capture_output=True, text=True)
             self.assertEqual(r.returncode, 2, r.stderr)
             self.assertIn("--pattern applies to a directory, not an archive", r.stderr)
@@ -409,8 +409,8 @@ class NavmeshIndexTest(unittest.TestCase):
 
     def test_scan_archive_closes_mmap_on_success(self):
         mod = load_tool_module()
-        rpf = os.path.join(self.root, "close_ok.rpf")
-        make_rpf(rpf)
+        arc = os.path.join(self.root, "close_ok.arc")
+        make_arc(arc)
         real_mmap = mod.mmap.mmap
         created = []
 
@@ -421,13 +421,13 @@ class NavmeshIndexTest(unittest.TestCase):
 
         try:
             with mock.patch.object(mod.mmap, "mmap", side_effect=tracking_mmap):
-                rows, summary = mod.scan_archive(rpf)
+                rows, summary = mod.scan_archive(arc)
             self.assertEqual(len(rows), 1)
             self.assertEqual(summary["matched"], 1)
             self.assertEqual(len(created), 1)
             self.assertTrue(created[0].closed)
-            os.remove(rpf)
-            self.assertFalse(os.path.exists(rpf))
+            os.remove(arc)
+            self.assertFalse(os.path.exists(arc))
         finally:
             for m in created:
                 if not m.closed:
@@ -435,9 +435,9 @@ class NavmeshIndexTest(unittest.TestCase):
 
     def test_scan_archive_closes_mmap_on_start_out_of_range(self):
         mod = load_tool_module()
-        rpf = os.path.join(self.root, "close_err.rpf")
-        make_rpf(rpf)
-        size = os.path.getsize(rpf)
+        arc = os.path.join(self.root, "close_err.arc")
+        make_arc(arc)
+        size = os.path.getsize(arc)
         real_mmap = mod.mmap.mmap
         created = []
 
@@ -450,11 +450,11 @@ class NavmeshIndexTest(unittest.TestCase):
             with mock.patch.object(mod.mmap, "mmap", side_effect=tracking_mmap):
                 # main() turns this into one usage error line (ap.error, exit 2); the mmap must still close.
                 with self.assertRaises(ValueError):
-                    mod.scan_archive(rpf, start=size)
+                    mod.scan_archive(arc, start=size)
             self.assertEqual(len(created), 1)
             self.assertTrue(created[0].closed)
-            os.remove(rpf)
-            self.assertFalse(os.path.exists(rpf))
+            os.remove(arc)
+            self.assertFalse(os.path.exists(arc))
         finally:
             for m in created:
                 if not m.closed:
@@ -465,10 +465,10 @@ class MissingInputTest(unittest.TestCase):
     def test_missing_input_is_a_message_not_a_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, "n.json")
-            p = subprocess.run([sys.executable, "-I", TOOL, os.path.join(tmp, "missing.rpf"), "--out", out],
+            p = subprocess.run([sys.executable, "-I", TOOL, os.path.join(tmp, "missing.arc"), "--out", out],
                                capture_output=True, text=True, timeout=60)
             self.assertEqual(p.returncode, 2, p.stderr)
-            self.assertIn("missing.rpf", p.stderr)
+            self.assertIn("missing.arc", p.stderr)
             self.assertNotIn("Traceback", p.stderr)
             self.assertFalse(os.path.exists(out))
 
@@ -479,12 +479,12 @@ class LimitWindowTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.rpf = os.path.join(self.tmp.name, "window.rpf")
-        self.streams = make_rpf(self.rpf)
+        self.arc = os.path.join(self.tmp.name, "window.arc")
+        self.streams = make_arc(self.arc)
         self.mod = load_tool_module()
 
     def summary(self, limit):
-        _rows, summary = self.mod.scan_archive(self.rpf, limit=limit)
+        _rows, summary = self.mod.scan_archive(self.arc, limit=limit)
         self.assertLessEqual(summary["compressed_bytes"], summary["span"])
         self.assertLessEqual(summary["readable_fraction"], 1.0)
         self.assertEqual(summary["compressed_bytes"] + summary["zero_padding"] + summary["unread_bytes"],
@@ -524,7 +524,7 @@ class PublishTest(unittest.TestCase):
     keeps the previous report instead of leaving it truncated (before: open(dest, "w") emptied it first)."""
 
     OLD_JSON = '{"summary": {"previous": true}, "pages": []}'
-    OLD_CSV = "source,offset\nprevious.rpf,0\n"
+    OLD_CSV = "source,offset\nprevious.arc,0\n"
 
     def setUp(self):
         self.tool = load_tool_module()
@@ -550,7 +550,7 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.dir)), ["index.csv", "index.json"])
 
     def test_json_serialization_failure_keeps_previous_reports(self):
-        rows = [{"source": "a.rpf", "offset": 0, "bad": object()}]
+        rows = [{"source": "a.arc", "offset": 0, "bad": object()}]
         with self.assertRaises(TypeError):
             self.tool.write_outputs(rows, {"streams": 1}, self.out, self.csv)
         self.assert_previous_reports_kept()
@@ -571,7 +571,7 @@ class PublishTest(unittest.TestCase):
         self.assert_previous_reports_kept()
 
     def test_reports_replaced_with_published_mode(self):
-        rows = [{"source": "a.rpf", "offset": 16, "signature": "0DRP@16"}]
+        rows = [{"source": "a.arc", "offset": 16, "signature": "0DRP@16"}]
         with mock.patch.object(self.tool, "published_mode", wraps=self.tool.published_mode) as published, \
                 mock.patch.object(self.tool.os, "chmod", wraps=os.chmod) as chmod:
             written = self.tool.write_outputs(rows, {"streams": 1}, self.out, self.csv)
@@ -586,7 +586,7 @@ class PublishTest(unittest.TestCase):
             self.assertEqual(mode, self.tool.published_mode(dest))
         with open(self.out, encoding="utf-8") as f:
             self.assertEqual(json.load(f)["pages"][0]["offset"], 16)
-        self.assertEqual(self.read(self.csv).splitlines()[1].split(",")[:2], ["a.rpf", "16"])
+        self.assertEqual(self.read(self.csv).splitlines()[1].split(",")[:2], ["a.arc", "16"])
         self.assertEqual(sorted(os.listdir(self.dir)), ["index.csv", "index.json"])
 
     @unittest.skipUnless(os.name == "posix", "permission bits are POSIX")

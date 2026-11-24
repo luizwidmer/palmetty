@@ -17,10 +17,10 @@ import make_game  # noqa: E402
 
 @unittest.skipUnless(shutil.which("git"), "requires Git")
 class EnsureSubmoduleTest(unittest.TestCase):
-    submodule = Path("third_party", "rpf9-explorer")
+    submodule = Path("third_party", "arc9-explorer")
 
     def setUp(self):
-        td = tempfile.TemporaryDirectory(prefix="leonida submodule ")
+        td = tempfile.TemporaryDirectory(prefix="palmetto submodule ")
         self.addCleanup(td.cleanup)
         self.root = Path(td.name)
         # Restoring a patched os.environ can drop inherited empty values on Windows.

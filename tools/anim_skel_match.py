@@ -1,11 +1,11 @@
-"""Match the bone names in anim.rpf's bone-table streams against the skeletons of packs.rpf (ASSET-231).
+"""Match the bone names in anim.arc's bone-table streams against the skeletons of packs.arc (ASSET-231).
 
-docs/animation.md ("Bone tables and motion matchers") lists four small anim.rpf streams that carry full `SKEL_*` /
+docs/animation.md ("Bone tables and motion matchers") lists four small anim.arc streams that carry full `SKEL_*` /
 `PH_*` bone names: a standalone 896-byte name list and three motion-matcher resources. Those pages carry no model
 name, so which skeleton they belong to was not measured. A skeleton does carry its names: each bone record holds
 `joaat32(lowercased name)` at +0x1C and a name pointer at +0x30 (docs/character_skeleton.md, read by
 `anim_glb.read_skeleton`). This tool reads the names out of the four streams (`anim_index.parse_skel_names`), reads
-every skeleton that `anim_glb` can read in packs.rpf (drawables, drawable-dictionary children and fragments, the
+every skeleton that `anim_glb` can read in packs.arc (drawables, drawable-dictionary children and fragments, the
 resource walk of `skin_streams`), and reports per stream and for their union:
 
 - how many names have their `joaat32` among the joints of some skeleton, and whether the joint's own name string
@@ -16,7 +16,7 @@ resource walk of `skin_streams`), and reports per stream and for their union:
 Only counts and joint counts are printed; no bone list or game bytes are written.
 
 Usage:
-    python -I tools/anim_skel_match.py <anim.rpf> <packs.rpf> [--stream OFFSET ...] [--json out.json]
+    python -I tools/anim_skel_match.py <anim.arc> <packs.arc> [--stream OFFSET ...] [--json out.json]
 
 The default streams are the four offsets in docs/animation.md (1.0.2.1 package). Exit 0 when the report was
 written, 2 on a read error. Nothing here decrypts anything.
@@ -74,7 +74,7 @@ def match(names_by_stream, skeletons):
 
 
 def stream_names(anim_path, offsets):
-    """{"0x...": [bone name]} for each stream offset of anim.rpf."""
+    """{"0x...": [bone name]} for each stream offset of anim.arc."""
     import skin_streams
     out = {}
     with open(anim_path, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
@@ -142,9 +142,9 @@ def parse_offset(text):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("anim", help="anim.rpf")
-    ap.add_argument("packs", help="packs.rpf")
-    ap.add_argument("--stream", type=parse_offset, action="append", help="bone-table stream offset in anim.rpf")
+    ap.add_argument("anim", help="anim.arc")
+    ap.add_argument("packs", help="packs.arc")
+    ap.add_argument("--stream", type=parse_offset, action="append", help="bone-table stream offset in anim.arc")
     ap.add_argument("--json", help="write the report here")
     a = ap.parse_args(argv)
     if a.json:

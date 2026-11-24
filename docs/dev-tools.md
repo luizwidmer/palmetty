@@ -1,6 +1,6 @@
 # Development tools
 
-From the Leonida checkout root, use Python 3 to list the development tools:
+From the Palmetto checkout root, use Python 3 to list the development tools:
 
 ```powershell
 python -I scripts/dev.py --help
@@ -46,8 +46,8 @@ python -I scripts/dev.py boot-trace "logs/startup trace.jsonl"
 python -I scripts/dev.py boot-trace "logs/startup trace.jsonl" --d3d12 "logs/d3d12 stderr.log" --json
 ```
 
-Pass a startup JSONL from `gta6rt --trace`, a D3D12 stderr log from
-`gta6rt --trace-d3d12`, or both. Relative input paths are interpreted from
+Pass a startup JSONL from `palmetto --trace`, a D3D12 stderr log from
+`palmetto --trace-d3d12`, or both. Relative input paths are interpreted from
 the directory where you run the CLI. From outside the checkout, give the
 path to `scripts/dev.py` and keep the trace paths relative to your directory.
 
@@ -62,14 +62,14 @@ You can also run `python -I tools/boot_trace.py` with the same arguments.
 ## Run a synthetic guest scene
 
 Use the existing headless runner with a loader and guest built on Windows
-with Vulkan, static SDL3 and `LEONIDA_GUEST_SCENE=ON`. Supply the synthetic
+with Vulkan, static SDL3 and `PALMETTO_GUEST_SCENE=ON`. Supply the synthetic
 M1.5 shader fixture root containing `spirv/`. See the
 [runtime instructions](../runtime/README.md#a-600-frame-headless-guest-scene)
 for the build, fixture and Wine setup.
 
 ```powershell
 python -I scripts/dev.py guest-scene --help
-python -I scripts/dev.py guest-scene --loader "build/gta6rt.exe" --guest "build/tiny_guest_draw.exe" --shaders "m15 shaders" --out "scene run" --negative-controls
+python -I scripts/dev.py guest-scene --loader "build/palmetto.exe" --guest "build/tiny_guest_draw.exe" --shaders "m15 shaders" --out "scene run" --negative-controls
 ```
 
 Pass `--out PATH` or `--out=PATH` with a new or empty directory. Relative

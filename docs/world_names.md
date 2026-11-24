@@ -1,7 +1,7 @@
 # Placement and archetype names
 
-What a locally recovered name can resolve in the `0x7a` map resources of `levels.rpf`, and what it cannot.
-Measured on the Xbox Series 1.0.2.1 package. This page contains counts, field hashes and formulas only; no
+What a locally recovered name can resolve in the `0x7a` map resources of `levels.arc`, and what it cannot.
+Measured on the target console 1.0.2.1 package. This page contains counts, field hashes and formulas only; no
 game names, entity rows or carved bytes.
 
 ## Result
@@ -29,11 +29,11 @@ The measured dictionary was built only from names already recovered locally:
 
 | Source | Input rows |
 |---|---:|
-| rpf9dump model manifests (`data.rpf`, `packs`, `core_restofworld`, `story000`) | 7,370 |
-| rpf9dump levels scan paths (`0-8`, `4-4.5`, `12-16` GiB) | 43,187 |
+| arc9dump model manifests (`data.arc`, `packs`, `core_restofworld`, `story000`) | 7,370 |
+| arc9dump levels scan paths (`0-8`, `4-4.5`, `12-16` GiB) | 43,187 |
 | recovered name lists (levels and packs streams) | 16,844 |
-| `common.rpf` XML `<filename>` strings | 6,448 |
-| `common.rpf` XML `<name>`/`<Name>` strings | 15,378 |
+| `common.arc` XML `<filename>` strings | 6,448 |
+| `common.arc` XML `<name>`/`<Name>` strings | 15,378 |
 | **merged exact names** | **79,738** |
 | exact hash values / 32-bit collision groups (names) | 79,709 / 28 (57) |
 | derived `_lod`/`_slod` spellings | 157,724 |
@@ -41,7 +41,7 @@ The measured dictionary was built only from names already recovered locally:
 
 Derived spellings are **not recovered strings**. They are LOD variants of recovered names whose 32-bit and
 64-bit hashes both matched in the sample; the tool keeps them in a separate table and reports them separately.
-The full 149,811-model `levels.rpf` export was not in the local artifact set used for this measurement, so the
+The full 149,811-model `levels.arc` export was not in the local artifact set used for this measurement, so the
 dictionary is smaller than the project's model total.
 
 ## Archetype coverage
@@ -66,20 +66,20 @@ formula is proven by every resolved entry.
 ## Whole-archive coverage
 
 The windows above use only names that were already exported locally. The names of almost all the other
-archetypes are in `levels.rpf` itself: `tools/rpf9_names.py` lists the `name.#dr` and `name.#ft` strings of every
+archetypes are in `levels.arc` itself: `tools/arc9_names.py` lists the `name.#dr` and `name.#ft` strings of every
 stream. A full pass over the data area (76.15 GB, 5,255 s) inflates 1,116,073 zlib streams (98.32% of
 compressed bytes) and finds 235,814 named streams / 318,266 unique names (267,463 `.#dr`, 50,803 `.#ft`);
-with that list as the dictionary nearly every placement resolves. Whole `levels.rpf`, one
+with that list as the dictionary nearly every placement resolves. Whole `levels.arc`, one
 `world_index.py --archetypes-out` run (23,532 placement maps and 1,670,435 entities: 3 maps and 7 entities fewer
 than the census in [world.md](world.md#how-many-are-there), which also joins the raw continuation page that 3
 placement maps use and `world_index.py` does not; 228,681 distinct `archetypeName` hashes, one 64-bit key per hash, no conflicting keys,
 no incomplete entity records):
 
-| Dictionary (`world_names.py build --rpf9-names`) | Archetype hashes resolved | Entities resolved |
+| Dictionary (`world_names.py build --arc9-names`) | Archetype hashes resolved | Entities resolved |
 |---|---:|---:|
-| `rpf9_names.py --types dr,ft` (default `--max-inflate`, 1 MiB) | 227,422 (99.45%) | 1,667,978 (99.85%) |
-| `rpf9_names.py --types dr,ft --max-inflate 268435456` | 228,430 (99.89%) | 1,669,373 (99.94%) |
-| `rpf9_names.py --types dr` only (default) | 217,491 (95.11%) | 508,600 (30.45%) |
+| `arc9_names.py --types dr,ft` (default `--max-inflate`, 1 MiB) | 227,422 (99.45%) | 1,667,978 (99.85%) |
+| `arc9_names.py --types dr,ft --max-inflate 268435456` | 228,430 (99.89%) | 1,669,373 (99.94%) |
+| `arc9_names.py --types dr` only (default) | 217,491 (95.11%) | 508,600 (30.45%) |
 
 Every resolved hash is **verified** by the entity's 64-bit key (Murmur3-64, see Result): 0 unverified, 0
 unconfirmed, 0 ambiguous. Two observations explain the earlier lower bound:
@@ -88,7 +88,7 @@ unconfirmed, 0 ambiguous. Two observations explain the earlier lower bound:
   drawable names alone, but those archetypes account for about 70% of the entities.
 - **Map LOD models are drawable-dictionary members.** A drawable dictionary is one resource with several member
   drawables, each with its own `name.#dr` string; a model export that takes one name per resource misses the
-  others, but `rpf9_names.py` lists every name string. In a local structural check (member = named drawable
+  others, but `arc9_names.py` lists every name string. In a local structural check (member = named drawable
   root with a valid LOD table), dictionary member names account for 99,987 of the 228,681 hashes (43.7%) but
   only 110,650 entities (6.6%): many distinct LOD models, each placed a few times. Some member names lie deep
   in large resources: raising `--max-inflate` from 1 MiB to 256 MiB adds 1,008 hashes, 992 of them members.
@@ -97,7 +97,7 @@ The 251 hashes (1,062 entities) left have no match in the 256 MiB name list.
 
 ## Map-name coverage
 
-The full `levels.rpf` census has 23,535 placement maps:
+The full `levels.arc` census has 23,535 placement maps:
 
 | Measure | Value |
 |---|---:|
@@ -146,23 +146,23 @@ python -I tools\world_names.py resolve --dict <work>\world\names.json `
 python -I tests\test_world_names.py
 ```
 
-`build` accepts model manifests (a file or a tree containing `models/manifest.json`), rpf9dump scan JSON,
-one-name-per-line text, `rpf9_names.py` index JSON (`--rpf9-names`) and `common.rpf` XML. `--derive-lod` adds the
+`build` accepts model manifests (a file or a tree containing `models/manifest.json`), arc9dump scan JSON,
+one-name-per-line text, `arc9_names.py` index JSON (`--arc9-names`) and `common.arc` XML. `--derive-lod` adds the
 separate `_lod`/`_slod` table.
 
 The whole-archive numbers above come from these four commands (no other inputs):
 
 ```powershell
-python -I tools\rpf9_names.py <game>\levels.rpf <work>\world\rpf9_names.json --types dr,ft --max-inflate 268435456
-python -I tools\world_index.py <game>\levels.rpf --out <work>\world\world_index.json `
+python -I tools\arc9_names.py <game>\levels.arc <work>\world\arc9_names.json --types dr,ft --max-inflate 268435456
+python -I tools\world_index.py <game>\levels.arc --out <work>\world\world_index.json `
     --archetypes-out <work>\world\archetypes.json
-python -I tools\world_names.py build --rpf9-names <work>\world\rpf9_names.json --out <work>\world\names.json
+python -I tools\world_names.py build --arc9-names <work>\world\arc9_names.json --out <work>\world\names.json
 python -I tools\world_names.py resolve --dict <work>\world\names.json `
     --archetypes <work>\world\archetypes.json --out <work>\world\names-report.json
 ```
 
 `resolve` adds the counts of several `--archetypes` files, so make one whole-archive file rather than one per
-window; `--rpf9-names` may be given once per window.
+window; `--arc9-names` may be given once per window.
 When several `--maps` files cover different windows of the same world, a child in one can link
 to a parent map in another. Each child row counts once regardless of file order.
 

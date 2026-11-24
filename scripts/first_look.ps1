@@ -31,7 +31,7 @@ Write-Host "`n== GDK runtime classes and slots called through xgameruntime.lib (
 python -I (Join-Path $root "tools\gdk_runtime_calls.py") $Exe --out $out
 if ($LASTEXITCODE -ne 0) { Write-Warning "gdk_runtime_calls could not read all of $Exe; its report may be incomplete" }
 
-Write-Host "`n== Archetype lookup candidates for mods (docs/modding.md; pass the top RVA to gta6rt --archetype-lookup)"
+Write-Host "`n== Archetype lookup candidates for mods (docs/modding.md; pass the top RVA to palmetto --archetype-lookup)"
 python -I (Join-Path $root "tools\find_hash_lookup.py") $Exe --json (Join-Path $out "hash_lookup.json")
 if ($LASTEXITCODE -ne 0) { Write-Warning "find_hash_lookup could not scan $Exe" }
 
@@ -44,7 +44,7 @@ if ($LASTEXITCODE -ne 0) { Write-Warning "exe_checklist could not write the chec
 
 function Find-RuntimeLoader($build, $folders) {
     foreach ($folder in $folders) {
-        $candidate = [IO.Path]::Combine($build, $folder, "gta6rt.exe")
+        $candidate = [IO.Path]::Combine($build, $folder, "palmetto.exe")
         if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
     }
 }
@@ -53,7 +53,7 @@ $build = Join-Path $root "runtime\build"
 $configs = @("RelWithDebInfo", "Release", "MinSizeRel", "Debug")
 $folders = @("") + $configs
 $rt = Find-RuntimeLoader $build $folders
-# A gta6rt.exe older than the runtime sources (a pull since the last build) would report the old shim table, so it
+# A palmetto.exe older than the runtime sources (a pull since the last build) would report the old shim table, so it
 # is rebuilt then too, not only when missing.
 $sources = @("runtime\src", "runtime\shims", "runtime\CMakeLists.txt") | ForEach-Object { Join-Path $root $_ } |
     Where-Object { Test-Path -LiteralPath $_ }
@@ -61,10 +61,10 @@ $newest = $sources | ForEach-Object { Get-ChildItem -LiteralPath $_ -Recurse -Fi
     Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
 $stale = $rt -and $newest -and ($newest.LastWriteTimeUtc -gt (Get-Item -LiteralPath $rt).LastWriteTimeUtc)
 if ($stale) { Write-Host "$rt is older than $($newest.Name): rebuilding it first" }
-$tlsName = "gta6rt_tls_host.dll"
+$tlsName = "palmetto_tls_host.dll"
 $hasTls = $rt -and (Test-Path -LiteralPath (Join-Path (Split-Path -LiteralPath $rt) $tlsName) -PathType Leaf)
 if (-not $hasTls -or $stale) {
-    if (-not $hasTls) { Write-Host "Missing runtime files: gta6rt.exe and $tlsName must be in the same folder; rebuilding the runtime" }
+    if (-not $hasTls) { Write-Host "Missing runtime files: palmetto.exe and $tlsName must be in the same folder; rebuilding the runtime" }
     $cache = Join-Path $build "CMakeCache.txt"
     if ((Test-Path -LiteralPath $cache -PathType Leaf) -and
         (Select-String -LiteralPath $cache -Pattern '^CMAKE_GENERATOR:INTERNAL=Visual Studio ' -Quiet)) {
@@ -82,13 +82,13 @@ if (-not $hasTls -or $stale) {
         $configArgs = @()
         if ($existing) { $configArgs = @("--config", (Split-Path (Split-Path $existing) -Leaf)) }
         elseif ($types -and $folders.Count) { $configArgs = @("--config", $folders[0]) }
-        & $cmake --build $build --target gta6rt @configArgs
-        if ($LASTEXITCODE -ne 0) { throw "Building gta6rt in $build failed ($LASTEXITCODE)" }
+        & $cmake --build $build --target palmetto @configArgs
+        if ($LASTEXITCODE -ne 0) { throw "Building palmetto in $build failed ($LASTEXITCODE)" }
     } else {
         & (Join-Path $PSScriptRoot "build_runtime.ps1")
     }
     $rt = Find-RuntimeLoader $build $folders
-    if (-not $rt) { throw "runtime build did not produce gta6rt.exe in $build" }
+    if (-not $rt) { throw "runtime build did not produce palmetto.exe in $build" }
     $tlsHost = Join-Path (Split-Path -LiteralPath $rt) $tlsName
     if (-not (Test-Path -LiteralPath $tlsHost -PathType Leaf)) { throw "runtime build did not produce $tlsHost" }
 }

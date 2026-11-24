@@ -1,6 +1,6 @@
 """Unpack the native GPU program from each carved shader container.
 
-Layout found in GTA VI's Xbox shaders (shader model 6.6 containers):
+Layout found in the target title's Xbox shaders (shader model 6.6 containers):
 
     DXBC
       DXIL part  = DxilProgramHeader (stub) + XDAT

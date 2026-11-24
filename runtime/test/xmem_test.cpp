@@ -694,7 +694,7 @@ void test_placeholders(const PhysicalApi& api) {
     check(reserved_only(base), "the rest of the placeholder is still reserved");
 }
 
-// gta6rt --trace: one "xmem_attributes" event per distinct raw attribute word and API, none with the trace off.
+// palmetto --trace: one "xmem_attributes" event per distinct raw attribute word and API, none with the trace off.
 void test_attribute_trace(XMemAllocFn alloc, XMemFreeFn free_mem, XMemVirtualAllocFn virtual_alloc) {
     wchar_t temp[MAX_PATH];
     GetTempPathW(MAX_PATH, temp);
@@ -787,7 +787,7 @@ void test_transfer_memory(XMemTransferMemoryFn transfer) {
     check(wide(0xdead000000000000ull, 2 * kMiB) == TRUE, "XMemTransferMemory ignores the upper half of RCX");
 }
 
-// gta6rt --trace: one "xmem_transfer" event per distinct (type, size), none with the trace off.
+// palmetto --trace: one "xmem_transfer" event per distinct (type, size), none with the trace off.
 void test_transfer_trace(XMemTransferMemoryFn transfer) {
     wchar_t temp[MAX_PATH];
     GetTempPathW(MAX_PATH, temp);

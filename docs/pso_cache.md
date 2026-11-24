@@ -1,6 +1,6 @@
 # PSO/shader cache
 
-One cache blob was found in the package data, stored as a single resource in the data area of a top-level RPF9
+One cache blob was found in the package data, stored as a single resource in the data area of a top-level ARC9
 archive. It is a chain of 4,205 adjacent zlib streams: 4,204 full 64 KiB streams and a 27,436-byte last one, with
 31,437 bytes of zero padding between the streams. Concatenating the inflated bytes in archive order gives
 **275,540,780 bytes** (0x106C6B2C); the first stream starts at archive offset 0x10579000 and the chain is the last
@@ -205,7 +205,7 @@ is not measured.
 
 ## Checking and carving a copy
 
-`tools/psocache_extract.py` finds the cache in an RPF9 archive without the TOC: it walks the archive's stream
+`tools/psocache_extract.py` finds the cache in an ARC9 archive without the TOC: it walks the archive's stream
 table in order, inflates each stream to learn its extent, keeps only the first 4 bytes, and stops at the first
 stream whose output starts with the magic. It then appends the following contiguous streams (up to 1 MiB of zero
 padding) until the header's declared total is reached, writes the file under the temporary directory and runs
@@ -214,7 +214,7 @@ source folder is scanned in sorted order and the report names the archive index 
 path.
 
 ```
-python -I tools/psocache_extract.py <archive.rpf|folder> <cache-in-tmp>
+python -I tools/psocache_extract.py <archive.arc|folder> <cache-in-tmp>
 ```
 
 `tools/psocache_inspect.py` reads the cache file only:

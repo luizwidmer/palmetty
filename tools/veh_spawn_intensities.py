@@ -7,9 +7,9 @@ band index's `DirtMin`/`DirtMax`/`MudMin`/`MudMax` across those signatures, whic
 carries a mud range (`MudMin`/`MudMax` above zero), and how the rain fields (`DirtRainChance`,
 `DirtRainMin`, `DirtRainMax`) group. Numbers and ranges only.
 
-    python -I veh_spawn_intensities.py <CGraphicsDefinitionsData.xml | rpf9_carve dir> [--json FILE]
+    python -I veh_spawn_intensities.py <CGraphicsDefinitionsData.xml | arc9_carve dir> [--json FILE]
 
-Accepts one rebuilt XML payload file or a carve directory made by `tools/rpf9_carve.py`.
+Accepts one rebuilt XML payload file or a carve directory made by `tools/arc9_carve.py`.
 In both modes the document root must be `CGraphicsDefinitionsData`.
 The CLI prints one aggregate JSON object and never prints entry keys, names or per-entry rows:
 those are game values. The Python API (`records`) returns entries that contain the table's own
@@ -135,7 +135,7 @@ def census(path):
 
 def main(argv=None) -> int:
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("input", help="a rebuilt CGraphicsDefinitionsData XML file or a rpf9_carve directory")
+    cli.add_argument("input", help="a rebuilt CGraphicsDefinitionsData XML file or a arc9_carve directory")
     cli.add_argument("--json", help="write the same aggregate census here")
     args = cli.parse_args(argv)
     if args.json and same_report_path(args.input, args.json):

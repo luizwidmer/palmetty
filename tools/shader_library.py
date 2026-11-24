@@ -1,6 +1,6 @@
-"""Unpack the pipeline library in shaders.rpf: the zlib part of the archive that tools/shader_carve.py does not read.
+"""Unpack the pipeline library in shaders.arc: the zlib part of the archive that tools/shader_carve.py does not read.
 
-Behind the 26,503 raw-deflate shader entries, shaders.rpf holds one more file, stored as 64 KiB zlib blocks laid end
+Behind the 26,503 raw-deflate shader entries, shaders.arc holds one more file, stored as 64 KiB zlib blocks laid end
 to end. It is a library of precompiled pipelines: graphics and compute pipeline records that name their programs per
 stage, a table of state blobs and a table of native RDNA2 programs. Layout (docs/shader_library.md):
 
@@ -20,9 +20,9 @@ with the same 36-byte hash prologue as an FSPX program, so the programs are writ
 and tools/rdna2spirv.py reads (fspx/<name>.code, fspx/<name>.json, index.json).
 
 Usage:
-    python -I shader_library.py <shaders.rpf | library.bin> --out DIR [--stages cs,ps,vs,ms] [--disasm]
+    python -I shader_library.py <shaders.arc | library.bin> --out DIR [--stages cs,ps,vs,ms] [--disasm]
                                 [--mcpu gfx1013] [--jobs N] [--wanted LIST.json --carve DIR]
-    python -I shader_library.py <shaders.rpf> --save library.bin       # the reassembled file, nothing else
+    python -I shader_library.py <shaders.arc> --save library.bin       # the reassembled file, nothing else
 
 DIR/library.json gets the header, both pipeline tables (stage -> program name) and the per-program stage. Programs
 are named lib_<stage>_<index>. The output is game data and must stay in the user's work folder.
@@ -323,8 +323,8 @@ def program_name(i: int, stages) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Unpack the pipeline library stored in shaders.rpf.")
-    ap.add_argument("src", help="shaders.rpf, or a library file written with --save")
+    ap = argparse.ArgumentParser(description="Unpack the pipeline library stored in shaders.arc.")
+    ap.add_argument("src", help="shaders.arc, or a library file written with --save")
     ap.add_argument("--out", help="output folder (library.json, index.json, fspx/, disasm/)")
     ap.add_argument("--save", help="write the reassembled library file here")
     ap.add_argument("--stages", default="cs,ps,vs,ms",

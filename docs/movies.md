@@ -1,15 +1,15 @@
-# Movies (`movies.rpf`)
+# Movies (`movies.arc`)
 
 **Status: indexed. All 515 Bink 2 streams have been enumerated and their fixed headers read; the first two frames
-of every stream, and the start of every audio track, decode with the package's own Bink 2 library. The RPF9 table
+of every stream, and the start of every audio track, decode with the package's own Bink 2 library. The ARC9 table
 of contents is encrypted, but the streams can be named from the game's mount lists
 ([section 8](#8-names-from-the-mount-lists)). Nothing here is a playback path yet.**
 **Status: indexed and decode-checked. All 515 Bink 2 streams have been enumerated, their fixed headers read, and
-frame 0 of every stream decoded with the package's own Bink 2 library (515/515). The RPF9 table of contents is
+frame 0 of every stream decoded with the package's own Bink 2 library (515/515). The ARC9 table of contents is
 encrypted, but the streams can be named from the game's mount lists ([section 8](#8-names-from-the-mount-lists)).
 Nothing here is a playback path yet.**
 
-Every number below was measured on the Xbox Series 1.0.2.1 package on 2026-11-21. The archive is read-only. No
+Every number below was measured on the target console 1.0.2.1 package on 2026-11-21. The archive is read-only. No
 game video, audio, frames, carved streams or reports that quote them are in this repository; the tools write only
 offsets and header facts. Commands are at the end.
 
@@ -17,13 +17,13 @@ offsets and header facts. Commands are at the end.
 
 | Fact | Measured |
 |---|---|
-| `movies.rpf` size | 8,832,481,776 bytes |
+| `movies.arc` size | 8,832,481,776 bytes |
 | Bink 2 streams (`KB2[a-z]`) | **515** |
 | Bytes occupied by those streams | **8,831,336,892** (99.99% of the archive) |
-| Data start in the RPF header (word at +4) | 27,328 (0x6AC0) |
+| Data start in the ARC header (word at +4) | 27,328 (0x6AC0) |
 | First stream offset | 28,672 (0x7000) |
 | Zero padding between streams | 1,094,744 bytes (includes 1,344 bytes before the first stream) |
-| Bytes after the last stream | 22,812: 3,884 zero bytes to the next 4 KiB boundary, then the 18,928-byte RPF trailer (the header's `u32 +12`; [rpf.md](rpf.md#the-trailer-at-eof)) |
+| Bytes after the last stream | 22,812: 3,884 zero bytes to the next 4 KiB boundary, then the 18,928-byte ARC trailer (the header's `u32 +12`; [arc.md](arc.md#the-trailer-at-eof)) |
 | Other carved file types | none; the whole data area is Bink 2 |
 | Revisions | 505 `KB2n`, 10 `KB2j` |
 | Frame rate | 30/1 in all 515 headers |
@@ -32,12 +32,12 @@ offsets and header facts. Commands are at the end.
 | Audio tracks (header field) | 319 streams with 0, 165 with 1, 30 with 2, 1 with 4; 229 tracks total |
 | Decoded samples | 9 streams, 14 frames, both revisions, 512x512 to 3840x2160 |
 | Decode test over the archive | 515 of 515 streams: frames 0 and 1; 229 of 229 audio tracks: `RESULT PASS`, and PCM bytes reported for the first 60 frames ([below](#decode-coverage-over-the-whole-archive)) |
-| Decoded streams (frame 0, `Bink2Scarlett.dll`) | **515 of 515** (0 failed), both revisions, all 19 resolutions |
+| Decoded streams (frame 0, `Bink2Console.dll`) | **515 of 515** (0 failed), both revisions, all 19 resolutions |
 | ffprobe decode result | 0 of 515 (`decodes=no` with a forced `-f bink` probe) |
 
-`8,831,336,892 + 1,094,744 + 22,812 = 8,832,454,448`, the span from the RPF header's data start to EOF. Readable
-coverage is 100.0%; the 27,328-byte RPF header (before the data start) and the 18,928-byte trailer are the only
-unindexed ranges, and both are part of the RPF container, not of a stream.
+`8,831,336,892 + 1,094,744 + 22,812 = 8,832,454,448`, the span from the ARC header's data start to EOF. Readable
+coverage is 100.0%; the 27,328-byte ARC header (before the data start) and the 18,928-byte trailer are the only
+unindexed ranges, and both are part of the ARC container, not of a stream.
 
 `KB2n` is the newer of the two revisions. One DLL string mentions Bink 2.2, but the revision-to-version mapping is
 not independently established.
@@ -96,12 +96,12 @@ All 229 are therefore Bink Audio DCT, stereo, 48 kHz by the header's own descrip
 decoder output format or that every track is used by the game.
 
 The frame index is not read by `bink_index.py`: its length depends on the frame count, and the index is not needed
-to inventory the stream. `rpf9_carve.py` advances by the stored size instead, which is why it can carve without
+to inventory the stream. `arc9_carve.py` advances by the stored size instead, which is why it can carve without
 parsing the index.
 
 ## 3. How the streams are found
 
-`tools/rpf9_carve.py` treats the data area as zlib streams or Bink 2 streams laid end to end. It:
+`tools/arc9_carve.py` treats the data area as zlib streams or Bink 2 streams laid end to end. It:
 
 1. Starts at the u32 at archive offset +4 (27,328 here; the first stream begins 1,344 bytes later).
 2. Searches for the zlib header bytes or `KB2[a-z]`.
@@ -112,14 +112,14 @@ parsing the index.
    padding; any other gap is counted as unread.
 5. `--index-only` performs steps 1-4 without writing the streams.
 
-`tools/bink_index.py` is the stdlib-only indexer added with this document. It scans an RPF, a single `.bk2`, or a
+`tools/bink_index.py` is the stdlib-only indexer added with this document. It scans an ARC, a single `.bk2`, or a
 directory, applies the same signature and size checks plus header sanity (duplicate frame count, fps, audio count),
 reads the 44-byte header and audio descriptors, and writes CSV or JSON. It never extracts unless `--probe` is used,
 and then only to a temporary file that is deleted.
 
 On this archive both tools find the same 515 streams, the same 8,831,336,892 bytes, 1,094,744 bytes of zero
-padding and 22,812 bytes after the last stream. Those 22,812 are 3,884 zero bytes and the 18,928-byte RPF trailer
-(counted by reading the tail directly); `bink_index.py` now counts them as zero padding and `rpf_trailer`, which for
+padding and 22,812 bytes after the last stream. Those 22,812 are 3,884 zero bytes and the 18,928-byte ARC trailer
+(counted by reading the tail directly); `bink_index.py` now counts them as zero padding and `arc_trailer`, which for
 this archive gives `unread_bytes` 0 and zero padding 1,098,628 (derived from the measured tail, not a rerun). Running `bink_index.py` on the 515 carved
 `.bk2` files finds 515 streams with zero unread bytes, which confirms the stored sizes cover each file exactly.
 
@@ -145,7 +145,7 @@ decode evidence below comes from the package's own library, not FFmpeg.
 
 ### The package's Bink 2 library
 
-`Bink2Scarlett.dll` is 255,488 bytes, x86-64, GUI subsystem, with 74 named exports at ordinals 0-73 (ordinal
+`Bink2Console.dll` is 255,488 bytes, x86-64, GUI subsystem, with 74 named exports at ordinals 0-73 (ordinal
 equals index). It has no separate `BinkOpenAudio`; audio is track-based (`BinkOpenTrack`, `BinkGetTrackType`,
 `BinkGetTrackData`, `BinkSetSoundTrack`, `BinkSetSoundSystem`). The full export list is in Appendix A.
 
@@ -155,7 +155,7 @@ Facts from the PE and strings:
   Windows API sets. There is no `xmem.dll` on Windows, so `LoadLibrary` on the DLL as shipped fails with a missing
   dependency.
 - Build string: `_xbld_edition_sdktype=GXDK,220604` (GDK build dated 2022-06-04). PE timestamp 2023-02-08
-  06:36:22 UTC. PDB path `C:\devel\projects\bink\build\Bink2Scarlett.pdb`. No semantic version string such as
+  06:36:22 UTC. PDB path `C:\devel\projects\bink\build\Bink2Console.pdb`. No semantic version string such as
   "2.7" was found.
 - Strings include "BinkGPU is only supported for Bink 2.2 and later files.", "Not a Bink file.", "Error reading
   Bink header." and the async-decompression and subtitle messages.
@@ -187,15 +187,15 @@ build dependency. With that copy:
 
 ### Decode coverage over the whole archive
 
-The two package-gated runtime tests were run on every stream of `movies.rpf`, one at a time: each stream is copied
+The two package-gated runtime tests were run on every stream of `movies.arc`, one at a time: each stream is copied
 from its `bink_index.py` offset and size to one temp file, the test runs on it, and the file is overwritten by the
-next. Both tests map the package's `Bink2Scarlett.dll` with `rt::Loader` and bind its two `xmem.dll` imports to the
+next. Both tests map the package's `Bink2Console.dll` with `rt::Loader` and bind its two `xmem.dll` imports to the
 runtime's shim, so no patched copy of the DLL is involved.
 
 | Test | Scope | Result |
 |---|---|---|
 | `bink_decode_test` | all 515 streams | 515 exit 0: `BinkOpen` returns a handle, and frames 0 and 1 each replace the sentinel buffer with more than one byte value |
-| `bink_audio_test`, `LEONIDA_AUDIO_FRAMES=60` | all 229 tracks of the 196 streams that have audio (`LEONIDA_AUDIO_TRACK` 0..n-1) | 229 `RESULT PASS`, 0 `FAIL` lines: track id and type match the header, the maximum size covers the header's, and `BinkOpenTrack` returns a track. Separately, the test's per-track `track N: ... bytes=` line is non-zero for 229 of 229 runs; the test itself checks for whole 16-bit samples only when a track returned some, and does not fail on a track that returns none |
+| `bink_audio_test`, `PALMETTO_AUDIO_FRAMES=60` | all 229 tracks of the 196 streams that have audio (`PALMETTO_AUDIO_TRACK` 0..n-1) | 229 `RESULT PASS`, 0 `FAIL` lines: track id and type match the header, the maximum size covers the header's, and `BinkOpenTrack` returns a track. Separately, the test's per-track `track N: ... bytes=` line is non-zero for 229 of 229 runs; the test itself checks for whole 16-bit samples only when a track returned some, and does not fail on a track that returns none |
 
 Measured at `main` `16282101` and again at `f847748c`, with the same counts, on Windows 11 (MSVC 14.44,
 RelWithDebInfo). This is a decode check of the start of
@@ -218,8 +218,8 @@ The nine sampled streams (all at 30 fps):
 
 ### Full 515-stream decode check (ASSET-328)
 
-Using the same temporary `xmem.dll` → `msvcrt.dll` (`malloc`/`free`) copy of `Bink2Scarlett.dll` on Windows 11,
-every one of the 515 indexed streams in `movies.rpf` was opened directly from the archive with
+Using the same temporary `xmem.dll` → `msvcrt.dll` (`malloc`/`free`) copy of `Bink2Console.dll` on Windows 11,
+every one of the 515 indexed streams in `movies.arc` was opened directly from the archive with
 `BinkSetFileOffset(offset)` + `BinkOpen(archive, BINKFILEOFFSET)` (`0x20`), decoded (`BinkDoFrame`), and copied
 into a pre-filled sentinel BGRA buffer (`BinkCopyToBuffer(..., BINKSURFACE32)`). No frames, pixels, audio, or
 carved `.bk2` files were saved.
@@ -241,7 +241,7 @@ carved `.bk2` files were saved.
 - **By resolution:** all 19 distinct header resolutions (`512x256` through `3840x2160`, matching the resolution
   table in [section 1](#resolution-distribution-header-width-x-height)) decoded 100% (`0` failed).
 
-This establishes that every indexed stream in `movies.rpf` opens and decodes frame 0 with `Bink2Scarlett.dll`;
+This establishes that every indexed stream in `movies.arc` opens and decodes frame 0 with `Bink2Console.dll`;
 only the four frames from the earlier sample were visually inspected, and decoding all 425,440 frames or audio
 tracks remains untested.
 
@@ -255,8 +255,8 @@ The raw buffer and PNG stay in temp. FFmpeg is only the raw-to-PNG step here; it
 
 ### ABI over the archive
 
-[`runtime/test/bink_abi_test.cpp`](../runtime/test/bink_abi_test.cpp) ([notes](../runtime/test/bink_abi_test.md)) maps `Bink2Scarlett.dll` with `rt::Loader` and
-opens each of the 515 streams inside `movies.rpf` (`BinkSetFileOffset`, then `BinkOpen` with flag `0x20`), so nothing
+[`runtime/test/bink_abi_test.cpp`](../runtime/test/bink_abi_test.cpp) ([notes](../runtime/test/bink_abi_test.md)) maps `Bink2Console.dll` with `rt::Loader` and
+opens each of the 515 streams inside `movies.arc` (`BinkSetFileOffset`, then `BinkOpen` with flag `0x20`), so nothing
 is extracted. For each stream, it reads the first 256 bytes of the `HBINK` and the `BINKSUMMARY` that `BinkGetSummary`
 writes, and keeps the 32-bit word offsets that hold the stream header's value. An offset is listed only if it
 matched on all 515 streams.
@@ -288,8 +288,8 @@ that rate take effect. RAD's Bink 1 value, `0x00080000`, changes nothing.
   `BINKTRACK` prefix is in [`bink_audio_test.md`](../runtime/test/bink_audio_test.md).
 ### Audio track decoding (`BinkOpenTrack` / `BinkGetTrackData`, ASSET-323)
 
-Using the same temporary `xmem.dll` → `msvcrt.dll` (`malloc`/`free`) copy of `Bink2Scarlett.dll` on Windows 11,
-all **196** audio-bearing streams (**229** tracks total) in `movies.rpf` were opened directly via
+Using the same temporary `xmem.dll` → `msvcrt.dll` (`malloc`/`free`) copy of `Bink2Console.dll` on Windows 11,
+all **196** audio-bearing streams (**229** tracks total) in `movies.arc` were opened directly via
 `BinkSetFileOffset` + `BinkOpen(archive, BINKFILEOFFSET)` (`0x20`) and queried through the track API (both with
 default open state and after `BinkSetSoundTrack(0, NULL)`, which behaved identically). No audio bytes were saved.
 
@@ -312,7 +312,7 @@ The loader-side runs behind these numbers are recorded in [`runtime/test/bink_de
 
 ## 5. What is still unknown
 
-- **Roles.** The RPF9 table of contents is encrypted, but `tools/bink_names.py` recovers each stream's path from
+- **Roles.** The ARC9 table of contents is encrypted, but `tools/bink_names.py` recovers each stream's path from
   the mount lists ([section 8](#8-names-from-the-mount-lists)), and the folder names group the streams by use. What
   the game does with each folder at run time is not established.
 - **Audio association.** The header gives a track count, sample rate, flags and track IDs, but not which audio
@@ -329,24 +329,24 @@ The loader-side runs behind these numbers are recorded in [`runtime/test/bink_de
 - **Playback integration.** The executable is not in the package. Where the game calls `BinkOpen`, which flags it
   passes, whether it uses `BinkDoFrameAsync`, `BinkGoto`, subtitles or the GPU path, and how it schedules movies
   against streaming are all unknown.
-- **Bink2Scarlett ABI.** [ABI over the archive](#abi-over-the-archive) gives the `HBINK` and `BINKSUMMARY` fields
+- **Bink2Console ABI.** [ABI over the archive](#abi-over-the-archive) gives the `HBINK` and `BINKSUMMARY` fields
   that match the stream header, the bytes `BinkGetSummary` writes (+0x00..+0x8F), and the return values of `BinkWait`, `BinkDoFrame` and
   `BinkCopyToBuffer`. The rest of both structures, the async API, the GPU API and the XAudio2 setup are not
   established. The DLL loads on
   Windows only after the missing `xmem.dll` imports are supplied; a proper port needs an allocator shim with the
   Xbox semantics, not necessarily `malloc`.
-- **What the RPF trailer holds.** The 22,812 bytes after the last stream are no longer unexplained (ASSET-318):
+- **What the ARC trailer holds.** The 22,812 bytes after the last stream are no longer unexplained (ASSET-318):
   3,884 zeros pad to a 4 KiB boundary, and the remaining 18,928 bytes, to EOF, are exactly the header's `u32 +12`,
-  the RPF9 trailer ([rpf.md](rpf.md#the-trailer-at-eof); confirmed in 14 of the package's 22 archives, 8
+  the ARC9 trailer ([arc.md](arc.md#the-trailer-at-eof); confirmed in 14 of the package's 22 archives, 8
   undecided, none against). Its contents are high-entropy (7.99 bits per byte) with no zlib or `KB2` header, like the TOC; this
   project does not decode them.
 - **Whether every frame of all 515 streams decodes correctly.** All 515 open and decode their first two frames
   through the package's DLL ([coverage above](#decode-coverage-over-the-whole-archive)); nine were decoded as a
   sample with frames viewed. No stream was decoded from its first frame to its last, and nothing compares the
   output with a reference.
-- **Why 22,812 bytes at the end are unread.** They are not a `KB2` stream and not zero. They may be an RPF footer
+- **Why 22,812 bytes at the end are unread.** They are not a `KB2` stream and not zero. They may be an ARC footer
   or leftover table data; the encrypted TOC prevents a name-level answer.
-- **Full-stream playback beyond frame 0.** All 515 streams open and decode frame 0 with `Bink2Scarlett.dll`
+- **Full-stream playback beyond frame 0.** All 515 streams open and decode frame 0 with `Bink2Console.dll`
   (0 failed; see [Full 515-stream decode check](#full-515-stream-decode-check-asset-328)), settling stream-level
   decodability. Decoding every one of the 425,440 frames and playing back the 229 audio tracks remain untested.
 
@@ -361,10 +361,10 @@ and audio header flags only. Keep carved streams and decoded frames in your own 
 
 ```sh
 # 1. Index-only carve of the archive (no stream written)
-python -I tools/rpf9_carve.py <package>/movies.rpf <temp>/movies-index --index-only
+python -I tools/arc9_carve.py <package>/movies.arc <temp>/movies-index --index-only
 
 # 2. Stdlib index: CSV from the archive, or JSON from a carved directory
-python -I tools/bink_index.py <package>/movies.rpf --out <temp>/movies.csv
+python -I tools/bink_index.py <package>/movies.arc --out <temp>/movies.csv
 python -I tools/bink_index.py <temp>/movies --out <temp>/movies.json --format json
 
 # 3. Optional ffprobe columns (forced Bink demuxer; expects "no" for Bink 2 today)
@@ -372,10 +372,10 @@ python -I tools/bink_index.py <temp>/movies --out <temp>/movies-probe.csv --prob
 ```
 
 The measured run produced 515 rows, 8,831,336,892 stream bytes, 1,094,744 zero bytes and 22,812 unread bytes from
-the archive (before `bink_index.py` split off the RPF trailer; see section 3), and the same 515 rows with zero
+the archive (before `bink_index.py` split off the ARC trailer; see section 3), and the same 515 rows with zero
 unread from the carved directory. `--probe` produced 515 `no` values.
 
-## Appendix A: `Bink2Scarlett.dll` exports
+## Appendix A: `Bink2Console.dll` exports
 
 All 74 are named; the ordinal equals the index. This is the complete export table, read without loading the DLL.
 
@@ -422,14 +422,14 @@ All 74 are named; the ordinal equals the index. This is the complete export tabl
 ## 8. Names from the mount lists
 
 The table of contents is encrypted, but every pack registers its videos in a `CDataFileMgr__ContentChangeSetDef`
-mount list as `<filename>$(common)/movies/<folder>/<name>.bk2</filename>`. For `movies.rpf` these are the
-`core_binks` and `core_stinger_binks` lists in `common.rpf`; each other pack carries its own `<pack>_binks` list.
+mount list as `<filename>$(common)/movies/<folder>/<name>.bk2</filename>`. For `movies.arc` these are the
+`core_binks` and `core_stinger_binks` lists in `common.arc`; each other pack carries its own `<pack>_binks` list.
 The archive stores a pack's streams in the order of its list sorted by lowercase path: folder first, then file name
 without the extension, compared as bytes (so `x_final_y` sorts before `x_finale`). A list can name more files than
 the archive holds, because some entries are stored in other packs, so `tools/bink_names.py` aligns the two rather
 than zipping them. The longest list (`core_binks`, 74,268 bytes) spans two zlib streams with an entry cut at the
 boundary, so `--mount` rebuilds whole XML payloads with `gamedata_index.py` when it is given an archive or an
-`rpf9_carve.py` directory.
+`arc9_carve.py` directory.
 
 The alignment is a monotone dynamic programme over (list entry, stream in offset order) that may skip list entries,
 never streams. Scores come from header facts only: `_720`/`_1080`/`_1440`/`_4k` in a name against the height,
@@ -448,28 +448,28 @@ Measured on the 1.0.2.1 package (2026-11-22), without pins:
 
 | Archive | List entries | Streams | Anchored | Bracketed | Positional | Entries in other packs |
 |---|---:|---:|---:|---:|---:|---:|
-| `movies.rpf` | 537 | 515 | 361 | 129 | 25 | 22 |
-| `story000.rpf` | 271 | 264 | 78 | 37 | 149 | 7 |
-| `story000_restofworld.rpf` | 7 | 7 | 5 | 2 | 0 | 0 |
-| `core_restofworld.rpf` | 11 | 11 | 0 | 11 | 0 | 0 |
+| `movies.arc` | 537 | 515 | 361 | 129 | 25 | 22 |
+| `story000.arc` | 271 | 264 | 78 | 37 | 149 | 7 |
+| `story000_restofworld.arc` | 7 | 7 | 5 | 2 | 0 | 0 |
+| `core_restofworld.arc` | 11 | 11 | 0 | 11 | 0 | 0 |
 
 All 797 streams in the four archives get a path. A local pins file of 53 streams (42 exact, 11 narrowed to two or
-three names), made by watching them, moved 32 rows in `movies.rpf` and 32 in `story000.rpf`. In `story000.rpf` all
-32 had been `positional`. In `movies.rpf` 21 were `positional`, 1 `bracketed` and 10 `anchored`: runs of same-shape
+three names), made by watching them, moved 32 rows in `movies.arc` and 32 in `story000.arc`. In `story000.arc` all
+32 had been `positional`. In `movies.arc` 21 were `positional`, 1 `bracketed` and 10 `anchored`: runs of same-shape
 siblings (`..._01`, `_02`, `_03`) anchor each other even when the whole run is shifted by one entry, so `anchored`
-does not rule out an off-by-one inside such a run. With the pins, `movies.rpf` has 2 positional rows left and
-`story000.rpf` 7.
+does not rule out an off-by-one inside such a run. With the pins, `movies.arc` has 2 positional rows left and
+`story000.arc` 7.
 
-The collation was checked by eye on `story000.rpf`, where one list's own order disagrees with the archive. Comparing
+The collation was checked by eye on `story000.arc`, where one list's own order disagrees with the archive. Comparing
 names with the extension instead gives the same paths in all four archives of this package.
 
 The output names game files. Like the index, it is a local work product: do not commit it or attach it to an issue.
 
 ```sh
-# Lists read straight from common.rpf (a list split over several zlib streams is rebuilt whole)
-python -I tools/bink_names.py <package>/movies.rpf --mount <package>/common.rpf --out <temp>/movies-names.csv
+# Lists read straight from common.arc (a list split over several zlib streams is rebuilt whole)
+python -I tools/bink_names.py <package>/movies.arc --mount <package>/common.arc --out <temp>/movies-names.csv
 
-# Reuse an index or an rpf9_carve.py directory, add pins, or name another pack's streams with its own list
+# Reuse an index or an arc9_carve.py directory, add pins, or name another pack's streams with its own list
 python -I tools/bink_names.py <temp>/movies.csv --mount <temp>/common --pins <temp>/pins.csv --out <temp>/names.json
-python -I tools/bink_names.py <package>/pack/story000/story000.rpf --mount <package>/pack/story000/story000.rpf --out <temp>/story000-names.csv
+python -I tools/bink_names.py <package>/pack/story000/story000.arc --mount <package>/pack/story000/story000.arc --out <temp>/story000-names.csv
 ```

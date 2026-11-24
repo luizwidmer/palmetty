@@ -8,7 +8,7 @@
 // errors (null, unknown, stale, repeated), suspend/resume with re-registration, statistics, and a real-time loop at
 // 60 Hz. An HDR10 swapchain is only checked where the surface lists an ST.2084 format (else logged as skipped).
 // Needs a window and a Vulkan GPU with presentation.
-// Set LEONIDA_VK_VALIDATION=1 for VK_LAYER_KHRONOS_validation; any validation error fails the test, except that
+// Set PALMETTO_VK_VALIDATION=1 for VK_LAYER_KHRONOS_validation; any validation error fails the test, except that
 // the NVIDIA layer's known sRGB-swapchain STORAGE check makes the run skip rather than pass or fail.
 #include "vk_test_device.h"
 #include "xbox_present_readback_size.h"
@@ -308,12 +308,12 @@ int main() {
     WNDCLASSW window_class{};
     window_class.lpfnWndProc = window_proc;
     window_class.hInstance = GetModuleHandleW(nullptr);
-    window_class.lpszClassName = L"LeonidaXboxPresentTest";
+    window_class.lpszClassName = L"PalmettoXboxPresentTest";
     window_class.hCursor = LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_ARROW));
     EXPECT(RegisterClassW(&window_class));
     RECT frame_rect{0, 0, int(width), int(height)};
     AdjustWindowRect(&frame_rect, WS_OVERLAPPEDWINDOW, FALSE);
-    HWND window = CreateWindowExW(0, window_class.lpszClassName, L"Leonida: PresentX on Vulkan", WS_OVERLAPPEDWINDOW,
+    HWND window = CreateWindowExW(0, window_class.lpszClassName, L"Palmetto: PresentX on Vulkan", WS_OVERLAPPEDWINDOW,
                                   100, 100, frame_rect.right - frame_rect.left, frame_rect.bottom - frame_rect.top,
                                   nullptr, nullptr, window_class.hInstance, nullptr);
     EXPECT(window);
@@ -323,20 +323,20 @@ int main() {
 
     // ---- The window the runtime makes for a swapchain-less title (docs/present_wiring.md) ----
     // PresentX has no DXGI swapchain, so the presentation service makes the window itself. The choice is explicit and
-    // logged: class "LeonidaPresentX", title "GTA6 Xbox runtime - PresentX", 1280x720 client, hidden until the first
-    // presented frame (LEONIDA_PRESENT_WINDOW=auto), with LEONIDA_PRESENT_WINDOW=shown|hidden and
-    // LEONIDA_PRESENT_WIDTH/_HEIGHT as the overrides. This exercises that choice without a Vulkan device.
+    // logged: class "PalmettoPresentX", title "the target title Xbox runtime - PresentX", 1280x720 client, hidden until the first
+    // presented frame (PALMETTO_PRESENT_WINDOW=auto), with PALMETTO_PRESENT_WINDOW=shown|hidden and
+    // PALMETTO_PRESENT_WIDTH/_HEIGHT as the overrides. This exercises that choice without a Vulkan device.
     {
-        _putenv_s("LEONIDA_PRESENT_WINDOW", "");
-        _putenv_s("LEONIDA_PRESENT_WIDTH", "");
-        _putenv_s("LEONIDA_PRESENT_HEIGHT", "");
+        _putenv_s("PALMETTO_PRESENT_WINDOW", "");
+        _putenv_s("PALMETTO_PRESENT_WIDTH", "");
+        _putenv_s("PALMETTO_PRESENT_HEIGHT", "");
         // auto (the default): hidden now, shown from the first presented frame.
         rt::d3d12::XboxPresentWindow created = rt::d3d12::create_xbox_present_window();
         EXPECT(created.window != nullptr);
         EXPECT(created.width == 1280 && created.height == 720);
         EXPECT(!created.shown && created.show_on_first_frame);
         wchar_t class_name[64] = {}, title[128] = {};
-        EXPECT(GetClassNameW(created.window, class_name, 64) > 0 && std::wstring(class_name) == L"LeonidaPresentX");
+        EXPECT(GetClassNameW(created.window, class_name, 64) > 0 && std::wstring(class_name) == L"PalmettoPresentX");
         EXPECT(GetWindowTextW(created.window, title, 128) > 0 &&
                std::wstring(title).find(L"PresentX") != std::wstring::npos);
         RECT client{};
@@ -350,28 +350,28 @@ int main() {
         std::printf("present window: hidden 1280x720 \"PresentX\" window, shown on demand, destroyed: ok\n");
 
         // shown: visible from the start, with a size from the environment.
-        _putenv_s("LEONIDA_PRESENT_WINDOW", "shown");
-        _putenv_s("LEONIDA_PRESENT_WIDTH", "800");
-        _putenv_s("LEONIDA_PRESENT_HEIGHT", "600");
+        _putenv_s("PALMETTO_PRESENT_WINDOW", "shown");
+        _putenv_s("PALMETTO_PRESENT_WIDTH", "800");
+        _putenv_s("PALMETTO_PRESENT_HEIGHT", "600");
         rt::d3d12::XboxPresentWindow shown = rt::d3d12::create_xbox_present_window();
         EXPECT(shown.window != nullptr && shown.width == 800 && shown.height == 600);
         EXPECT(shown.shown && !shown.show_on_first_frame && IsWindowVisible(shown.window) != FALSE);
         rt::d3d12::destroy_xbox_present_window(shown);
         // hidden: never shown by the service.
-        _putenv_s("LEONIDA_PRESENT_WINDOW", "hidden");
+        _putenv_s("PALMETTO_PRESENT_WINDOW", "hidden");
         rt::d3d12::XboxPresentWindow never = rt::d3d12::create_xbox_present_window();
         EXPECT(never.window != nullptr && !never.shown && !never.show_on_first_frame);
         rt::d3d12::destroy_xbox_present_window(never);
         // An unusable size keeps the default rather than creating a 0x0 surface.
-        _putenv_s("LEONIDA_PRESENT_WINDOW", "");
-        _putenv_s("LEONIDA_PRESENT_WIDTH", "0");
-        _putenv_s("LEONIDA_PRESENT_HEIGHT", "nonsense");
+        _putenv_s("PALMETTO_PRESENT_WINDOW", "");
+        _putenv_s("PALMETTO_PRESENT_WIDTH", "0");
+        _putenv_s("PALMETTO_PRESENT_HEIGHT", "nonsense");
         rt::d3d12::XboxPresentWindow fallback = rt::d3d12::create_xbox_present_window();
         EXPECT(fallback.window != nullptr && fallback.width == 1280 && fallback.height == 720);
         rt::d3d12::destroy_xbox_present_window(fallback);
-        _putenv_s("LEONIDA_PRESENT_WIDTH", "");
-        _putenv_s("LEONIDA_PRESENT_HEIGHT", "");
-        std::printf("present window: LEONIDA_PRESENT_WINDOW=shown|hidden and LEONIDA_PRESENT_WIDTH/_HEIGHT, invalid size kept "
+        _putenv_s("PALMETTO_PRESENT_WIDTH", "");
+        _putenv_s("PALMETTO_PRESENT_HEIGHT", "");
+        std::printf("present window: PALMETTO_PRESENT_WINDOW=shown|hidden and PALMETTO_PRESENT_WIDTH/_HEIGHT, invalid size kept "
                     "the default: ok\n");
     }
 
@@ -380,7 +380,7 @@ int main() {
     // reaches the presentation only through this hook. Unregistered must be an honest refusal, not a crash or a fake
     // success, and a record that cannot drive a present must be refused.
     {
-        leonida_unregister_xbox_present();
+        palmetto_unregister_xbox_present();
         EXPECT(!rt::d3d12::xbox_present_registered());
         const rt::d3d12::XboxPresentPlaneParameters plane{};
         EXPECT(rt::d3d12::xbox_present_queue_present(nullptr, 0, nullptr, nullptr) ==
@@ -391,12 +391,12 @@ int main() {
         rt::d3d12::XboxPresentBackend incomplete{};
         incomplete.size = sizeof(incomplete) - 1;  // a caller's older struct
         incomplete.version = rt::d3d12::xbox_present_backend_version;
-        EXPECT(leonida_register_xbox_present(nullptr) == E_INVALIDARG);
-        EXPECT(leonida_register_xbox_present(&incomplete) == E_INVALIDARG);
+        EXPECT(palmetto_register_xbox_present(nullptr) == E_INVALIDARG);
+        EXPECT(palmetto_register_xbox_present(&incomplete) == E_INVALIDARG);
         incomplete.size = sizeof(incomplete);
-        EXPECT(leonida_register_xbox_present(&incomplete) == E_INVALIDARG);  // no present callback
+        EXPECT(palmetto_register_xbox_present(&incomplete) == E_INVALIDARG);  // no present callback
         incomplete.version = 999;
-        EXPECT(leonida_register_xbox_present(&incomplete) == E_INVALIDARG);  // version mismatch
+        EXPECT(palmetto_register_xbox_present(&incomplete) == E_INVALIDARG);  // version mismatch
         EXPECT(!rt::d3d12::xbox_present_registered());
         std::printf("registration: nothing registered -> ERROR_INVALID_STATE, a record that cannot present -> "
                     "E_INVALIDARG: ok\n");
@@ -455,7 +455,7 @@ int main() {
         EXPECT(presenter);
         EXPECT(presenter->enable_capture());
 
-        leonida::ManualFrameClock clock;
+        palmetto::ManualFrameClock clock;
         auto owner = std::make_unique<rt::d3d12::XboxPresentation>(std::move(presenter), &clock);
         rt::d3d12::XboxPresentation& xbox = *owner;
 
@@ -531,7 +531,7 @@ int main() {
             if (FAILED(list->Close())) return false;
             ID3D12CommandList* lists[] = {list.p};
             queue->ExecuteCommandLists(1, lists);
-            if (rt::d3d12::last_execute_result(queue.p) != leonida::ReplayResult::success) return false;
+            if (rt::d3d12::last_execute_result(queue.p) != palmetto::ReplayResult::success) return false;
             return SUCCEEDED(signal_fence(++signalled)) &&
                    SUCCEEDED(fence->SetEventOnCompletion(signalled, nullptr));
         };
@@ -563,12 +563,12 @@ int main() {
             WNDCLASSW bridge_class{};
             bridge_class.lpfnWndProc = window_proc;
             bridge_class.hInstance = GetModuleHandleW(nullptr);
-            bridge_class.lpszClassName = L"LeonidaXboxPresentBridgeTest";
+            bridge_class.lpszClassName = L"PalmettoXboxPresentBridgeTest";
             bridge_class.hCursor = LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_ARROW));
             if (!RegisterClassW(&bridge_class)) EXPECT(GetLastError() == ERROR_CLASS_ALREADY_EXISTS);
             RECT bridge_rect{0, 0, LONG(width), LONG(height)};
             AdjustWindowRect(&bridge_rect, WS_OVERLAPPEDWINDOW, FALSE);
-            HWND bridge_window = CreateWindowExW(0, bridge_class.lpszClassName, L"Leonida: PresentX token bridge",
+            HWND bridge_window = CreateWindowExW(0, bridge_class.lpszClassName, L"Palmetto: PresentX token bridge",
                                                  WS_OVERLAPPEDWINDOW, 100, 100, bridge_rect.right - bridge_rect.left,
                                                  bridge_rect.bottom - bridge_rect.top, nullptr, nullptr,
                                                  bridge_class.hInstance, nullptr);
@@ -579,7 +579,7 @@ int main() {
 
             auto bridge_presenter = rt::d3d12::create_window_presenter(inner, bridge_window);
             EXPECT(bridge_presenter && bridge_presenter->enable_capture());
-            leonida::ManualFrameClock bridge_clock;
+            palmetto::ManualFrameClock bridge_clock;
             rt::d3d12::XboxPresentation bridged(std::move(bridge_presenter), &bridge_clock);
             EXPECT(SUCCEEDED(bridged.SetFrameIntervalX(nullptr, period, 1, 0)));
             EXPECT(SUCCEEDED(bridged.ScheduleFrameEventX(rt::d3d12::xbox_frame_event_origin, 0, 0)));
@@ -608,7 +608,7 @@ int main() {
             EXPECT(bridged.externally_issued_frame_token() == external);
             // No pacer record for it: the statistics call says "nothing available" rather than inventing one.
             UINT stats_count = 0;
-            EXPECT(bridged.GetFrameStatisticsX(external, leonida::stat_present, &stats_count, nullptr) == S_FALSE &&
+            EXPECT(bridged.GetFrameStatisticsX(external, palmetto::stat_present, &stats_count, nullptr) == S_FALSE &&
                    stats_count == 0);
             // The pacer's own next token is still issued and presented exactly as before.
             bridge_clock.advance_us(period * 3);
@@ -622,16 +622,16 @@ int main() {
         }
 
         // ---- The registered PresentX path (docs/present_wiring.md): what the queue proxy will call ----
-        // A real backend record over the test's Vulkan device, registered through the leonida_register_* hook, and a
+        // A real backend record over the test's Vulkan device, registered through the palmetto_register_* hook, and a
         // frame presented the way the queue proxy's console PresentX will present it: a token the device proxy issued
         // and reported, a plane array of the console layout. The presentation service makes its own window and
         // swapchain on the first present. A null plane resource is still E_INVALIDARG, and with the hook empty again
         // the call is the honest refusal a GPU-free build sees.
         {
-            leonida_unregister_xbox_present();
+            palmetto_unregister_xbox_present();
             const rt::d3d12::XboxPresentBackend* backend = rt::d3d12::create_xbox_present_backend(inner);
             EXPECT(backend != nullptr);
-            EXPECT(SUCCEEDED(leonida_register_xbox_present(
+            EXPECT(SUCCEEDED(palmetto_register_xbox_present(
                 const_cast<rt::d3d12::XboxPresentBackend*>(backend))));
             EXPECT(rt::d3d12::xbox_present_registered());
             Source hooked_source;
@@ -645,7 +645,7 @@ int main() {
             ID3D12Resource* null_resources[1] = {nullptr};
             rt::d3d12::XboxPresentPlaneParameters null_plane{9001, 1, null_resources, nullptr, 0};
             EXPECT(rt::d3d12::xbox_present_queue_present(nullptr, 1, &null_plane, nullptr) == E_INVALIDARG);
-            leonida_unregister_xbox_present();
+            palmetto_unregister_xbox_present();
             EXPECT(!rt::d3d12::xbox_present_registered());
             EXPECT(rt::d3d12::xbox_present_queue_present(nullptr, 1, &hooked, nullptr) ==
                    HRESULT_FROM_WIN32(ERROR_INVALID_STATE));
@@ -677,7 +677,7 @@ int main() {
         {
             std::error_code ignored;
             const std::filesystem::path trace_file =
-                std::filesystem::temp_directory_path(ignored) / "leonida_xbox_present_trace.txt";
+                std::filesystem::temp_directory_path(ignored) / "palmetto_xbox_present_trace.txt";
             std::string trace, untraced;
             HRESULT blank = E_FAIL, refused = S_OK, refused_untraced = S_OK;
             bool captured = false, captured_untraced = false;
@@ -982,9 +982,9 @@ int main() {
             std::uint64_t composed_expected = composed_start;
             const auto composed_ok = [&] { return xbox.presenter().composed_presents() == ++composed_expected; };
             // Fixed inputs whatever the machine says: SDR white 203 nits (not the Windows slider), piecewise sRGB (not
-            // LEONIDA_SDR_EOTF), peak 1000 nits. The query itself is checked on its own below.
+            // PALMETTO_SDR_EOTF), peak 1000 nits. The query itself is checked on its own below.
             xbox.set_sdr_white_nits(203.0f);
-            xbox.set_sdr_eotf(leonida::PresentPlanes::SdrEotf::srgb);
+            xbox.set_sdr_eotf(palmetto::PresentPlanes::SdrEotf::srgb);
             xbox.set_hdr_peak_nits(1000.0f);
             xbox_present_ref::gamma22 = false;
             xbox_present_ref::hdr_peak = 1000.0;
@@ -1198,7 +1198,7 @@ int main() {
                 Ref_plane lrefs[2] = {model(black, nullptr, true), model(half_white, nullptr, true)};
                 const double alpha = 128.0 / 255.0;
                 for (const bool g22 : {false, true}) {
-                    xbox.set_sdr_eotf(g22 ? leonida::PresentPlanes::SdrEotf::gamma22 : leonida::PresentPlanes::SdrEotf::srgb);
+                    xbox.set_sdr_eotf(g22 ? palmetto::PresentPlanes::SdrEotf::gamma22 : palmetto::PresentPlanes::SdrEotf::srgb);
                     xbox_present_ref::gamma22 = g22;
                     EXPECT(present_planes(pair, 2) && composed_ok());
                     EXPECT(frame_matches(frame, lrefs, 2, false, 203.0, 1));
@@ -1215,7 +1215,7 @@ int main() {
                     Ref_plane q = model(quad, nullptr, true);
                     EXPECT(frame_matches(frame, &q, 1, false, 203.0, 0));
                 }
-                xbox.set_sdr_eotf(leonida::PresentPlanes::SdrEotf::srgb);
+                xbox.set_sdr_eotf(palmetto::PresentPlanes::SdrEotf::srgb);
                 xbox_present_ref::gamma22 = false;
                 std::printf("compose: SDR EOTF sRGB and gamma 2.2: linear blend matches the model, single planes unchanged: ok\n");
             }
@@ -1399,17 +1399,17 @@ int main() {
 
         // Statistics for the frame just presented: event and present now, display after the next vblank.
         UINT count = 3;
-        leonida::FrameStatistic stats[3];
-        EXPECT(xbox.GetFrameStatisticsX(token, leonida::stat_frame_event | leonida::stat_present | leonida::stat_display,
+        palmetto::FrameStatistic stats[3];
+        EXPECT(xbox.GetFrameStatisticsX(token, palmetto::stat_frame_event | palmetto::stat_present | palmetto::stat_display,
                                         &count, stats) == S_FALSE);
-        EXPECT(count == 2 && stats[0].type == leonida::stat_frame_event && stats[1].type == leonida::stat_present);
+        EXPECT(count == 2 && stats[0].type == palmetto::stat_frame_event && stats[1].type == palmetto::stat_present);
         clock.advance_us(period);
         count = 3;
-        EXPECT(xbox.GetFrameStatisticsX(token, leonida::stat_frame_event | leonida::stat_present | leonida::stat_display,
+        EXPECT(xbox.GetFrameStatisticsX(token, palmetto::stat_frame_event | palmetto::stat_present | palmetto::stat_display,
                                         &count, stats) == S_OK);
-        EXPECT(count == 3 && stats[2].type == leonida::stat_display && stats[2].token == token);
+        EXPECT(count == 3 && stats[2].type == palmetto::stat_display && stats[2].token == token);
         count = 3;
-        EXPECT(xbox.GetFrameStatisticsX(99999, leonida::stat_display, &count, stats) == S_FALSE && count == 0);
+        EXPECT(xbox.GetFrameStatisticsX(99999, palmetto::stat_display, &count, stats) == S_FALSE && count == 0);
         std::printf("frame statistics: ok\n");
 
         // Suspend: presents are refused and the registration is gone; after resume it has to be redone.
@@ -1470,9 +1470,9 @@ int main() {
                 }
                 // The display statistic: at once (display time = present time, scan position = lateness) or at a vblank.
                 clock.advance_us(period);  // past the next vblank: shown either way
-                leonida::FrameStatistic stats[2];
+                palmetto::FrameStatistic stats[2];
                 UINT count = 2;
-                if (xbox.GetFrameStatisticsX(t, leonida::stat_present | leonida::stat_display, &count, stats) != S_OK ||
+                if (xbox.GetFrameStatisticsX(t, palmetto::stat_present | palmetto::stat_display, &count, stats) != S_OK ||
                     count != 2)
                     return false;
                 const bool at_once = stats[1].time_us == stats[0].time_us;
@@ -1505,14 +1505,14 @@ int main() {
         }
 
         owner.reset();  // one swapchain per window: the first presenter goes
-        // Kill switch: LEONIDA_PRESENT_NO_TEAR=1 keeps the swapchain FIFO-only, so a late frame with a threshold waits.
+        // Kill switch: PALMETTO_PRESENT_NO_TEAR=1 keeps the swapchain FIFO-only, so a late frame with a threshold waits.
         {
-            _putenv_s("LEONIDA_PRESENT_NO_TEAR", "1");
+            _putenv_s("PALMETTO_PRESENT_NO_TEAR", "1");
             auto no_tear = rt::d3d12::create_window_presenter(inner, window);
-            _putenv_s("LEONIDA_PRESENT_NO_TEAR", "");
+            _putenv_s("PALMETTO_PRESENT_NO_TEAR", "");
             EXPECT(no_tear && no_tear->enable_capture());
             EXPECT(!no_tear->tear_supported());
-            leonida::ManualFrameClock fake;
+            palmetto::ManualFrameClock fake;
             rt::d3d12::XboxPresentation fifo_only(std::move(no_tear), &fake);
             EXPECT(SUCCEEDED(fifo_only.SetFrameIntervalX(nullptr, period, 1, 0)));
             EXPECT(SUCCEEDED(fifo_only.ScheduleFrameEventX(rt::d3d12::xbox_frame_event_origin, 0, 0)));
@@ -1526,7 +1526,7 @@ int main() {
             EXPECT(fifo_only.immediate_presents() == 0 && fifo_only.pacer().frames_in_flight() == 1);
             EXPECT(fifo_only.presenter().read_back(frame.bytes, &frame.extent, &frame.format));
             EXPECT(region_is(frame, 0, 0, width, height, {51, 153, 230}));
-            std::printf("no tearing mode (LEONIDA_PRESENT_NO_TEAR): late frame waits for the vblank: ok\n");
+            std::printf("no tearing mode (PALMETTO_PRESENT_NO_TEAR): late frame waits for the vblank: ok\n");
         }
         // The device a title holds is the Xbox-ABI proxy, not `inner`: the presenter comes from it all the same
         // (D3D-414: it used to be null, with nothing in the log).

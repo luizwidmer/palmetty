@@ -1,7 +1,7 @@
-# The `common.rpf` content-set graph
+# The `common.arc` content-set graph
 
-This note measures the mount/reference graph in the XML documents recovered from `common.rpf` in the
-Xbox Series 1.0.2.1 package. It extends [gamedata.md](gamedata.md), which counts the documents and
+This note measures the mount/reference graph in the XML documents recovered from `common.arc` in the
+target console 1.0.2.1 package. It extends [gamedata.md](gamedata.md), which counts the documents and
 reference tokens, and uses the same local carve. Only aggregate counts, root/category names and
 reference-prefix names are recorded here. No archive, carved file, XML value, content-set id, entry
 name or target path is committed.
@@ -127,7 +127,7 @@ documented TOC reader, which is outside this work.
 
 `parentPath` inheritance is the one reference a loader can follow inside a document. The tool reports it
 under `parent_path_inheritance`: a locator of the form `../Tag[@attr='value']` is resolved against the
-siblings of the element that carries it, by exact string match. On this `common.rpf` all 40 sites take that
+siblings of the element that carries it, by exact string match. On this `common.arc` all 40 sites take that
 form and all 40 resolve (none ambiguous), in one document; the linked items sit at inheritance depth 1 (35),
 2 (3), 3 (1) and 4 (1), with no cycles. These links stay outside the document graph and its edge counts.
 
@@ -143,12 +143,12 @@ form and all 40 resolve (none ambiguous), in one document; the linked items sit 
   The 40 `parentPath` sites resolve inside their own document (see above); the 3 `parentFile` sites do not.
 - Only `filename`, `loadPath`, `includedSets`, `parentPath` and `parentFile` are modeled. No
   XInclude occurs in the corpus, and no general include processor is implemented.
-- The counts are for this version's `common.rpf`; another package can differ.
+- The counts are for this version's `common.arc`; another package can differ.
 
 ## Reproduce
 
 ```powershell
-python -I tools/rpf9_carve.py common.rpf <work>\carve\common
+python -I tools/arc9_carve.py common.arc <work>\carve\common
 python -I tools/gamedata_graph.py <work>\carve\common --json <work>\graph.json
 python -I tests/test_gamedata_graph.py
 ```

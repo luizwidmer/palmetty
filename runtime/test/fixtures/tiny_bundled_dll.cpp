@@ -1,4 +1,4 @@
-// A stand-in bundled Xbox DLL (like Bink2Scarlett.dll or amd_fidelityfx_upscaler_xbox.dll) that imports console
+// A stand-in bundled Xbox DLL (like Bink2Console.dll or amd_fidelityfx_upscaler_xbox.dll) that imports console
 // memory functions from xmem.dll and is loaded at run time through LoadLibraryW by tiny_bundled_load.exe.
 // Test code, not game content.
 #include <windows.h>

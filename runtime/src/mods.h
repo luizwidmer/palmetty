@@ -24,9 +24,9 @@
 #include <string_view>
 #include <vector>
 
-#include "shader_library.h"  // leonida::Json / JsonReader
+#include "shader_library.h"  // palmetto::Json / JsonReader
 
-namespace leonida::mods {
+namespace palmetto::mods {
 
 // RAGE's joaat (Jenkins one-at-a-time over the lower-cased name): joaat("player_story000_00") = 0xE472B687,
 // joaat("cs_mandy") = 0xD7C0CDFF, the model ids docs/character_skeleton.md measured in the packs tables.
@@ -52,7 +52,7 @@ struct ArchetypeSwap {
 
 // "camera": the view mode the game's view-mode getter answers (docs/modding.md, "First-person view"). The getter
 // takes a context (on foot, in a vehicle, ...) and returns an enum; `first_person_value` is that enum's first-person
-// value, 4 in GTA V's camViewModeSettings, to be confirmed in the executable. `contexts`: the getter's first-argument
+// value, 4 in TARGET V's camViewModeSettings, to be confirmed in the executable. `contexts`: the getter's first-argument
 // values to override; empty = every context.
 struct CameraView {
     bool set = false;           // the mod has a "camera" section
@@ -288,4 +288,4 @@ inline uint32_t override_view_mode(uint32_t result, uint32_t context) {
     return v.first_person_value;
 }
 
-}  // namespace leonida::mods
+}  // namespace palmetto::mods

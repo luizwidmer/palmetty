@@ -1,12 +1,12 @@
 {
   "updated": "2026-11-24",
   "commit": "HEAD",
-  "intro": "Measured on one machine (Windows 11, Intel 13900K, RTX 4090) against a retail Xbox Series 1.0.2.1 package. Every row below is an outcome the project produces, not a plan; the commands that produce them are in the Build section, and the failures behind each number are in docs/boot_frontier.md.",
+  "intro": "Measured on one machine (Windows 11, Intel 13900K, RTX 4090) against the author's own retail console package. Every row below is an outcome the project produces, not a plan; the commands that produce them are in the Build section, and the failures behind each number are in docs/boot_frontier.md.",
   "stages": [
     {
       "stage": "Image and platform",
       "state": "done",
-      "evidence": "the title's PE32+ image maps at its preferred base, imports resolve through shims, static TLS is redirected for 53,246 slot-0 reads, heap and file system come from the host"
+      "evidence": "the executable's image maps at its preferred base, imports resolve through shims, static TLS is redirected for 53,246 slot-0 reads, heap and file system come from the host"
     },
     {
       "stage": "Shader corpus",
@@ -16,91 +16,80 @@
     {
       "stage": "Console D3D12 on Vulkan",
       "state": "done",
-      "evidence": "device, queues, fences, allocators, descriptor heaps and command lists answer; the console queue's two-method slot shift, the fence completed-value address, the command-list lifecycle and the clear/barrier conversions are measured and mapped"
+      "evidence": "device, queues, fences, allocators, descriptor heaps and command lists answer; the queue's two-method slot shift, the fence completed-value address, the command-list lifecycle, the clear and barrier conversions, the display-resource creation and the derived-pipeline path are measured and mapped"
     },
     {
       "stage": "Console DirectStorage",
       "state": "done",
-      "evidence": "factory, file open, zlib decompression; BCPack and swizzled reads still refuse rather than guess"
+      "evidence": "factory, files, queues and the zlib path serve 4,096 requests / 256 MiB at 131-144 MiB/s with every status entry S_OK; packed and swizzled reads refuse rather than guess"
     },
     {
       "stage": "Boot chain",
       "state": "done",
-      "evidence": "the title boots and runs its own loop for the full timeout with no exception"
+      "evidence": "the title boots and runs its own loop past 300 s with no exception"
     },
     {
       "stage": "Frame loop",
       "state": "done",
-      "evidence": "the frame records, closes and submits: 88,128 Close calls succeed with 0 failed, ~43,750 frames submitted per 150 s run, console queue slot 35 is wired as the submit"
+      "evidence": "the frame records, closes and submits: 88,128 Close calls succeed with 0 failed, ~66,500 frames submitted per 300 s run, console queue slot 35 wired as the submit"
     },
     {
       "stage": "Pipeline construction",
       "state": "done",
-      "evidence": "all 10,241 slot-57 graphics records build into real PC pipelines (0 refusals) after the input-layout element table was decoded; fixed-function state and attachments are still documented stand-ins"
+      "evidence": "all 10,241 graphics records build into real pipelines (0 refusals) after the input-layout element table was decoded, and the derived-pipeline path creates 41,545 more with 0 failures"
     },
     {
-      "stage": "Draw recording",
+      "stage": "Draw recording and execution",
       "state": "done",
-      "evidence": "42,721 SetPipelineState and 42,722 DrawInstanced recorded per 150 s boot"
-    },
-    {
-      "stage": "Draw execution",
-      "state": "in progress",
-      "evidence": "every draw-carrying submit is refused on an unrebased title VA; registering the placed-buffer stand-in under its console VA makes the draws execute and TDRs the GPU, because translated shaders compute host_address = heap_base + console_va (docs/replay_resolution.md)"
+      "evidence": "42,722 draws recorded and executed per 150 s run with 0 refused submissions after the title's page VAs were put into the GPU address space; page content for buffers is pulled (273 MiB per 300 s)"
     },
     {
       "stage": "Presentation",
-      "state": "in progress",
-      "evidence": "the title writes a null resource into its own display-surface record every frame, so present calls name nothing; the presentation core is prepared for wiring (docs/display_path.md)"
+      "state": "done",
+      "evidence": "the runtime's own window is up and presents 33,275 frames per 300 s run with 0 failed present calls"
     },
     {
-      "stage": "World rendering",
-      "state": "not reached",
-      "evidence": "no draw-carrying submit executes yet, so nothing can be drawn"
+      "stage": "Frame content",
+      "state": "in progress",
+      "evidence": "the presented 4K display resource is written by the frame's draws but reads back uniformly black; the pipeline stand-ins and the copy path are falsified, and the remaining measured gaps are the texture-data path (CPU-built texture bytes never reach the GPU image) and the streamed-block consumer"
     }
   ],
   "counts": [
     {
-      "what": "Retail boot result",
-      "value": "ALIVE the full timeout, no exception"
+      "what": "Boot result",
+      "value": "ALIVE beyond 300 s, no exception"
     },
     {
-      "what": "Graphics pipelines built from slot-57 records",
-      "value": "10,241 of 10,241 (0 refusals)"
+      "what": "Graphics pipelines built from records",
+      "value": "10,241 of 10,241 (0 refusals) + 41,545 derived"
     },
     {
-      "what": "Draws recorded per 150 s run",
-      "value": "42,722 DrawInstanced / 42,721 SetPipelineState"
+      "what": "Draws recorded and executed per 150 s run",
+      "value": "42,722"
     },
     {
-      "what": "Frame submits per 150 s run",
-      "value": "43,755 ok / 43,750 refused (one per draw)"
+      "what": "Frames presented per 300 s run",
+      "value": "33,275 (0 failed)"
     },
     {
-      "what": "Close calls per 150 s run",
-      "value": "88,128 ok / 0 failed"
+      "what": "Streamed data",
+      "value": "4,096 requests / 256 MiB at 131-144 MiB/s, all status S_OK"
     },
     {
-      "what": "Translated shader entries loaded",
-      "value": "27,890"
-    },
-    {
-      "what": "Draw-execution measurement",
-      "value": "draws execute with the console-VA registration, then GPU TDR"
+      "what": "Frame content",
+      "value": "the presented display resource reads back uniformly black"
     }
   ],
   "frontier": {
-    "stop": "none - the title runs, records and submits; every draw-carrying submit is refused on an unrebased title VA",
-    "summary": "the title boots, runs, records frames, builds all 10,241 graphics pipelines and records 42,722 draws per 150 s run. The open frontier is the GPU address space: draws bind vertex buffers by the title's two-terabyte page VAs, and making one execute (by registering the placed-buffer stand-in under its console VA) TDRs the GPU because translated shaders compute host_address = heap_base + console_va - the page VAs must be put into the single GPU address space. Presentation is separately blocked on the title writing a null display surface.",
-    "detail_doc": "docs/replay_resolution.md"
+    "stop": "no stop - the title runs, draws and presents; the presented frame is still black",
+    "summary": "the title boots, runs past 300 s, records and executes its draws with 0 refused submissions and presents 33,275 frames to the runtime's own window. The presented 4K display resource is proven writable (a write control reads back exactly) and the frame's draws target it, but its own output reads back uniformly black. The fixed-function stand-ins and the copy path are falsified; the measured remaining gaps are the texture-data path (the title's CPU-built texture bytes do not reach the GPU image) and the unnamed consumer of the streamed blocks.",
+    "detail_doc": "docs/page_content.md"
   },
   "next": [
-    "put the title's page VAs into the GPU address space (arena range at creation + VA rebasing) so a draw executes without a TDR",
-    "import the title's placed pages (their writes are not visible to the GPU today)",
-    "name the creator of the null display surfaces and give them a real resource",
-    "fix console device slot 55 (forwarded to PC CreateReservedResource1; 41,545 failures per 120 s)",
-    "decode the slot-57 fixed-function state blob (rasterizer/blend/depth/topology/sample and attachments are stand-ins)",
-    "wire PresentX once the present names a real resource"
+    "make a title-placed texture's GPU image read the title's pages, so the CPU-built texture bytes the XG path writes become visible content",
+    "name the consumer of the streamed 64 KiB blocks (caller-RVA logging on the device entry points)",
+    "decode the texture-layout slots that still refuse (GetResourceLayout record, tile list)",
+    "decode the serialized fixed-function state blob (behavioural probes) so the pipeline state is measured, not a stand-in"
   ],
   "links": [
     {

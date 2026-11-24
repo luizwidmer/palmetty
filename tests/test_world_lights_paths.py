@@ -211,8 +211,8 @@ def junction_resource(node_key, entrance_keys, phases):
     return r.build()
 
 
-def write_rpf(path, resources):
-    """An RPF9-like file: '9FPR' header with the data start at +4, then 16-aligned zlib streams."""
+def write_arc(path, resources):
+    """An ARC9-like file: '9FPR' header with the data start at +4, then 16-aligned zlib streams."""
     out = bytearray(b"9FPR" + struct.pack("<I", 0x40))
     out.extend(bytes(0x40 - len(out)))
     for data in resources:
@@ -361,8 +361,8 @@ class GraphTest(unittest.TestCase):
 class ScanTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.rpf = os.path.join(self.tmp.name, "levels.rpf")
-        write_rpf(self.rpf, [light_resource(), map_resource(), node_resource(GRAPH_NODES),
+        self.arc = os.path.join(self.tmp.name, "levels.arc")
+        write_arc(self.arc, [light_resource(), map_resource(), node_resource(GRAPH_NODES),
                              link_resource(GRAPH_LINKS), junction_resource(100, [101], [5.0])])
         self.entities = os.path.join(self.tmp.name, "entities.jsonl")
         with open(self.entities, "w", encoding="utf-8", newline="\n") as f:
@@ -374,17 +374,17 @@ class ScanTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_a_truncated_rpf9_header_is_one_error_line(self) -> None:
+    def test_a_truncated_arc9_header_is_one_error_line(self) -> None:
         # Before: scan() unpacked the data-start word from an unchecked 8-byte head, so a 5-byte "9FPR" file
         # died in a struct.error traceback. A truncated header is a usage error: one ERROR line, exit 2.
-        short = os.path.join(self.tmp.name, "short.rpf")
+        short = os.path.join(self.tmp.name, "short.arc")
         with open(short, "wb") as f:
             f.write(b"9FPR\x01")
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             rc = T.main([short])
         self.assertEqual(rc, 2)
-        self.assertIn(f"ERROR: {short}: the RPF9 header is 5 bytes, the format needs 8", err.getvalue())
+        self.assertIn(f"ERROR: {short}: the ARC9 header is 5 bytes, the format needs 8", err.getvalue())
         self.assertNotIn("Traceback", err.getvalue())
         self.assertNotIn("struct.error", err.getvalue())
 
@@ -395,7 +395,7 @@ class ScanTest(unittest.TestCase):
         os.makedirs(target)
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            rc = T.main([self.rpf, "--entities", self.entities, "--out", target])
+            rc = T.main([self.arc, "--entities", self.entities, "--out", target])
         self.assertEqual(rc, 2)
         self.assertIn("ERROR: cannot write", err.getvalue())
         self.assertNotIn("Traceback", err.getvalue())
@@ -403,8 +403,8 @@ class ScanTest(unittest.TestCase):
         self.assertNotIn("PermissionError", err.getvalue())
 
     def test_lights_out_uses_posn_when_position120_is_absent(self) -> None:
-        archive = os.path.join(self.tmp.name, "posn-only.rpf")
-        write_rpf(archive, [light_resource(posn_only=True), map_resource(posn_only=True)])
+        archive = os.path.join(self.tmp.name, "posn-only.arc")
+        write_arc(archive, [light_resource(posn_only=True), map_resource(posn_only=True)])
         output = os.path.join(self.tmp.name, "posn-only.jsonl")
         summary = os.path.join(self.tmp.name, "posn-only-summary.json")
         with contextlib.redirect_stdout(io.StringIO()):
@@ -418,7 +418,7 @@ class ScanTest(unittest.TestCase):
                          [[0.0, 0.0, 0.0], [0.0, 0.1, 0.0], [50.0, 0.0, 0.0], [50.0, 0.1, 0.0]])
 
     def test_scan_and_summary(self):
-        total = T.scan(self.rpf)
+        total = T.scan(self.arc)
         summary = T.summarize(total, self.entities)
         self.assertEqual(summary["light_resources"], 2)
         self.assertEqual(summary["lights"]["lights"], 3)
@@ -431,7 +431,7 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(summary["graph_resources"], {"junctions": 1, "links": 1, "nodes": 1})
 
     def test_duplicate_light_definitions_compare_values_not_just_counts(self):
-        total = T.scan(self.rpf)
+        total = T.scan(self.arc)
         total["archetype_lights"] = {
             1: [[{"posn": [0, 1, 0]}], [{"posn": [0, 1, 0]}]],
             2: [[{"posn": [0, 1, 0]}], [{"posn": [1, 0, 0]}]],
@@ -443,8 +443,8 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(summary["archetype_light_definitions_differ"], 2)
 
     def test_jobs_give_the_same_summary(self):
-        one = T.summarize(T.scan(self.rpf, jobs=1))
-        two = T.summarize(T.scan(self.rpf, jobs=2))
+        one = T.summarize(T.scan(self.arc, jobs=1))
+        two = T.summarize(T.scan(self.arc, jobs=2))
         self.assertEqual(one, two)
 
     def test_cli_rejects_negative_start_before_scanning(self):
@@ -454,7 +454,7 @@ class ScanTest(unittest.TestCase):
                 err = io.StringIO()
                 with mock.patch.object(T, "scan", side_effect=AssertionError("unexpected scan")) as scan, \
                         contextlib.redirect_stderr(err):
-                    rc = T.main([self.rpf, f"--start={start}", "--out", out])
+                    rc = T.main([self.arc, f"--start={start}", "--out", out])
                 scan.assert_not_called()
                 self.assertEqual(rc, 2)
                 self.assertIn("--start must be non-negative", err.getvalue())
@@ -465,7 +465,7 @@ class ScanTest(unittest.TestCase):
         alias = os.path.join(self.tmp.name, ".", "lights.json")
         err = io.StringIO()
         with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
-            T.main([self.rpf, "--out", out, "--lights-out", alias])
+            T.main([self.arc, "--out", out, "--lights-out", alias])
         self.assertEqual(cm.exception.code, 2)
         self.assertIn("--out and --lights-out must use different paths", err.getvalue())
         self.assertFalse(os.path.exists(out))
@@ -486,7 +486,7 @@ class ScanTest(unittest.TestCase):
                 mock.patch.object(T, "scan", side_effect=AssertionError("scan started before rejecting the alias")) as scan, \
                 contextlib.redirect_stderr(err), \
                 self.assertRaises(SystemExit) as cm:
-            T.main([self.rpf, "--out", out, "--lights-out", alias])
+            T.main([self.arc, "--out", out, "--lights-out", alias])
         scan.assert_not_called()
         self.assertEqual(cm.exception.code, 2)
         self.assertIn("--out and --lights-out must use different paths", err.getvalue())
@@ -496,14 +496,14 @@ class ScanTest(unittest.TestCase):
         out = os.path.join(self.tmp.name, "summary.json")
         lights = os.path.join(self.tmp.name, "lights.jsonl")
         with contextlib.redirect_stdout(io.StringIO()):
-            rc = T.main([self.rpf, "--out", out, "--entities", self.entities, "--lights-out", lights])
+            rc = T.main([self.arc, "--out", out, "--entities", self.entities, "--lights-out", lights])
         self.assertEqual(rc, 0)
         with open(out, encoding="utf-8") as f:
             summary = json.load(f)
         limited = os.path.join(self.tmp.name, "limited.json")
         limited_lights = os.path.join(self.tmp.name, "limited.jsonl")
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(T.main([self.rpf, "--start", "0", "--limit", "0x1000", "--out", limited,
+            self.assertEqual(T.main([self.arc, "--start", "0", "--limit", "0x1000", "--out", limited,
                                      "--entities", self.entities, "--lights-out", limited_lights]), 0)
         with open(limited, encoding="utf-8") as f:
             self.assertEqual(json.load(f), summary)
@@ -516,31 +516,31 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(xs, [0.0, 0.0, 50.0, 50.0])
 
     def test_cli_rejects_report_aliasing_an_input(self):
-        with open(self.rpf, "rb") as f:
-            rpf_bytes = f.read()
+        with open(self.arc, "rb") as f:
+            arc_bytes = f.read()
         with open(self.entities, "rb") as f:
             entities_bytes = f.read()
         cases = [
-            (["--out", self.rpf], "--out must use a different path than archive"),
+            (["--out", self.arc], "--out must use a different path than archive"),
             (["--out", self.entities], "--out must use a different path than --entities"),
-            (["--lights-out", self.rpf], "--lights-out must use a different path than archive"),
+            (["--lights-out", self.arc], "--lights-out must use a different path than archive"),
             (["--lights-out", self.entities], "--lights-out must use a different path than --entities"),
         ]
         for args, msg in cases:
             err = io.StringIO()
             with mock.patch.object(T, "scan", side_effect=AssertionError("scan started before rejecting the alias")) as scan, \
                     contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
-                T.main([self.rpf, "--entities", self.entities] + args)
+                T.main([self.arc, "--entities", self.entities] + args)
             scan.assert_not_called()
             self.assertEqual(cm.exception.code, 2)
             self.assertIn(msg, err.getvalue())
-        with open(self.rpf, "rb") as f:
-            self.assertEqual(f.read(), rpf_bytes)
+        with open(self.arc, "rb") as f:
+            self.assertEqual(f.read(), arc_bytes)
         with open(self.entities, "rb") as f:
             self.assertEqual(f.read(), entities_bytes)
 
     def test_light_export_preserves_zero_entity_scale(self) -> None:
-        write_rpf(self.rpf, [light_resource(), map_resource(scale_xy=0.0, scale_z=0.0)])
+        write_arc(self.arc, [light_resource(), map_resource(scale_xy=0.0, scale_z=0.0)])
         lights = os.path.join(self.tmp.name, "zero-scale.jsonl")
         with open(self.entities, "w", encoding="utf-8", newline="\n") as f:
             for x, scales in ((10, {"scale_xy": 0.0, "scale_z": 0.0}), (20, {})):
@@ -548,7 +548,7 @@ class ScanTest(unittest.TestCase):
                                     "rotation": [0, 0, 0, 1], **scales}) + "\n")
 
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(T.main([self.rpf, "--entities", self.entities, "--lights-out", lights]), 0)
+            self.assertEqual(T.main([self.arc, "--entities", self.entities, "--lights-out", lights]), 0)
         with open(lights, encoding="utf-8") as f:
             rows = [json.loads(line) for line in f]
 
@@ -569,7 +569,7 @@ class ScanTest(unittest.TestCase):
             f.write("{not json\n")
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            rc = T.main([self.rpf, "--entities", bad, "--lights-out", lights])
+            rc = T.main([self.arc, "--entities", bad, "--lights-out", lights])
         self.assertEqual(rc, 2)
         with open(lights, encoding="utf-8") as f:
             self.assertEqual(f.read(), '{"old": true}\n')
@@ -584,7 +584,7 @@ class ScanTest(unittest.TestCase):
         os.makedirs(lights)
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            rc = T.main([self.rpf, "--entities", self.entities, "--lights-out", lights])
+            rc = T.main([self.arc, "--entities", self.entities, "--lights-out", lights])
         self.assertEqual(rc, 2)
         self.assertFalse(os.path.exists(lights + ".partial"), "a failed replace left its staged report behind")
         self.assertEqual(len(err.getvalue().strip().splitlines()), 1, err.getvalue())
@@ -593,11 +593,11 @@ class ScanTest(unittest.TestCase):
     def test_bad_input_is_one_line(self):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            self.assertEqual(T.main([os.path.join(self.tmp.name, "missing.rpf")]), 2)
-            self.assertEqual(T.main([self.rpf, "--jobs", "0"]), 2)
-            self.assertEqual(T.main([self.rpf, "--entities", os.path.join(self.tmp.name, "none.jsonl")]), 2)
-            self.assertEqual(T.main([self.rpf, "--limit", "0"]), 2)
-            self.assertEqual(T.main([self.rpf, "--limit", "-1"]), 2)
+            self.assertEqual(T.main([os.path.join(self.tmp.name, "missing.arc")]), 2)
+            self.assertEqual(T.main([self.arc, "--jobs", "0"]), 2)
+            self.assertEqual(T.main([self.arc, "--entities", os.path.join(self.tmp.name, "none.jsonl")]), 2)
+            self.assertEqual(T.main([self.arc, "--limit", "0"]), 2)
+            self.assertEqual(T.main([self.arc, "--limit", "-1"]), 2)
         lines = err.getvalue().strip().splitlines()
         self.assertEqual(len(lines), 5)
         self.assertEqual(lines[3], "ERROR: --limit must be at least 1")
@@ -631,7 +631,7 @@ class ScanTest(unittest.TestCase):
                 with mock.patch.object(T, "scan",
                                        side_effect=AssertionError("scan started before refusing the entities")
                                        ) as scan, contextlib.redirect_stderr(err):
-                    self.assertEqual(T.main([self.rpf, "--entities", ent]), 2)
+                    self.assertEqual(T.main([self.arc, "--entities", ent]), 2)
                 scan.assert_not_called()
                 lines = err.getvalue().strip().splitlines()
                 self.assertEqual(len(lines), 1)
@@ -646,7 +646,7 @@ class ScanTest(unittest.TestCase):
         with mock.patch.object(T, "scan",
                                side_effect=AssertionError("scan started before refusing the entities")) as scan, \
                 contextlib.redirect_stderr(err):
-            self.assertEqual(T.main([self.rpf, "--entities", ent]), 2)
+            self.assertEqual(T.main([self.arc, "--entities", ent]), 2)
         scan.assert_not_called()
         self.assertEqual(err.getvalue().strip().splitlines(), ["ERROR: %s: not UTF-8 text" % ent])
 
@@ -659,7 +659,7 @@ class ScanTest(unittest.TestCase):
         lights = os.path.join(self.tmp.name, "never.jsonl")
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            self.assertEqual(T.main([self.rpf, "--out", out, "--entities", ent, "--lights-out", lights]), 2)
+            self.assertEqual(T.main([self.arc, "--out", out, "--entities", ent, "--lights-out", lights]), 2)
         self.assertIn("archetype is not a hex hash", err.getvalue())
         self.assertFalse(os.path.exists(lights))
         self.assertFalse(os.path.exists(out))
@@ -672,7 +672,7 @@ class ScanTest(unittest.TestCase):
                                 "scale_xy": None, "scale_z": None}) + "\n")
         out = os.path.join(self.tmp.name, "nulls.json")
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(T.main([self.rpf, "--out", out, "--entities", ent]), 0)
+            self.assertEqual(T.main([self.arc, "--out", out, "--entities", ent]), 0)
         with open(out, encoding="utf-8") as f:
             summary = json.load(f)
         self.assertEqual(summary["placement"]["entities"], 1)

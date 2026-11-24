@@ -83,19 +83,19 @@ int main() {
         expect(s.find("AVX, OSXSAVE") != std::string::npos, "the message names what is missing");
         expect(s.find("-cpu host") != std::string::npos, "the message suggests passing the host CPU through");
         expect(s.find("ROSETTA_ADVERTISE_AVX=1") != std::string::npos, "the message names the Rosetta variable");
-        expect(s.find("LEONIDA_SKIP_CPU_CHECK=1") != std::string::npos, "the message names the skip variable");
+        expect(s.find("PALMETTO_SKIP_CPU_CHECK=1") != std::string::npos, "the message names the skip variable");
     }
-    // LEONIDA_SKIP_CPU_CHECK: only the exact value 1 skips.
+    // PALMETTO_SKIP_CPU_CHECK: only the exact value 1 skips.
     {
         const struct {
             const char* value;  // nullptr: unset
             bool skipped;
         } cases[] = {{nullptr, false}, {"1", true}, {"0", false}, {"10", false}, {"", false}, {"1234567", false}};
         for (const auto& c : cases) {
-            SetEnvironmentVariableA("LEONIDA_SKIP_CPU_CHECK", c.value);
-            expect(check_skipped() == c.skipped, c.value ? c.value : "LEONIDA_SKIP_CPU_CHECK unset");
+            SetEnvironmentVariableA("PALMETTO_SKIP_CPU_CHECK", c.value);
+            expect(check_skipped() == c.skipped, c.value ? c.value : "PALMETTO_SKIP_CPU_CHECK unset");
         }
-        SetEnvironmentVariableA("LEONIDA_SKIP_CPU_CHECK", nullptr);
+        SetEnvironmentVariableA("PALMETTO_SKIP_CPU_CHECK", nullptr);
     }
     // The real host: whatever it reports, the call itself must not fault (OSXSAVE gates XGETBV).
     std::printf("host: %zu missing feature(s)\n", missing_host_features().size());

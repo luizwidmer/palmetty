@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Decode and verify navmesh +0x88 adjacent-polygon edges and +0xA8/+0xB0 special links.
 
-Reads a retail RPF9 navmeshes.rpf archive (or a directory of carved .bin streams)
+Reads a retail ARC9 navmeshes.arc archive (or a directory of carved .bin streams)
 in-place and validates the 12-byte adjacent-polygon edge records (+0x88, count u32@0x90),
 the 32-byte special-link records (+0xA8, count u32@0xD4), the u16 special-link index
 table (+0xB0, count u32@0xD8), and the polygon +0x20 special-link prefix-sum chain
@@ -560,8 +560,8 @@ def scan(path, start=0, limit=None, *, reciprocity=False, endpoint_agreement=Fal
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("input", help="Path to navmeshes.rpf or a directory of carved .bin streams")
-    ap.add_argument("--start", type=int, default=0, help="Start byte offset inside an RPF9 archive")
+    ap.add_argument("input", help="Path to navmeshes.arc or a directory of carved .bin streams")
+    ap.add_argument("--start", type=int, default=0, help="Start byte offset inside an ARC9 archive")
     ap.add_argument("--limit", type=int, default=None, help="Maximum byte span to scan")
     ap.add_argument("--out", default=None, help="Optional JSON output path")
     ap.add_argument("--quiet", action="store_true", help="Suppress stdout summary")
@@ -585,7 +585,7 @@ def main(argv=None):
         sys.stderr.write(f"error: input path not found: {args.input}\n")
         return 2
     if os.path.isdir(args.input) and (args.start != 0 or args.limit is not None):
-        sys.stderr.write("error: --start and --limit only apply to RPF9 archive files\n")
+        sys.stderr.write("error: --start and --limit only apply to ARC9 archive files\n")
         return 2
     if args.out is not None:
         if os.path.isdir(args.out):

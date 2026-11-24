@@ -158,12 +158,12 @@ boot says exactly which words (and which element positions) remain unmapped.
   element at 16 bytes builds, one at 12 refuses at `aligned_byte_offset`), and every refusal above.
 * `runtime/test/xs_proxy_mock_test.cpp`: the slot-57 element case now builds the measured element form with an
   unmeasured format word 7 and expects the same `E_NOTIMPL` refusal, so the branch's contract is unchanged.
-* Gates: `_setup\build_gta6rt.cmd` -> `GTA6RT_OK`; `_setup\build_tests.cmd` -> `TESTS_BUILT`;
+* Gates: `_setup\build_palmetto.cmd` -> `PALMETTO_OK`; `_setup\build_tests.cmd` -> `TESTS_BUILT`;
   `graphics_record_test`, `graphics_pso_test`, `xs_proxy_mock_test` and `unimplemented_policy_test` pass.
 
 ## 6. Boot measurement, before and after
 
-One boot, retail image, shader corpus, Vulkan backend, `LEONIDA_SKIP_INT3=1`, `LEONIDA_SEED_GLOBAL=75DF268:D8`, 150 s
+One boot, retail image, shader corpus, Vulkan backend, `PALMETTO_SKIP_INT3=1`, `PALMETTO_SEED_GLOBAL=75DF268:D8`, 150 s
 timeout, a boot runs to the timeout; harness `tools/boot_report.py`, profile `_setup/profile_boot.py`. The "before"
 column is the slot-57 wiring measurement (`docs/slot57_wiring.md` section 2, the same tree before this decode).
 

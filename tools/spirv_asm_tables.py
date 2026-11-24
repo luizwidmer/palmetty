@@ -47,7 +47,7 @@ INSTRUCTIONS = {
     'OpArbitraryFloatExpm1INTEL': (5867, True, True, (('IdRef', ''), ('LiteralInteger', ''), ('LiteralInteger', ''), ('LiteralInteger', ''), ('LiteralInteger', ''), ('LiteralInteger', ''))),
     'OpArbitraryFloatGEALTERA': (5851, True, True, (('IdRef', ''), ('LiteralInteger', ''), ('IdRef', ''), ('LiteralInteger', ''))),
     'OpArbitraryFloatGEINTEL': (5851, True, True, (('IdRef', ''), ('LiteralInteger', ''), ('IdRef', ''), ('LiteralInteger', ''))),
-    'OpArbitraryFloatGTALTERA': (5850, True, True, (('IdRef', ''), ('LiteralInteger', ''), ('IdRef', ''), ('LiteralInteger', ''))),
+    'OpArbitraryFloatTARGETLTERA': (5850, True, True, (('IdRef', ''), ('LiteralInteger', ''), ('IdRef', ''), ('LiteralInteger', ''))),
     'OpArbitraryFloatGTINTEL': (5850, True, True, (('IdRef', ''), ('LiteralInteger', ''), ('IdRef', ''), ('LiteralInteger', ''))),
     'OpArbitraryFloatHypotALTERA': (5858, True, True, (('IdRef', ''), ('LiteralInteger', ''), ('IdRef', ''), ('LiteralInteger', ''), ('LiteralInteger', ''), ('LiteralInteger', ''), ('LiteralInteger', ''), ('LiteralInteger', ''))),
     'OpArbitraryFloatHypotINTEL': (5858, True, True, (('IdRef', ''), ('LiteralInteger', ''), ('IdRef', ''), ('LiteralInteger', ''), ('LiteralInteger', ''), ('LiteralInteger', ''), ('LiteralInteger', ''), ('LiteralInteger', ''))),

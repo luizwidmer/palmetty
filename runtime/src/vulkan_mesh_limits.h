@@ -13,7 +13,7 @@
 #include <cstdio>
 #include <string>
 
-namespace leonida {
+namespace palmetto {
 
 // Empty when the mesh entry fits the device's mesh-shader limits, else why not. `limits` is
 // VkPhysicalDeviceMeshShaderPropertiesEXT as the device reports it, all zeros when it could not be asked.
@@ -51,4 +51,4 @@ inline std::string mesh_limit_refusal(const ShaderEntry& entry, const VkPhysical
     return {};
 }
 
-}  // namespace leonida
+}  // namespace palmetto

@@ -18,7 +18,7 @@ class CarveAllGamePathTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             game, out = Path(tmp, "game"), Path(tmp, "out")
             game.mkdir()
-            (game / "sample.rpf").write_bytes(b"x")
+            (game / "sample.arc").write_bytes(b"x")
             cached = out / "sample"
             cached.mkdir(parents=True)
             index = cached / "index.json"
@@ -49,7 +49,7 @@ class CarveAllGamePathTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             game, out = Path(tmp, "game"), Path(tmp, "out")
             game.mkdir()
-            (game / "empty.rpf").write_bytes(b"x")
+            (game / "empty.arc").write_bytes(b"x")
             cached = out / "empty"
             cached.mkdir(parents=True)
             summary = {key: 0 for key in INDEX["summary"]}
@@ -60,7 +60,7 @@ class CarveAllGamePathTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             row = json.loads((out / "coverage.json").read_text(encoding="utf-8-sig"))
-            self.assertEqual(row, {"archive": "empty.rpf", "files": 0, "bink2": 0, "span": 0,
+            self.assertEqual(row, {"archive": "empty.arc", "files": 0, "bink2": 0, "span": 0,
                                    "readable": 0, "unread": 0, "inflated": 0})
 
     def test_inconsistent_cached_summary_does_not_replace_coverage(self):
@@ -78,7 +78,7 @@ class CarveAllGamePathTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             game, out = Path(tmp, "game"), Path(tmp, "out")
             game.mkdir()
-            (game / "sample.rpf").write_bytes(b"x")
+            (game / "sample.arc").write_bytes(b"x")
             cache = out / "sample"
             cache.mkdir(parents=True)
             index, coverage = cache / "index.json", out / "coverage.json"
@@ -108,7 +108,7 @@ class CarveAllGamePathTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             game, out = Path(tmp, "game"), Path(tmp, "out")
             game.mkdir()
-            (game / "sample.rpf").write_bytes(b"x")
+            (game / "sample.arc").write_bytes(b"x")
             cache = out / "sample"
             cache.mkdir(parents=True)
             for label, summary in cases.items():
@@ -133,8 +133,8 @@ class CarveAllGamePathTest(unittest.TestCase):
             game, out, tools = root / "game", root / "out", root / "tools"
             for folder in (game, out, tools):
                 folder.mkdir()
-            (game / "first.rpf").write_bytes(b"x")
-            (game / "second.rpf").write_bytes(b"xx")
+            (game / "first.arc").write_bytes(b"x")
+            (game / "second.arc").write_bytes(b"xx")
             (tools / "python.cmd").write_bytes(b"@exit /b 7\r\n")
             coverage = out / "coverage.json"
             coverage.write_bytes(b"[]\n")
@@ -145,16 +145,16 @@ class CarveAllGamePathTest(unittest.TestCase):
                 capture_output=True, text=True, timeout=30,
             )
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("Carving first.rpf failed (exit 7)", result.stderr)
-            self.assertNotIn("second.rpf", result.stdout + result.stderr)
+            self.assertIn("Carving first.arc failed (exit 7)", result.stderr)
+            self.assertNotIn("second.arc", result.stdout + result.stderr)
             self.assertEqual(coverage.read_bytes(), b"[]\n")
 
     def test_relative_and_trailing_separator_game_paths_find_existing_carves(self):
         with tempfile.TemporaryDirectory() as tmp:
             game, out = Path(tmp, "game"), Path(tmp, "out")
             (game / "pack" / "p1").mkdir(parents=True)
-            (game / "common.rpf").write_bytes(b"x")
-            (game / "pack" / "p1" / "p1.rpf").write_bytes(b"xy")
+            (game / "common.arc").write_bytes(b"x")
+            (game / "pack" / "p1" / "p1.arc").write_bytes(b"xy")
             # Both archives are already carved, so no carve should start.
             for name in ("common", "pack_p1_p1"):
                 (out / name).mkdir(parents=True)
@@ -172,7 +172,7 @@ class CarveAllGamePathTest(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertNotIn("carving", result.stdout)
                     rows = json.loads((out / "coverage.json").read_text(encoding="utf-8-sig"))
-                    self.assertEqual([r["archive"] for r in rows], ["common.rpf", "pack\\p1\\p1.rpf"])
+                    self.assertEqual([r["archive"] for r in rows], ["common.arc", "pack\\p1\\p1.arc"])
                     self.assertEqual(sorted(p.name for p in out.iterdir()),
                                      ["common", "coverage.json", "pack_p1_p1"])
 
@@ -184,8 +184,8 @@ class CarveAllGamePathTest(unittest.TestCase):
             base = Path(tmp, "LongDirectoryNameForCarveAllShortPath")
             game, out = base / "game", base / "out"
             (game / "pack" / "p1").mkdir(parents=True)
-            (game / "common.rpf").write_bytes(b"x")
-            (game / "pack" / "p1" / "p1.rpf").write_bytes(b"xy")
+            (game / "common.arc").write_bytes(b"x")
+            (game / "pack" / "p1" / "p1.arc").write_bytes(b"xy")
             for name in ("common", "pack_p1_p1"):
                 (out / name).mkdir(parents=True)
                 (out / name / "index.json").write_text(json.dumps(INDEX), encoding="utf-8")
@@ -204,14 +204,14 @@ class CarveAllGamePathTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertNotIn("carving", result.stdout)
             rows = json.loads((out / "coverage.json").read_text(encoding="utf-8-sig"))
-            self.assertEqual([r["archive"] for r in rows], ["common.rpf", "pack\\p1\\p1.rpf"])
+            self.assertEqual([r["archive"] for r in rows], ["common.arc", "pack\\p1\\p1.arc"])
 
     def test_colliding_archive_names_do_not_share_a_cached_index(self):
         with tempfile.TemporaryDirectory() as tmp:
             game, out = Path(tmp, "game"), Path(tmp, "out")
             (game / "pack").mkdir(parents=True)
-            (game / "pack" / "scene.rpf").write_bytes(b"x")
-            (game / "PACK_scene.rpf").write_bytes(b"xx")
+            (game / "pack" / "scene.arc").write_bytes(b"x")
+            (game / "PACK_scene.arc").write_bytes(b"xx")
             cached = out / "pack_scene"
             cached.mkdir(parents=True)
             (cached / "index.json").write_text(json.dumps(INDEX), encoding="utf-8")
@@ -223,8 +223,8 @@ class CarveAllGamePathTest(unittest.TestCase):
                  "-Game", str(game), "-Out", str(out)], capture_output=True, text=True, timeout=30,
             )
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("pack\\scene.rpf", result.stderr)
-            self.assertIn("PACK_scene.rpf", result.stderr)
+            self.assertIn("pack\\scene.arc", result.stderr)
+            self.assertIn("PACK_scene.arc", result.stderr)
             self.assertNotIn("carving", result.stdout)
             self.assertEqual(coverage.read_bytes(), b"[]\n")
 

@@ -1,9 +1,9 @@
-// Bulk exporter around rpf9-explorer's Core (github.com/breadbbbb/rpf9-explorer).
+// Bulk exporter around arc9-explorer's Core (github.com/breadbbbb/arc9-explorer).
 // Local use only: writes OBJ/DDS/JSON from the user's own package. No keys, no TOC decryption.
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using RpfPreview.Core;
+using ArcPreview.Core;
 
 // Optional --jobs N anywhere among the args (default: every core). Stripped before mode/src/outdir.
 var argv = args.ToList();
@@ -30,9 +30,9 @@ if (argv.Count < 3) { Usage(); return 2; }
 if (!modes.Contains(argv[0])) { Console.Error.WriteLine($"unknown mode '{argv[0]}'"); Usage(); return 2; }
 string mode = argv[0], src = Path.GetFullPath(argv[1]), outRoot = Path.GetFullPath(argv[2]);
 // --start/--length scan one window of the file instead of the whole archive. A window is a raw slice of an
-// archive (`levels.rpf` cut at an offset), so it need not carry the file's header and it is not an
+// archive (`levels.arc` cut at an offset), so it need not carry the file's header and it is not an
 // ArchiveDocument: models and textures then read every resource from its own compression blocks
-// (tools/rpf9dump/Segments.cs). A window is how a multi-GiB archive is exported a piece at a time.
+// (tools/arc9dump/Segments.cs). A window is how a multi-GiB archive is exported a piece at a time.
 long scanStart = 0; long? scanLength = null;
 for (int i = 3; i < argv.Count; i += 2)
 {
@@ -162,8 +162,8 @@ else if (mode == "xma")
 else if (mode is "models" or "textures")
 {
     // Neither mode needs the archive document any more: the entries come from the index cache or from this run's
-    // scan, and every resource is read from its own compression blocks (tools/rpf9dump/Segments.cs). That is what
-    // lets a raw slice of an archive - a --start/--length window, or a file cut out of levels.rpf - be exported at
+    // scan, and every resource is read from its own compression blocks (tools/arc9dump/Segments.cs). That is what
+    // lets a raw slice of an archive - a --start/--length window, or a file cut out of levels.arc - be exported at
     // all: a slice has no 9FPR header, so there is no document to open.
     List<ArchiveEntry> list;
     int? candidates;
@@ -179,7 +179,7 @@ else if (mode is "models" or "textures")
     {
         byte[] header; using (var f = File.OpenRead(src)) { header = new byte[(int)Math.Min(64, length)]; f.ReadExactly(header); }
         var cached = RecoveryIndexCache.Load(mode, src, length, header);
-        // A partial index (rpf9-explorer stopped or still indexing) would export only part of the archive: scan again.
+        // A partial index (arc9-explorer stopped or still indexing) would export only part of the archive: scan again.
         if (cached != null && !ScanCounts.IsFullScan(cached)) { Console.WriteLine($"  cached {mode} index is not marked as a full scan ({cached.Entries.Count:N0} entries), rescanning"); cached = null; }
         candidates = ScanCounts.Candidates(cached?.Coverage);
         if (cached == null)
@@ -212,8 +212,8 @@ else if (mode is "models" or "textures")
             if (percent != last) { last = percent; Console.WriteLine($"  scan {percent}%"); }
         });
         var found = mode == "models"
-            ? Rpf9ModelRecovery.FindCandidateOffsets(path, start, span, progress)
-            : Rpf9TextureRecovery.FindCandidateOffsets(path, start, span, progress);
+            ? Arc9ModelRecovery.FindCandidateOffsets(path, start, span, progress)
+            : Arc9TextureRecovery.FindCandidateOffsets(path, start, span, progress);
         Console.WriteLine($"  candidates {found.Count:N0} ({sw.Elapsed.TotalSeconds:0}s)");
         return found;
     }
@@ -226,7 +226,7 @@ else if (mode is "models" or "textures")
         int validated = 0, found = 0;
         Parallel.For(0, chunks.Length, par, i =>
         {
-            got[i] = mode == "models" ? Rpf9ModelRecovery.RecoverAtOffsets(path, fileLength, chunks[i]) : Rpf9TextureRecovery.RecoverAtOffsets(path, fileLength, chunks[i]);
+            got[i] = mode == "models" ? Arc9ModelRecovery.RecoverAtOffsets(path, fileLength, chunks[i]) : Arc9TextureRecovery.RecoverAtOffsets(path, fileLength, chunks[i]);
             Interlocked.Add(ref found, got[i].Count);
             int n = Interlocked.Add(ref validated, chunks[i].Length);
             if (n / 6400 != (n - chunks[i].Length) / 6400) Console.WriteLine($"  validated {n:N0}/{offsets.Count:N0} -> {Volatile.Read(ref found):N0} ({sw.Elapsed.TotalSeconds:0}s)");
@@ -235,7 +235,7 @@ else if (mode is "models" or "textures")
     }
     string sub = Path.Combine(outDir, mode); Directory.CreateDirectory(sub);
     // The manifest is streamed row by row: holding 150k rows (each capturing its decoded model through lazy
-    // projections) ran out of memory on levels.rpf. Written to a .partial file and renamed when complete.
+    // projections) ran out of memory on levels.arc. Written to a .partial file and renamed when complete.
     string manifestPath = Path.Combine(sub, "manifest.json"), partial = manifestPath + ".partial";
     using var mstream = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20);
     using var writer = new Utf8JsonWriter(mstream, new JsonWriterOptions { Indented = true });
@@ -409,7 +409,7 @@ static void WithdrawMarker(string path)
 
 static void Usage()
 {
-    Console.WriteLine("usage: rpf9dump <mode> <source> <outdir> [--jobs N] [--start BYTES] [--length BYTES]");
+    Console.WriteLine("usage: arc9dump <mode> <source> <outdir> [--jobs N] [--start BYTES] [--length BYTES]");
     Console.WriteLine("  ttpf      texture dictionaries and world texture pools as DDS");
     Console.WriteLine("  models    drawable models as OBJ, with their embedded textures");
     Console.WriteLine("  textures  texture dictionaries as DDS");

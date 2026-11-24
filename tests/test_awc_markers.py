@@ -199,7 +199,7 @@ class ScanTest(unittest.TestCase):
             self.assertEqual(f.read(), b"previous report\n")
 
     def test_archive_census(self):
-        report = awc_markers.scan(self.write("fake.rpf", self.archive()))
+        report = awc_markers.scan(self.write("fake.arc", self.archive()))
         self.assertEqual((report["banks"], report["streams"]), (3, 5))
         m, o = report["streamed_music"], report["other"]
         self.assertEqual((m["banks"], m["banks_with_chunk"], m["chunks"], m["events"]), (2, 1, 1, 5))
@@ -236,7 +236,7 @@ class ScanTest(unittest.TestCase):
 
     def test_a_bank_magic_across_the_search_window(self):
         bank = speech_bank(0x55, 48000, event(TICK, 1.0, 0))
-        report = awc_markers.scan(self.write("edge.rpf", b"\0" * (awc_markers.WINDOW - 2) + bank))
+        report = awc_markers.scan(self.write("edge.arc", b"\0" * (awc_markers.WINDOW - 2) + bank))
         self.assertEqual((report["banks"], report["other"]["events"]), (1, 1))
 
     def test_many_small_banks_are_read_about_once(self):

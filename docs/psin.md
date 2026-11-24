@@ -1,19 +1,19 @@
 # PSIN metadata containers
 
 PSIN is a small metadata container used by the game's data and script archives. It appears at the
-start of carved zlib streams in `data.rpf` and `script.rpf`; it is not a compiled script program and
+start of carved zlib streams in `data.arc` and `script.arc`; it is not a compiled script program and
 it is not a model, texture or audio resource. The archive table of contents is still encrypted, so
 the original names are unavailable; PSIN is identified by its own magic.
 
 ## Where it appears
 
-- `script.rpf` carve: **671 streams** start with `PSIN`. **670 are complete**; one is
+- `script.arc` carve: **671 streams** start with `PSIN`. **670 are complete**; one is
   the first 64 KiB of a larger record (its first-section offset points past the carved block).
-- `data.rpf` carve: **2,281 streams** start with `PSIN` (the same project's carve also reports 1,263
+- `data.arc` carve: **2,281 streams** start with `PSIN` (the same project's carve also reports 1,263
   `RBF0` and 3,132 resource pages). The project's existing `ArchiveReader`/`PsinMetadata` path
-  validates **1,045 complete PSIN records** in `data.rpf` and **1,012** in `script.rpf` after joining
+  validates **1,045 complete PSIN records** in `data.arc` and **1,012** in `script.arc` after joining
   adjacent 64 KiB blocks.
-- `common.rpf` has no PSIN. `anim.rpf`, `navmeshes.rpf` and the BVH archives have no PSIN at stream
+- `common.arc` has no PSIN. `anim.arc`, `navmeshes.arc` and the BVH archives have no PSIN at stream
   starts in the measured samples.
 
 ## Header
@@ -29,7 +29,7 @@ Every measured file begins with the same 16-byte header:
 
 `psin_index.py` reports +8 as `version` and +12 as `table_bytes`. They are the first row of the block table that
 starts at +8. The value 22 (`0x16`, a block of 64-bit integers) appears on 1,010 of the 18,640 PSIN streams, nearly
-all of them in `script.rpf`. On the other 17,630 the field holds a struct name hash or another type code.
+all of them in `script.arc`. On the other 17,630 the field holds a struct name hash or another type code.
 
 ## Sections
 
@@ -41,7 +41,7 @@ Sections start at the offset in the header and run to the end of the file. Each 
 | +4 | 4 | big-endian **total** size, including this 8-byte header |
 
 The next section starts at `offset + size`; the last section ends at EOF. A section with size 8 is
-empty. The measured tag counts over the 670 complete `script.rpf` records are:
+empty. The measured tag counts over the 670 complete `script.arc` records are:
 
 | Tag | Count | Measured payload |
 |---|---:|---|
@@ -54,7 +54,7 @@ empty. The measured tag counts over the 670 complete `script.rpf` records are:
 
 The `LSCH` sizes on the measured set are 472-552 bytes including the 8-byte header. `LRSC` is the
 link to the resource-page world: its payload begins `30 44 52 50` (`0DRP`), then a little-endian 122,
-then the page fields used by the generic RPF pager. `CHKS` carries the file size in big-endian and a
+then the page fields used by the generic ARC pager. `CHKS` carries the file size in big-endian and a
 32-bit hash; the tool reports the section, not a verified checksum.
 
 ## `LSCH` and `LENM`: the type schema
@@ -65,9 +65,9 @@ section carries strings.
 
 ### Corpus
 
-Measured over **every PSIN stream in every archive** of package 1.0.2.1. Each `.rpf` except `audio.rpf` (raw
-AWC, not zlib) was walked whole with the `rpf9_carve.py` stream walker; on `script.rpf` the PSIN-only walk gives
-byte-for-byte the same 1,012 streams as `rpf9_carve.py`. Archives with no PSIN stream: `common`, `shaders`,
+Measured over **every PSIN stream in every archive** of package 1.0.2.1. Each `.arc` except `audio.arc` (raw
+AWC, not zlib) was walked whole with the `arc9_carve.py` stream walker; on `script.arc` the PSIN-only walk gives
+byte-for-byte the same 1,012 streams as `arc9_carve.py`. Archives with no PSIN stream: `common`, `shaders`,
 `textures`, `movies`, `appdata0`, `core_bvh4`, `core_licenses_data`, `core_restofworld001`,
 `shared_minigame000_bvh4`, `story000_bvh4`.
 
@@ -185,7 +185,7 @@ The values follow the enum headers, each enum's values in a row:
 
 Names are the **case-sensitive joaat** (`world_names.joaat(text, case_sensitive=True)`), as for the engine
 member hashes in [world_names.md](world_names.md). Candidates: every identifier-like string in the inflated
-`data.rpf` and `script.rpf` streams (3,386,171 strings), against the 32,313 distinct hash values above:
+`data.arc` and `script.arc` streams (3,386,171 strings), against the 32,313 distinct hash values above:
 
 | Function | struct names | member names | enum names | enum value names | signatures |
 |---|---:|---:|---:|---:|---:|
@@ -224,11 +224,11 @@ Measured with `psin_index.py` over every complete container in five carved archi
 
 | Archive | `LSNS` sections | Empty | 16-byte records | Errors |
 |---|---:|---:|---:|---:|
-| `data.rpf` | 2,083 | 886 | 164,512 | 0 |
-| `script.rpf` | 1,009 | 0 | 56,382 | 0 |
-| `story000_script.rpf` | 2,118 | 0 | 285,674 | 0 |
-| `core_restofworld.rpf` | 5 | 0 | 605 | 0 |
-| `story000_restofworld.rpf` | 2 | 0 | 1,975 | 0 |
+| `data.arc` | 2,083 | 886 | 164,512 | 0 |
+| `script.arc` | 1,009 | 0 | 56,382 | 0 |
+| `story000_script.arc` | 2,118 | 0 | 285,674 | 0 |
+| `core_restofworld.arc` | 5 | 0 | 605 | 0 |
+| `story000_restofworld.arc` | 2 | 0 | 1,975 | 0 |
 | **Total** | **5,217** | **886** | **509,148** | **0** |
 
 Blocks by kind across these sections: `0x101` 4,200, `0x11c` 2,118, `0x207` 1,235, `0x10f` 26, `0x204` 14,
@@ -238,7 +238,7 @@ Blocks by kind across these sections: `0x101` 4,200, `0x11c` 2,118, `0x207` 1,23
 ### The records
 
 The record contents are opaque. A wider pass over 16,169 containers that have an `LSNS` block (the archives
-above plus `levels.rpf`, `story000.rpf`, `packs.rpf` and `anim.rpf`; 22,101 blocks, 1,957,739 records) measured:
+above plus `levels.arc`, `story000.arc`, `packs.arc` and `anim.arc`; 22,101 blocks, 1,957,739 records) measured:
 
 - **Uniform bytes.** 8.0 bits/byte over the pooled records, and no record byte position favours any value.
   (The per-section 5.2-8.0 bits/byte in [restofworld.md](restofworld.md) is the small-sample limit of short
@@ -263,9 +263,9 @@ established. Per the project rules, no decryption is attempted.
 
 ## `PMAP`, `PSCH`, `PSIG` and `STNS`: the PSO-style variant
 
-The 57 complete `PSIN` streams without `LSCH` (54 in `data.rpf`, 2 in `packs.rpf`, 1 in `anim.rpf`) replace
+The 57 complete `PSIN` streams without `LSCH` (54 in `data.arc`, 2 in `packs.arc`, 1 in `anim.arc`) replace
 `LSCH`/`LENM`/`LSNS`/`LRSC` with a big-endian PSO schema chain: `PMAP`, `PSCH`, `PSIG`, optional `STFN`/`STDN`, `STNS`
-and `CHKS`. Measured with `tools/psin_psch.py` over all **54** containers in `data.rpf` (`54/54` valid):
+and `CHKS`. Measured with `tools/psin_psch.py` over all **54** containers in `data.arc` (`54/54` valid):
 
 - **Header and instance region:** bytes `+0x08..+0x0F` hold `pppppppp` (`0x70` x 8) and instance data blocks sit at
   `+0x10..first_section` (in contrast to `LSCH` containers, which place the block table at `+8`).
@@ -281,7 +281,7 @@ and `CHKS`. Measured with `tools/psin_psch.py` over all **54** containers in `da
   value_count`, then `16`-byte values `{u32 hash, u32 0, i64be value}`). Every array member (`0x0d`, 226/226) and map
   member (`0x10`, 3/3 key/value pairs) points at `0x100` element descriptors inside its struct; all 185 enum members
   (`0x0e`) resolve locally, and 718 struct members (`0x0c`) hold `671` local hashes, `11` zero references, `33`
-  cross-file `data.rpf` references and `3` external references.
+  cross-file `data.arc` references and `3` external references.
 - **`PSIG` and `STNS`/`STDN`/`STFN`:** `PSIG` stores `entry_count` big-endian `u32` layout signatures (`83` distinct).
   `STNS` mirrors `LSNS` as a little-endian `u32 block_count` table of `(u32 kind, u32 bytes)` pairs and 16-byte-aligned
   records (`867` total across `54` blocks) padded with zeros to a 16-byte payload boundary
@@ -290,7 +290,7 @@ and `CHKS`. Measured with `tools/psin_psch.py` over all **54** containers in `da
   byte-for-byte.
 
 ```text
-python -I tools/psin_psch.py <file_or_carve_dir_or_rpf> [--carve-dir DIR] [--json FILE]
+python -I tools/psin_psch.py <file_or_carve_dir_or_arc> [--carve-dir DIR] [--json FILE]
 ```
 
 `tests/test_psin_psch.py` builds synthetic `PMAP`/`PSCH`/`PSIG`/`STDN`/`STNS` containers and tests block validation,
@@ -418,26 +418,26 @@ placement maps:
 | `0x4f` (u64) | low 64 bits of MurmurHash3 x64 128, seed 0, over the name's bytes |
 
 `tools/psin_names.py` walks every container with `psin_data.py`, collects each hash value with the struct and member
-that hold it, and looks it up in a dictionary of names you already have: `rpf9_names.py` JSON (the `.#dr`/`.#ft`/`.#dd`
+that hold it, and looks it up in a dictionary of names you already have: `arc9_names.py` JSON (the `.#dr`/`.#ft`/`.#dd`
 suffix dropped) or plain name lists. Each run also hashes every name with `#zq` appended, through the same rules. Those
 names cannot be right, so their matches show how many real matches chance alone would give.
 
 Measured on the 1.0.2.1 package (2026-11-22). The data was 18,640 `PSIN` streams carved whole from 11 archives, so the
-container counts differ slightly from those above. The dictionary was 341,954 distinct names from `rpf9_names.py` over
-the same archives with default options; 317,257 of them come from `levels.rpf`.
+container counts differ slightly from those above. The dictionary was 341,954 distinct names from `arc9_names.py` over
+the same archives with default options; 317,257 of them come from `levels.arc`.
 
 | Archive | Containers | With a resolved name | u32 resolved | u32 control | u64 resolved | u64 control |
 |---|---:|---:|---:|---:|---:|---:|
-| `data.rpf` | 2,200 | 116 | 9,939 | 52 | 28,905 | 0 |
-| `levels.rpf` | 6,951 | 957 | 7,310 | 51 | 34,309 | 0 |
-| `packs.rpf` | 543 | 335 | 2,755 | 2 | 10,190 | 0 |
-| `script.rpf` | 1,012 | 31 | 189 | 0 | 0 | 0 |
-| `navmeshes.rpf` | 21 | 1 | 95 | 0 | 209 | 0 |
-| `anim.rpf` | 10 | 1 | 3 | 0 | 0 | 0 |
-| `story000.rpf` | 5,316 | 2,648 | 403 | 25 | 90,612 | 0 |
-| `story000_script.rpf` | 2,270 | 1,264 | 19,894 | 169 | 23,612 | 0 |
-| `shared_minigame000.rpf` | 73 | 2 | 2 | 0 | 0 | 0 |
-| `core_restofworld.rpf`, `story000_restofworld.rpf` | 8 | 0 | 0 | 0 | 0 | 0 |
+| `data.arc` | 2,200 | 116 | 9,939 | 52 | 28,905 | 0 |
+| `levels.arc` | 6,951 | 957 | 7,310 | 51 | 34,309 | 0 |
+| `packs.arc` | 543 | 335 | 2,755 | 2 | 10,190 | 0 |
+| `script.arc` | 1,012 | 31 | 189 | 0 | 0 | 0 |
+| `navmeshes.arc` | 21 | 1 | 95 | 0 | 209 | 0 |
+| `anim.arc` | 10 | 1 | 3 | 0 | 0 | 0 |
+| `story000.arc` | 5,316 | 2,648 | 403 | 25 | 90,612 | 0 |
+| `story000_script.arc` | 2,270 | 1,264 | 19,894 | 169 | 23,612 | 0 |
+| `shared_minigame000.arc` | 73 | 2 | 2 | 0 | 0 | 0 |
+| `core_restofworld.arc`, `story000_restofworld.arc` | 8 | 0 | 0 | 0 | 0 | 0 |
 | **Total** | **18,404** | **5,355** | **40,590** | **299** | **187,837** | **0** |
 
 - **The u64 rule is general.** 187,837 of the 443,968 non-zero u64 hash values resolve, with no control match.
@@ -450,10 +450,10 @@ the same archives with default options; 317,257 of them come from `levels.rpf`.
 - **Coverage.** 5,355 of 18,404 containers (29%) reference at least one known resource, and 23,049 distinct names
   occur. Only 5,495 of the matches are in the placement fields that `world_names.py` already resolves.
 - The remaining values are not names in the dictionary. They may be names of other kinds (sounds, animations,
-  scenarios), or resources whose own name string `rpf9_names.py` does not find.
+  scenarios), or resources whose own name string `arc9_names.py` does not find.
 
 ```text
-python -I tools/psin_names.py <PSIN file or carve directory> --names <rpf9_names.json> [--names ...]
+python -I tools/psin_names.py <PSIN file or carve directory> --names <arc9_names.json> [--names ...]
                               [--json] [--fields N] [--refs OUT.tsv] [--limit N]
 ```
 
@@ -464,13 +464,13 @@ run takes about 50 s. `tests/test_psin_names.py` builds containers from invented
 
 #### Vehicle names in the navmesh PSIN map
 
-The version 256 PSIN at `navmeshes.rpf` offset `0x1749fe000` has a root map of type `0x73`. Its pointer
+The version 256 PSIN at `navmeshes.arc` offset `0x1749fe000` has a root map of type `0x73`. Its pointer
 resolves to an anonymous `0x100` block of 28,672 bytes. The schema gives a `0x4a` key at slot offset
 `+0x00` and a 48-byte struct value at `+0x08`, for a stride of 56 bytes. The map declares 512 slots and
 209 entries. Counting distinct nonzero keys gives 209.
 
 On the 1.0.2.1 package, compare the lower-case joaat hashes of `ModelName` and the nonempty
-`ModDefs/Item` names in the 32 `CVehiclePoints` documents in `common.rpf` with every occupied slot.
+`ModDefs/Item` names in the 32 `CVehiclePoints` documents in `common.arc` with every occupied slot.
 Of 31 distinct model names, 25 match the map key. Of 55 distinct part names, 20 match `0x4a` members
 in the value: 6 at slot `+0x18`, 2 at `+0x1c`, 4 at `+0x28`, and 8 at `+0x34`. Appending `#zq`
 to the model names gives zero key matches. All the original matches lie in the instance block before
@@ -534,11 +534,11 @@ A section that runs past the end of a truncated stream is shown as raw bytes. `t
 synthetic container, checks it with `psin_index.py` and `psin_data.block_table`, and when ImHex is installed compares
 the pattern's output with both.
 
-## Non-PSIN object-tree table in `script.rpf`
+## Non-PSIN object-tree table in `script.arc`
 
-Besides its 1,012 `PSIN` containers (1,015 streams, 3,477,872 inflated bytes), `script.rpf` contains one large non-`PSIN`
+Besides its 1,012 `PSIN` containers (1,015 streams, 3,477,872 inflated bytes), `script.arc` contains one large non-`PSIN`
 binary container carved at offset `0x53000` (`42` contiguous deflate streams: 41 x 65,536 + 15,408 = **2,702,384**
-inflated bytes / `0x293C30`, 461,333 stored bytes, 43.7% of `script.rpf`'s inflated output). It is not `PSIN`, `RBF0`
+inflated bytes / `0x293C30`, 461,333 stored bytes, 43.7% of `script.arc`'s inflated output). It is not `PSIN`, `RBF0`
 or `0DRP`, and carries no strings: it is a dense 483-tree forest serialized in preorder with `0x71717171` (`'qqqq'`)
 relocatable pointers, measured with `tools/script_qtable.py` on package 1.0.2.1.
 
@@ -578,10 +578,10 @@ pointer whose low 32 bits equal `offsets[target] + 8` (the start of record `targ
 | Typed struct records | 20,389 | `+0x08 = struct_type_hash` (66 distinct hashes), `+0x0C = 0` on all 20,389 | Sizes `32` B (17,106: 12,332 wrapper nodes pointing at `+0x10` to `i + 1` with `+0x18 = 0`, 3,540 single-pointer at `+0x18`, 3 two-pointer, 1,231 leaves), `48` B (1,642: 1,641 two-pointer, 1 leaf) and `64` B (1,641 leaves). |
 
 ```text
-python -I tools/script_qtable.py <carve_dir_or_rpf_or_bin> [--root-hash HEX] [--type-hash HEX] [--json FILE]
+python -I tools/script_qtable.py <carve_dir_or_arc_or_bin> [--root-hash HEX] [--type-hash HEX] [--json FILE]
 ```
 
-Accepts an `rpf9_carve.py` carve directory (`script`), a `script.rpf` archive or a joined `.bin` payload.
+Accepts an `arc9_carve.py` carve directory (`script`), a `script.arc` archive or a joined `.bin` payload.
 Default stdout and `--json` output emit aggregate counts, histograms and structural invariant checks only; `--root-hash`
 and `--type-hash` report local tree/type counts in hex. `tests/test_script_qtable.py` covers synthetic multi-tree parsing,
 64 KiB stream reassembly across a carve folder, pointer validation and output collision guards. A target that does not

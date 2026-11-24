@@ -1,9 +1,9 @@
 """Resolve the interior keys of the location-name table to interior archetypes and their placements.
 
-``GameShape__Data__LocationNameLoopkup`` (``common.rpf``, see docs/world.md) lists ``InteriorNames/Item key=...``
+``GameShape__Data__LocationNameLoopkup`` (``common.arc``, see docs/world.md) lists ``InteriorNames/Item key=...``
 with one or more inner items, each a display-name key and a world position. This tool tests what a key names:
 
-- every ``CMloArchetypeDef`` (10506455) in ``levels.rpf`` is read with its ``name`` hash, its 64-bit keys (the
+- every ``CMloArchetypeDef`` (10506455) in ``levels.arc`` is read with its ``name`` hash, its 64-bit keys (the
   ``0x4f`` members), its box and its rooms (``CMloRoomDef`` 0b1811f1);
 - every ``CMloInstanceDef`` (09cc28be), the record that places an interior in a map, is read with its
   ``archetypeName``, position, rotation and scale; ``world_index.py`` reads only ``CEntityDef``, so interiors
@@ -20,11 +20,11 @@ with one or more inner items, each a display-name key and a world position. This
 Every field is found by the case-sensitive joaat of its name in the resource's member table.
 
 Usage:
-    python -I world_interior_names.py <levels.rpf|carved folder> --names <LocationNameLoopkup JSON>
+    python -I world_interior_names.py <levels.arc|carved folder> --names <LocationNameLoopkup JSON>
                                       [--start N] [--limit BYTES] [--jobs N] [--out FILE]
 
 ``--names`` is the JSON file ``gamedata_reader.py --root GameShape__Data__LocationNameLoopkup --out DIR`` writes
-for ``common.rpf``. The printed summary holds counts only. ``--out`` also lists every key's hash, match and
+for ``common.arc``. The printed summary holds counts only. ``--out`` also lists every key's hash, match and
 distances: game data, keep it local.
 """
 from __future__ import annotations
@@ -139,7 +139,7 @@ def parse(b):
 
 
 def scan_window(job):
-    """Resources whose stream starts in [start, end) of an RPF9 archive (read up to end + OVERLAP)."""
+    """Resources whose stream starts in [start, end) of an ARC9 archive (read up to end + OVERLAP)."""
     path, start, end, size = job
     out = []
     limit = min(size, end + OVERLAP) - start
@@ -165,7 +165,7 @@ def start_error(path, start):
 
 
 def scan(path, start=None, limit=None, jobs=1):
-    """{offset or file: (interiors, placements)} for an RPF9 archive window or a carved file/folder."""
+    """{offset or file: (interiors, placements)} for an ARC9 archive window or a carved file/folder."""
     magic = b""
     if os.path.isfile(path):
         with open(path, "rb") as f:
@@ -373,11 +373,11 @@ def _inside(folder, path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("path", help="levels.rpf, one carved 0x7a file, or a folder of carved files")
+    ap.add_argument("path", help="levels.arc, one carved 0x7a file, or a folder of carved files")
     ap.add_argument("--names", required=True, help="GameShape__Data__LocationNameLoopkup JSON (gamedata_reader.py)")
-    ap.add_argument("--start", type=int, help="first byte of an RPF9 data-area window")
+    ap.add_argument("--start", type=int, help="first byte of an ARC9 data-area window")
     ap.add_argument("--limit", type=int, help="window size in bytes (default: to the end of the archive)")
-    ap.add_argument("--jobs", type=int, default=1, help="parallel windows over an RPF9 archive (default 1)")
+    ap.add_argument("--jobs", type=int, default=1, help="parallel windows over an ARC9 archive (default 1)")
     ap.add_argument("--out", default=os.path.join("reports", "world_interior_names.json"))
     a = ap.parse_args(argv)
     for p in (a.path, a.names):

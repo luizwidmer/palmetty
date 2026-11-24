@@ -2,7 +2,7 @@
 
     python -I tests/test_xcl_compare.py
 
-Nothing here starts XCL or gta6rt, and no game files are read. The run tests start a small Python script that
+Nothing here starts XCL or palmetto, and no game files are read. The run tests start a small Python script that
 prints the test title's line format in place of a title.
 """
 import argparse
@@ -46,7 +46,7 @@ class ParseResult(unittest.TestCase):
 
 class Report(unittest.TestCase):
     def runs(self):
-        x, l = xc.Run("XCL"), xc.Run("Leonida")
+        x, l = xc.Run("XCL"), xc.Run("Palmetto")
         for n in ("a", "b", "c"):
             x.set(n, status="PASS")
         l.set("a", status="PASS")
@@ -57,27 +57,27 @@ class Report(unittest.TestCase):
 
     def test_rows_follow_xcl_order_then_extra_checks(self):
         x, l = self.runs()
-        r = xc.make_report(x, l, list(x.order), "gta6rt.exe", ".")
+        r = xc.make_report(x, l, list(x.order), "palmetto.exe", ".")
         self.assertEqual([row["check"] for row in r["checks"]], ["a", "b", "c", "d"])
 
     def test_counts_and_differences(self):
         x, l = self.runs()
-        r = xc.make_report(x, l, list(x.order), "gta6rt.exe", ".")
+        r = xc.make_report(x, l, list(x.order), "palmetto.exe", ".")
         self.assertEqual(r["summary"]["xcl"]["PASS"], 3)
         self.assertEqual(r["summary"]["xcl"]["NOT RUN"], 1)
-        self.assertEqual(r["summary"]["leonida"], {"PASS": 1, "FAIL": 2, "SKIP": 0, "HANG": 1, "NOT RUN": 0})
+        self.assertEqual(r["summary"]["palmetto"], {"PASS": 1, "FAIL": 2, "SKIP": 0, "HANG": 1, "NOT RUN": 0})
         self.assertEqual(r["differences"], 3)
         b = r["checks"][1]
-        self.assertEqual((b["leonida"], b["unimplemented"]), ("FAIL", ["kernelx.dll!XMemAlloc"]))
+        self.assertEqual((b["palmetto"], b["unimplemented"]), ("FAIL", ["kernelx.dll!XMemAlloc"]))
         self.assertEqual(r["checks"][2]["stack"], ["main: XTaskQueueTerminate"])
 
     def test_same_status_different_reason_differs(self):
-        x, l = xc.Run("XCL"), xc.Run("Leonida")
+        x, l = xc.Run("XCL"), xc.Run("Palmetto")
         x.set("a", status="FAIL", reason="E_NOTIMPL")
         l.set("a", status="FAIL", reason="null pointer")
         x.set("b", status="FAIL", reason="same")
         l.set("b", status="FAIL", reason="same")
-        r = xc.make_report(x, l, list(x.order), "gta6rt.exe", ".")
+        r = xc.make_report(x, l, list(x.order), "palmetto.exe", ".")
         self.assertEqual([row["same"] for row in r["checks"]], [False, True])
         self.assertEqual(r["differences"], 1)
 
@@ -200,11 +200,11 @@ class RestartTraces(unittest.TestCase):
             testgame.mkdir(parents=True)
             (testgame / "marker.txt").write_text("clean", encoding="utf-8", newline="\n")
 
-            gta6rt = root / "gta6rt.exe"
-            gta6rt.write_bytes(b"stub")
+            palmetto = root / "palmetto.exe"
+            palmetto.write_bytes(b"stub")
 
             work = root / "work"
-            stale_dir = work / "leonida"
+            stale_dir = work / "palmetto"
             stale_dir.mkdir(parents=True)
             stale_trace = stale_dir / "trace_stale.jsonl"
             stale_trace.write_text("old\n", encoding="utf-8", newline="\n")
@@ -239,7 +239,7 @@ class RestartTraces(unittest.TestCase):
 
             args = argparse.Namespace(
                 xcl=str(xcl_dir),
-                gta6rt=str(gta6rt),
+                palmetto=str(palmetto),
                 work=str(work),
                 timeout=15.0,
                 max_restarts=3,
@@ -255,8 +255,8 @@ class RestartTraces(unittest.TestCase):
             self.assertFalse(seen[1]["overlay_existed"])
             self.assertEqual(seen[1]["marker"], "clean")
 
-            trace0 = work / "leonida" / "trace_0.jsonl"
-            trace1 = work / "leonida" / "trace_1.jsonl"
+            trace0 = work / "palmetto" / "trace_0.jsonl"
+            trace1 = work / "palmetto" / "trace_1.jsonl"
             self.assertTrue(trace0.is_file(), "attempt 0 trace was deleted by attempt 1 restart")
             self.assertTrue(trace1.is_file())
             self.assertEqual(trace0.read_text(encoding="utf-8"), '{"attempt": 0}\n')

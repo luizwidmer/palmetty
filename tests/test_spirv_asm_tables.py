@@ -145,7 +145,7 @@ INSTRUCTION_ALIASES = {
         "OpArbitraryFloatCastToIntINTEL": "OpArbitraryFloatCastToIntALTERA",
         "OpArbitraryFloatCbrtINTEL": "OpArbitraryFloatCbrtALTERA",
         "OpArbitraryFloatDivINTEL": "OpArbitraryFloatDivALTERA", "OpArbitraryFloatEQINTEL": "OpArbitraryFloatEQALTERA",
-        "OpArbitraryFloatGEINTEL": "OpArbitraryFloatGEALTERA", "OpArbitraryFloatGTINTEL": "OpArbitraryFloatGTALTERA",
+        "OpArbitraryFloatGEINTEL": "OpArbitraryFloatGEALTERA", "OpArbitraryFloatGTINTEL": "OpArbitraryFloatTARGETLTERA",
         "OpArbitraryFloatHypotINTEL": "OpArbitraryFloatHypotALTERA",
         "OpArbitraryFloatLEINTEL": "OpArbitraryFloatLEALTERA", "OpArbitraryFloatLTINTEL": "OpArbitraryFloatLTALTERA",
         "OpArbitraryFloatMulINTEL": "OpArbitraryFloatMulALTERA",

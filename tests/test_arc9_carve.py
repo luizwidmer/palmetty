@@ -1,4 +1,4 @@
-"""Regression: rpf9_carve must not overrun a short final read and skip trailing streams."""
+"""Regression: arc9_carve must not overrun a short final read and skip trailing streams."""
 import contextlib
 import io
 import json
@@ -12,10 +12,10 @@ from unittest import mock
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOOL = os.path.join(ROOT, "tools", "rpf9_carve.py")
+TOOL = os.path.join(ROOT, "tools", "arc9_carve.py")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-import rpf9_carve  # noqa: E402
+import arc9_carve  # noqa: E402
 
 
 def make_archive(path):
@@ -34,7 +34,7 @@ def make_archive(path):
 class CarveTrailingStreamTest(unittest.TestCase):
     def test_streams_at_eof_are_all_found(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             out = os.path.join(tmp, "out")
             a, b = make_archive(arc)
             p = subprocess.run([sys.executable, "-I", TOOL, arc, out, "--index-only"],
@@ -50,9 +50,9 @@ class CarveTrailingStreamTest(unittest.TestCase):
 
 
 def carve(test, data):
-    """Run rpf9_carve.py on `data`; return its index.json after checking it exited cleanly."""
+    """Run arc9_carve.py on `data`; return its index.json after checking it exited cleanly."""
     with tempfile.TemporaryDirectory() as tmp:
-        arc = os.path.join(tmp, "x.rpf")
+        arc = os.path.join(tmp, "x.arc")
         out = os.path.join(tmp, "out")
         with open(arc, "wb") as f:
             f.write(data)
@@ -83,7 +83,7 @@ class CarveEdgeTest(unittest.TestCase):
 
     def test_header_data_offset_past_eof_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "x.rpf")
+            arc = os.path.join(tmp, "x.arc")
             out = os.path.join(tmp, "out")
             data = bytearray(0x40)
             data[0:4] = b"9FPR"
@@ -100,7 +100,7 @@ class CarveEdgeTest(unittest.TestCase):
 
     def test_bad_range_arguments_fail_before_the_out_dir_is_created(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "x.rpf")
+            arc = os.path.join(tmp, "x.arc")
             make_archive(arc)
             for flag, value, message in (("--start", "-1", "must be 0 or more"),
                                          ("--limit", "0", "must be at least 1"),
@@ -113,23 +113,23 @@ class CarveEdgeTest(unittest.TestCase):
                 self.assertNotIn("Traceback", p.stderr)
                 self.assertFalse(os.path.exists(out))
 
-    def test_non_rpf9_file_is_rejected(self):
+    def test_non_arc9_file_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "x.rpf")
+            arc = os.path.join(tmp, "x.arc")
             out = os.path.join(tmp, "out")
             with open(arc, "wb") as f:
                 f.write(b"MZ" + bytes(0x3E) + zlib.compress(b"A" * 1000))
             p = subprocess.run([sys.executable, "-I", TOOL, arc, out, "--index-only"],
                                capture_output=True, text=True)
             self.assertNotEqual(p.returncode, 0)
-            self.assertIn("x.rpf: not an RPF9 archive", p.stderr)
+            self.assertIn("x.arc: not an ARC9 archive", p.stderr)
             self.assertNotIn("Traceback", p.stderr)
             self.assertFalse(os.path.exists(out))
 
     def test_valid_magic_is_accepted_with_limit(self):
         # make_archive() writes the real on-disk magic; a plain run and --limit with the magic check both pass.
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "x.rpf")
+            arc = os.path.join(tmp, "x.arc")
             make_archive(arc)
             for extra in ([], ["--limit", "4096"]):
                 out = os.path.join(tmp, "out" + str(len(extra)))
@@ -140,7 +140,7 @@ class CarveEdgeTest(unittest.TestCase):
     def test_hex_limit_is_still_accepted(self):
         # The new converter keeps the repo's decimal-or-0x convention for byte counts.
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "x.rpf")
+            arc = os.path.join(tmp, "x.arc")
             out = os.path.join(tmp, "out")
             make_archive(arc)
             p = subprocess.run([sys.executable, "-I", TOOL, arc, out, "--index-only", "--limit", "0x40"],
@@ -171,7 +171,7 @@ class LimitWindowTest(unittest.TestCase):
         struct.pack_into("<I", data, 4, 0x40)
         limit = 0x100 + len(first) // 2
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "x.rpf")
+            arc = os.path.join(tmp, "x.arc")
             out = os.path.join(tmp, "out")
             with open(arc, "wb") as f:
                 f.write(data)
@@ -241,7 +241,7 @@ class UnreadRangesTest(unittest.TestCase):
 
 def load_carve():
     import importlib.util
-    spec = importlib.util.spec_from_file_location("rpf9_carve_under_test", TOOL)
+    spec = importlib.util.spec_from_file_location("arc9_carve_under_test", TOOL)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -275,7 +275,7 @@ class AllZeroTest(unittest.TestCase):
 
 class ResourceAndValidationTest(unittest.TestCase):
     def test_mmap_is_closed_on_return(self):
-        real_mmap = rpf9_carve.mmap.mmap
+        real_mmap = arc9_carve.mmap.mmap
         created = []
 
         def wrap(*args, **kwargs):
@@ -284,13 +284,13 @@ class ResourceAndValidationTest(unittest.TestCase):
             return mapping
 
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             out = os.path.join(tmp, "out")
             make_archive(arc)
             try:
-                with mock.patch.object(rpf9_carve.mmap, "mmap", side_effect=wrap), \
+                with mock.patch.object(arc9_carve.mmap, "mmap", side_effect=wrap), \
                         contextlib.redirect_stdout(io.StringIO()):
-                    self.assertEqual(rpf9_carve.main([arc, out, "--index-only"]), 0)
+                    self.assertEqual(arc9_carve.main([arc, out, "--index-only"]), 0)
                 self.assertEqual(len(created), 1)
                 self.assertTrue(created[0].closed)
                 os.remove(arc)
@@ -312,7 +312,7 @@ class ResourceAndValidationTest(unittest.TestCase):
 
     def test_file_output_path_is_rejected_cleanly(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "tiny.rpf")
+            arc = os.path.join(tmp, "tiny.arc")
             out_file = os.path.join(tmp, "existing.txt")
             make_archive(arc)
             with open(out_file, "w", encoding="utf-8") as f:
@@ -348,7 +348,7 @@ def adat_archive(with_bank=True):
 
 def carve_args(test, data, *args):
     with tempfile.TemporaryDirectory() as tmp:
-        arc = os.path.join(tmp, "a.rpf")
+        arc = os.path.join(tmp, "a.arc")
         out = os.path.join(tmp, "out")
         with open(arc, "wb") as f:
             f.write(data)
@@ -360,7 +360,7 @@ def carve_args(test, data, *args):
 
 
 class CarveUntilAdatTest(unittest.TestCase):
-    """--until-adat: the audio config at the start of audio.rpf, ended by the first real AWC bank."""
+    """--until-adat: the audio config at the start of audio.arc, ended by the first real AWC bank."""
 
     def test_stops_at_the_first_valid_bank_not_at_metadata(self):
         data, bank = adat_archive()

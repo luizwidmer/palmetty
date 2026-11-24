@@ -64,15 +64,15 @@ std::string message(const std::vector<const char*>& missing) {
     for (const char* m : missing) names += (names.empty() ? "" : ", ") + std::string(m);
     return "error: the game's code needs AVX, and this CPU or OS lacks " + names +
            "; in a virtual machine, pass the host CPU through (for example QEMU -cpu host); under Rosetta on "
-           "macOS, set ROSETTA_ADVERTISE_AVX=1. LEONIDA_SKIP_CPU_CHECK=1 skips this check";
+           "macOS, set ROSETTA_ADVERTISE_AVX=1. PALMETTO_SKIP_CPU_CHECK=1 skips this check";
 }
 
 bool check_skipped() {
 #if defined(_WIN32)
     char v[4] = {};
-    return GetEnvironmentVariableA("LEONIDA_SKIP_CPU_CHECK", v, sizeof v) == 1 && v[0] == '1';
+    return GetEnvironmentVariableA("PALMETTO_SKIP_CPU_CHECK", v, sizeof v) == 1 && v[0] == '1';
 #else
-    const char* v = std::getenv("LEONIDA_SKIP_CPU_CHECK");
+    const char* v = std::getenv("PALMETTO_SKIP_CPU_CHECK");
     return v && std::strcmp(v, "1") == 0;
 #endif
 }

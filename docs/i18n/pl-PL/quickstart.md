@@ -1,4 +1,4 @@
-# Leonida — Szybki start (`pl-PL`)
+# Palmetto — Szybki start (`pl-PL`)
 
 > [!NOTE]
 > Dokumentacja w języku angielskim ([`README.md`](../../../README.md), [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) i
@@ -6,10 +6,10 @@
 > konfiguracji i budowania (zsynchronizowany z commitem `f847748c`). Aktualny stan projektu znajdziesz w
 > [`README.md`](../../../README.md).
 
-## Czym jest Leonida
+## Czym jest Palmetto
 
-Leonida to projekt statycznej rekompilacji Grand Theft Auto VI (Xbox Series), który uruchamia grę natywnie na
-Windowsie. Port jest budowany **na Twoim komputerze z Twojej własnej kopii gry**. Procesor Xbox Series jest x86-64
+Palmetto to projekt statycznej rekompilacji the target title (target console), który uruchamia grę natywnie na
+Windowsie. Port jest budowany **na Twoim komputerze z Twojej własnej kopii gry**. Procesor target console jest x86-64
 tak jak w komputerze PC, więc kod gry jest ładowany i wykonywany natywnie, a oprogramowanie systemowe konsoli jest
 implementowane od nowa w postaci tzw. shimów. Skompilowane wcześniej programy GPU konsoli (RDNA2) są tłumaczone na
 SPIR-V (Vulkan), a modele, tekstury i audio są odczytywane bezpośrednio z Twojej paczki.
@@ -25,7 +25,7 @@ Projekt jest na wczesnym etapie: **gra jeszcze się nie uruchamia**.
 
 ## Wymagania
 
-- **Twoja własna kopia** paczki Xbox Series w wersji `1.0.2.1` (folder z plikiem `MicrosoftGame.Config` i archiwami `.rpf` czytelnymi na dysku jako zwykłe pliki).
+- **Twoja własna kopia** paczki target console w wersji `1.0.2.1` (folder z plikiem `MicrosoftGame.Config` i archiwami `.arc` czytelnymi na dysku jako zwykłe pliki).
 - **Windows 10/11 x64** z około **400 GB wolnego miejsca** na pliki robocze (mogą trafić na inny dysk dzięki `--work`).
 - [Python 3.12+](https://www.python.org/downloads/) (zaznacz *„Add python.exe to PATH”*).
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
@@ -53,7 +53,7 @@ Projekt jest na wczesnym etapie: **gra jeszcze się nie uruchamia**.
 **Mało miejsca na dysku:** około 400 GB dotyczy pełnego builda. Do *uruchomienia* portu etapy
 `--stages check,shaders,runtime` potrzebują około 30 GB; etap `assets` (~370 GB) służy tylko narzędziom do zasobów,
 a `--wav` dodaje kilkakrotność rozmiaru Ogg Opus. `--work` i `--out` mogą leżeć na innym dysku; paczka na dysku
-tylko do odczytu wymaga `--overlay` (opcja `gta6rt`) na dysku zapisywalnym. Nie usuwaj plików `.s` z
+tylko do odczytu wymaga `--overlay` (opcja `palmetto`) na dysku zapisywalnym. Nie usuwaj plików `.s` z
 `work/shaders/dxbc/disasm`: skasowanie ich z pozostawieniem folderu sprawia, że etap wygląda na ukończony z zerem
 shaderów, a `disasm` będący dowiązaniem symbolicznym jest odrzucany.
 
@@ -66,9 +66,9 @@ Portu nie pobiera się gotowego. Buduje się go na Twoim komputerze z Twojej kop
 1. Zainstaluj wymagania powyżej.
 2. Pobierz projekt **razem z submodułem**:
    ```powershell
-   git clone --recursive https://github.com/ItsNotRexed/Leonida
+   git clone --recursive https://github.com/the original project
    ```
-   „Download ZIP” z GitHuba pomija `third_party/rpf9-explorer`. Build pobierze go sam, jeśli masz `git`, a w
+   „Download ZIP” z GitHuba pomija `third_party/arc9-explorer`. Build pobierze go sam, jeśli masz `git`, a w
    przeciwnym razie powie, co zrobić.
 3. Kliknij dwukrotnie **`Build.bat`**.
 
@@ -76,7 +76,7 @@ Skrypt sam znajdzie Twoją kopię gry: szuka w Pobranych, na Pulpicie, w Dokumen
 trzyma, np. w OneDrive), w Games, w folderze użytkownika i na początku każdego dysku, do dwóch poziomów w głąb.
 Rozpoznaje wersję po rozmiarach kilku plików, bez czytania dużych danych. Jeśli znajdzie kilka kopii, zapyta, której
 użyć, a jeśli żadnej — poprosi o wklejenie ścieżki do folderu. Przed startem sprawdza, czy wszystko jest zainstalowane
-i czy jest dość wolnego miejsca, i wymienia wszystkie braki naraz. Wynik zapisuje w `Documents\Leonida`. Przerwany
+i czy jest dość wolnego miejsca, i wymienia wszystkie braki naraz. Wynik zapisuje w `Documents\Palmetto`. Przerwany
 build można uruchomić ponownie — będzie kontynuowany od miejsca, w którym się zatrzymał.
 
 ### Z terminala (`make_game.py`)
@@ -88,7 +88,7 @@ python -I make_game.py --find                          # lista kopii gry znalezi
 python -I make_game.py --pick                          # wybór folderu gry w oknie dialogowym
 python -I make_game.py --check                         # sprawdza Twoją kopię, niczego nie buduje
 python -I make_game.py --check --full-check            # dodatkowo porównuje SHA-256 każdego pliku (wolno)
-python -I make_game.py --game "D:\sciezka\do\paczki" --out "D:\Games\Leonida" --work "E:\leonida-work"
+python -I make_game.py --game "D:\sciezka\do\paczki" --out "D:\Games\Palmetto" --work "E:\palmetto-work"
 python -I make_game.py --stages shaders,assets         # tylko wybrane etapy
 python -I make_game.py --game "D:\sciezka\do\paczki" --wav  # dodatkowo dekoduje Ogg Opus do PCM WAV (duże pliki)
 python -I make_game.py --wave64-emulate off            # auto (domyślnie), on lub off
@@ -125,8 +125,8 @@ procesora (można to zmienić przez `--jobs`).
   wznawianiu builda.
 - **Linux i Wine/Proton**: `make_game.py` działa też na Linuksie, a etap `pipelines` sam buduje tam
   `vk_pipeline_check`, jeśli go brakuje. Aby wykonać etap `runtime` poza Windowsem, podaj `--runtime-build <folder>`
-  z buildem dla Windowsa (`gta6rt.exe` i `gta6rt_tls_host.dll`, np. rozpakowany artefakt `runtime-windows` z CI).
-  Skrypt skopiuje te pliki do `--out` i utworzy `gta6rt.sh`, który uruchamia program przez `wine` (albo przez Wine
+  z buildem dla Windowsa (`palmetto.exe` i `palmetto_tls_host.dll`, np. rozpakowany artefakt `runtime-windows` z CI).
+  Skrypt skopiuje te pliki do `--out` i utworzy `palmetto.sh`, który uruchamia program przez `wine` (albo przez Wine
   wskazane zmienną `WINE`, np. z Protona: `files/bin/wine`). Ta sama opcja pomija build na Windowsie. Alternatywnie
   etap `runtime` może na Linuksie cross-kompilować loader przez clang-cl i lld-link (LLVM 19+, ale nie 22.1.7 ani
   22.1.8) przeciw CRT MSVC i Windows SDK przygotowanym przez [xwin](https://github.com/Jake-Shadle/xwin) w
@@ -138,19 +138,19 @@ shadery. Zmiana któregokolwiek z nich, a także użycie starszego folderu roboc
 albo tłumaczenie z zachowaniem wyodrębnionych wejść shaderów.
 - **`--wave64-emulate`**: emuluje shadery compute/mesh wave64 na kartach z podgrupami 32-wątkowymi (NVIDIA i Intel). Domyślny tryb `auto` pyta `vulkaninfo` i sam włącza emulację, gdy jest potrzebna.
 - **`--work`**: najlepiej wskazać dysk z co najmniej 400 GB wolnego miejsca. Etap `shaders` trwa najdłużej i domyślnie używa połowy wątków procesora (można to zmienić przez `--jobs`).
-- **Linux i Wine/Proton**: `make_game.py` działa też na Linuksie. Aby wykonać etap `runtime` poza Windowsem, podaj `--runtime-build <folder>` z buildem dla Windowsa (`gta6rt.exe` i `gta6rt_tls_host.dll`). Skrypt utworzy wtedy `gta6rt.sh`, który uruchamia program przez `wine` (albo przez Wine wskazane zmienną `WINE`, np. z Protona).
+- **Linux i Wine/Proton**: `make_game.py` działa też na Linuksie. Aby wykonać etap `runtime` poza Windowsem, podaj `--runtime-build <folder>` z buildem dla Windowsa (`palmetto.exe` i `palmetto_tls_host.dll`). Skrypt utworzy wtedy `palmetto.sh`, który uruchamia program przez `wine` (albo przez Wine wskazane zmienną `WINE`, np. z Protona).
 
 ## Częste problemy
 
 - **Pobrałeś repozytorium przyciskiem „Download ZIP” na GitHubie**: archiwum ZIP nie zawiera submodułu
-  `third_party/rpf9-explorer`. Użyj `git clone --recursive`; build pobierze submoduł sam, jeśli masz `git`, a jeśli
+  `third_party/arc9-explorer`. Użyj `git clone --recursive`; build pobierze submoduł sam, jeśli masz `git`, a jeśli
   nie — powie, co zrobić. Możesz też uruchomić `git submodule update --init --recursive` w folderze repozytorium.
 - **`llvm-mc` odrzuca `gfx1013` / AMDGPU**: najpewniej masz oficjalny instalator LLVM dla Windowsa. Użyj
   `scripts\build_llvm_mc.ps1` albo ustaw `LLVM_MC` na `llvm-mc` z WSL (`llvm-21`).
 - **Błąd `D3D12_ROOT_SIGNATURE_DESC2` przy budowaniu runtime**: zaktualizuj Windows SDK do `10.0.26100` lub nowszego
   przez Visual Studio Installer albo `winget install Microsoft.WindowsSDK.10.0.26100`, usuń folder builda i
   skonfiguruj go ponownie.
-- **Brak miejsca na dysku `C:`**: podaj `--work "D:\leonida-work"`, aby przenieść pliki robocze na inną partycję.
+- **Brak miejsca na dysku `C:`**: podaj `--work "D:\palmetto-work"`, aby przenieść pliki robocze na inną partycję.
   Do samego uruchomienia wystarczą etapy `--stages check,shaders,runtime` (około 30 GB); `--out` też może leżeć na
   innym dysku.
 
@@ -169,6 +169,6 @@ albo tłumaczenie z zachowaniem wyodrębnionych wejść shaderów.
 tylko wynikami (liczby, wyniki testów, klasy błędów).
 
 [Przewodnik po testach GPU](../../testing.md) pokazuje, jak uruchomić testy bez plików gry. Wyniki testów GPU
-publikuj w [issue #166](https://github.com/ItsNotRexed/Leonida/issues/166).
+publikuj w [issue #166](https://github.com/the original project/issues/166).
 
-[coord]: https://github.com/ItsNotRexed/Leonida/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Coordinating%20who%20works%20on%20what%22
+[coord]: https://github.com/the original project/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Coordinating%20who%20works%20on%20what%22

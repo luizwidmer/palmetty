@@ -15,8 +15,8 @@ namespace rt::d3d12 {
 
 namespace {
 
-using leonida::FramePacer;
-namespace hr = leonida::pacer_hr;
+using palmetto::FramePacer;
+namespace hr = palmetto::pacer_hr;
 
 HRESULT from_pacer(std::int32_t value) { return HRESULT(value); }
 
@@ -29,35 +29,35 @@ void log_once(bool& done, const char* text) {
 
 }  // namespace
 
-XboxPresentation::XboxPresentation(std::unique_ptr<WindowPresenter> presenter, leonida::FrameClock* clock)
+XboxPresentation::XboxPresentation(std::unique_ptr<WindowPresenter> presenter, palmetto::FrameClock* clock)
     : presenter_(std::move(presenter)),
-      own_clock_(clock ? nullptr : std::make_unique<leonida::SteadyFrameClock>()),
+      own_clock_(clock ? nullptr : std::make_unique<palmetto::SteadyFrameClock>()),
       pacer_(clock ? *clock : *own_clock_) {
     // A present waiting for a swapchain image gives up once SuspendX has been called.
     presenter_->set_abort([this] { return pacer_.suspended(); });
-    // LEONIDA_SDR_EOTF=gamma22 (or 2.2, any case) decodes SDR with a pure power of 2.2 instead of piecewise sRGB; "srgb" or
+    // PALMETTO_SDR_EOTF=gamma22 (or 2.2, any case) decodes SDR with a pure power of 2.2 instead of piecewise sRGB; "srgb" or
     // unset keeps the default; anything else (also a value too long for the buffer, ERANGE) is logged once and ignored.
     char eotf[32] = {};
     std::size_t eotf_length = 0;
-    const errno_t env = getenv_s(&eotf_length, eotf, "LEONIDA_SDR_EOTF");
+    const errno_t env = getenv_s(&eotf_length, eotf, "PALMETTO_SDR_EOTF");
     if (env == 0 && eotf_length > 1) {
-        if (!_stricmp(eotf, "gamma22") || !_stricmp(eotf, "2.2")) sdr_eotf_ = leonida::PresentPlanes::SdrEotf::gamma22;
+        if (!_stricmp(eotf, "gamma22") || !_stricmp(eotf, "2.2")) sdr_eotf_ = palmetto::PresentPlanes::SdrEotf::gamma22;
         else if (_stricmp(eotf, "srgb") != 0)
-            std::fprintf(stderr, "[rt] present: LEONIDA_SDR_EOTF=%s is not srgb, gamma22 or 2.2: piecewise sRGB used\n", eotf);
+            std::fprintf(stderr, "[rt] present: PALMETTO_SDR_EOTF=%s is not srgb, gamma22 or 2.2: piecewise sRGB used\n", eotf);
     } else if (env == ERANGE) {
-        std::fprintf(stderr, "[rt] present: LEONIDA_SDR_EOTF is too long to be srgb, gamma22 or 2.2: piecewise sRGB used\n");
+        std::fprintf(stderr, "[rt] present: PALMETTO_SDR_EOTF is too long to be srgb, gamma22 or 2.2: piecewise sRGB used\n");
     }
-    // LEONIDA_PRESENT_UNCAP (any non-empty value other than "0") takes the frame-rate cap off: a WaitFrameEventX
+    // PALMETTO_PRESENT_UNCAP (any non-empty value other than "0") takes the frame-rate cap off: a WaitFrameEventX
     // hands a token out at once instead of at the next interval origin, and presents go unsynced (MAILBOX or
     // IMMEDIATE, not FIFO), so the frame rate is whatever the title renders. Registration and suspension still
     // apply, so the title keeps its call sequence.
     {
         char* value = nullptr;
         std::size_t length = 0;
-        if (_dupenv_s(&value, &length, "LEONIDA_PRESENT_UNCAP") == 0 && value) {
+        if (_dupenv_s(&value, &length, "PALMETTO_PRESENT_UNCAP") == 0 && value) {
             if (value[0] != '\0' && std::strcmp(value, "0") != 0) {
                 pacer_.set_uncapped(true);
-                std::fprintf(stderr, "[rt] present: LEONIDA_PRESENT_UNCAP is set: frame events return at once and "
+                std::fprintf(stderr, "[rt] present: PALMETTO_PRESENT_UNCAP is set: frame events return at once and "
                                      "presents do not wait for vblank\n");
             }
             std::free(value);
@@ -116,7 +116,7 @@ HRESULT XboxPresentation::WaitFrameEventX(UINT event, DWORD timeout_ms, UINT fla
 }
 
 HRESULT XboxPresentation::GetFrameStatisticsX(std::uint64_t token, UINT type_mask, UINT* count,
-                                              leonida::FrameStatistic* out) {
+                                              palmetto::FrameStatistic* out) {
     return from_pacer(pacer_.get_frame_statistics(token, type_mask, count, out));
 }
 
@@ -149,7 +149,7 @@ HRESULT XboxPresentation::present_x(UINT plane_count, const XboxPresentPlanePara
     const bool wants_tear = threshold > 0.0f && !pacer_.uncapped();
     if (wants_tear && !presenter_->tear_supported())
         log_once(logged_threshold_,
-                 "ImmediateThresholdPercent has no effect on this swapchain (tearing disabled by LEONIDA_PRESENT_NO_TEAR, "
+                 "ImmediateThresholdPercent has no effect on this swapchain (tearing disabled by PALMETTO_PRESENT_NO_TEAR, "
                  "no VK_KHR/EXT_swapchain_maintenance1, or no IMMEDIATE/FIFO_RELAXED mode the surface can switch to): "
                  "a late frame waits for the next vblank");
 
@@ -259,7 +259,7 @@ HRESULT XboxPresentation::present_x(UINT plane_count, const XboxPresentPlanePara
 
     if (compose) {
         // Every shown plane: a 2D texture, a source rectangle inside it, a placement inside the output.
-        leonida::PresentPlanes composed;
+        palmetto::PresentPlanes composed;
         composed.count = overlay ? 2 : 1;
         composed.sdr_white_nits = effective_sdr_white_nits();
         composed.sdr_eotf = sdr_eotf_;
@@ -275,7 +275,7 @@ HRESULT XboxPresentation::present_x(UINT plane_count, const XboxPresentPlanePara
                                 UINT(source_rect->bottom) > source_desc.Height))
                 return E_INVALIDARG;
             const XboxViewRect* place = placement(p);
-            leonida::PresentPlane& out = composed.plane[i];
+            palmetto::PresentPlane& out = composed.plane[i];
             out.source = resource_id(source);
             if (source_rect) {
                 out.source_rect = {source_rect->left, source_rect->top, source_rect->right, source_rect->bottom};
@@ -294,13 +294,13 @@ HRESULT XboxPresentation::present_x(UINT plane_count, const XboxPresentPlanePara
         bool tear = false;
         if (wants_tear && sync_interval > 0 && presenter_->tear_supported()) {
             const FramePacer::PresentTiming timing = pacer_.present_timing(token);
-            tear = leonida::decide_present_sync(timing.late_us, timing.period_us, threshold) == leonida::PresentSync::immediate;
+            tear = palmetto::decide_present_sync(timing.late_us, timing.period_us, threshold) == palmetto::PresentSync::immediate;
         }
         const HRESULT result = presenter_->present_planes(composed, sync_interval, tear);
         if (FAILED(result)) return pacer_.suspended() ? from_pacer(hr::invalid_state) : result;
         pacer_.commit_present_token(token, plane_count,
-                                    tear && presenter_->last_present_tore() ? leonida::PresentSync::immediate
-                                                                            : leonida::PresentSync::vblank);
+                                    tear && presenter_->last_present_tore() ? palmetto::PresentSync::immediate
+                                                                            : palmetto::PresentSync::vblank);
         ++presents_;
         return S_OK;
     }
@@ -325,13 +325,13 @@ HRESULT XboxPresentation::present_x(UINT plane_count, const XboxPresentPlanePara
     bool tear = false;
     if (wants_tear && sync_interval > 0 && presenter_->tear_supported()) {
         timing = pacer_.present_timing(token);
-        tear = leonida::decide_present_sync(timing.late_us, timing.period_us, threshold) == leonida::PresentSync::immediate;
+        tear = palmetto::decide_present_sync(timing.late_us, timing.period_us, threshold) == palmetto::PresentSync::immediate;
     }
     const HRESULT result = presenter_->present(resource, sync_interval, rect, tear);
     if (FAILED(result)) return pacer_.suspended() ? from_pacer(hr::invalid_state) : result;
     pacer_.commit_present_token(token, plane_count,
-                                tear && presenter_->last_present_tore() ? leonida::PresentSync::immediate
-                                                                        : leonida::PresentSync::vblank);
+                                tear && presenter_->last_present_tore() ? palmetto::PresentSync::immediate
+                                                                        : palmetto::PresentSync::vblank);
     ++presents_;
     return S_OK;
 }
@@ -353,8 +353,8 @@ HRESULT XboxPresentation::ResumeX() {
 
 namespace {
 
-constexpr wchar_t k_present_window_class[] = L"LeonidaPresentX";
-constexpr wchar_t k_present_window_title[] = L"GTA6 Xbox runtime - PresentX";
+constexpr wchar_t k_present_window_class[] = L"PalmettoPresentX";
+constexpr wchar_t k_present_window_title[] = L"the target title Xbox runtime - PresentX";
 constexpr UINT k_default_present_width = 1280;
 constexpr UINT k_default_present_height = 720;
 
@@ -364,7 +364,7 @@ LRESULT CALLBACK present_window_proc(HWND window, UINT message, WPARAM wparam, L
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
-// LEONIDA_PRESENT_WIDTH / _HEIGHT: a decimal client size. Anything that is not a plausible one (320..7680) keeps the
+// PALMETTO_PRESENT_WIDTH / _HEIGHT: a decimal client size. Anything that is not a plausible one (320..7680) keeps the
 // default and says so once.
 UINT env_client_size(const char* name, UINT fallback) {
     char value[16] = {};
@@ -382,16 +382,16 @@ UINT env_client_size(const char* name, UINT fallback) {
 
 enum class PresentWindowVisibility { auto_show, shown, hidden };
 
-// LEONIDA_PRESENT_WINDOW=auto (default) / shown / hidden. Anything else is auto and logged once.
+// PALMETTO_PRESENT_WINDOW=auto (default) / shown / hidden. Anything else is auto and logged once.
 PresentWindowVisibility env_visibility() {
     char value[16] = {};
     std::size_t length = 0;
-    if (getenv_s(&length, value, "LEONIDA_PRESENT_WINDOW") != 0 || length <= 1)
+    if (getenv_s(&length, value, "PALMETTO_PRESENT_WINDOW") != 0 || length <= 1)
         return PresentWindowVisibility::auto_show;
     if (!_stricmp(value, "auto")) return PresentWindowVisibility::auto_show;
     if (!_stricmp(value, "shown")) return PresentWindowVisibility::shown;
     if (!_stricmp(value, "hidden")) return PresentWindowVisibility::hidden;
-    std::fprintf(stderr, "[rt] present: LEONIDA_PRESENT_WINDOW=%s is not shown, hidden or auto: auto used\n", value);
+    std::fprintf(stderr, "[rt] present: PALMETTO_PRESENT_WINDOW=%s is not shown, hidden or auto: auto used\n", value);
     return PresentWindowVisibility::auto_show;
 }
 
@@ -507,8 +507,8 @@ XboxPresentBackend g_backend_record;  // create_xbox_present_backend's process-l
 XboxPresentWindow create_xbox_present_window() {
     XboxPresentWindow created;
     if (!register_present_window_class()) return created;
-    created.width = env_client_size("LEONIDA_PRESENT_WIDTH", k_default_present_width);
-    created.height = env_client_size("LEONIDA_PRESENT_HEIGHT", k_default_present_height);
+    created.width = env_client_size("PALMETTO_PRESENT_WIDTH", k_default_present_width);
+    created.height = env_client_size("PALMETTO_PRESENT_HEIGHT", k_default_present_height);
     const PresentWindowVisibility visibility = env_visibility();
     RECT frame_rect{0, 0, static_cast<LONG>(created.width), static_cast<LONG>(created.height)};
     AdjustWindowRect(&frame_rect, WS_OVERLAPPEDWINDOW, FALSE);
@@ -526,10 +526,10 @@ XboxPresentWindow create_xbox_present_window() {
                  "[rt] present: created the PresentX window \"%ls\" with a %ux%u client area, %s; the window and its "
                  "swapchain live for the process\n",
                  k_present_window_title, created.width, created.height,
-                 visibility == PresentWindowVisibility::shown    ? "shown (LEONIDA_PRESENT_WINDOW=shown)"
-                 : visibility == PresentWindowVisibility::hidden ? "hidden (LEONIDA_PRESENT_WINDOW=hidden)"
+                 visibility == PresentWindowVisibility::shown    ? "shown (PALMETTO_PRESENT_WINDOW=shown)"
+                 : visibility == PresentWindowVisibility::hidden ? "hidden (PALMETTO_PRESENT_WINDOW=hidden)"
                                                                  : "hidden until the first presented frame "
-                                                                   "(LEONIDA_PRESENT_WINDOW=auto)");
+                                                                   "(PALMETTO_PRESENT_WINDOW=auto)");
     if (visibility == PresentWindowVisibility::shown) show_xbox_present_window(created);
     return created;
 }
@@ -564,7 +564,7 @@ const XboxPresentBackend* create_xbox_present_backend(ID3D12Device* device) {
 
 // The registration hook itself: extern "C" and defined here, so the GPU-free proxy binaries never need to link this
 // translation unit for it (they only read the inline slot through the header).
-extern "C" HRESULT leonida_register_xbox_present(void* backend) {
+extern "C" HRESULT palmetto_register_xbox_present(void* backend) {
     const auto* record = static_cast<const rt::d3d12::XboxPresentBackend*>(backend);
     const char* refusal = nullptr;
     if (!record) refusal = "null record";
@@ -574,7 +574,7 @@ extern "C" HRESULT leonida_register_xbox_present(void* backend) {
     else if (!record->create_window_presenter) refusal = "no window presenter factory";
     else if (!record->present || !record->note_issued_token) refusal = "record not built by create_xbox_present_backend";
     if (refusal) {
-        std::fprintf(stderr, "[rt] present: leonida_register_xbox_present refused: %s\n", refusal);
+        std::fprintf(stderr, "[rt] present: palmetto_register_xbox_present refused: %s\n", refusal);
         return E_INVALIDARG;
     }
     rt::d3d12::xbox_present_hook::registered = record;
@@ -586,6 +586,6 @@ extern "C" HRESULT leonida_register_xbox_present(void* backend) {
     return S_OK;
 }
 
-extern "C" void leonida_unregister_xbox_present() {
+extern "C" void palmetto_unregister_xbox_present() {
     rt::d3d12::xbox_present_hook::registered = nullptr;
 }

@@ -1,6 +1,6 @@
-"""Decode the SPS1 shader-preset table in common.rpf and cross-check with shaders.rpf.
+"""Decode the SPS1 shader-preset table in common.arc and cross-check with shaders.arc.
 
-Format measured on the Xbox Series 1.0.2.1 common.rpf (offset 0x650000, 43,791 B):
+Format measured on the target console 1.0.2.1 common.arc (offset 0x650000, 43,791 B):
 
     0x00  "SPS1"              4-byte magic
     0x04  u32 entry_count     number of records (858 = 0x0000035A; low byte 0x5A
@@ -12,7 +12,7 @@ Format measured on the Xbox Series 1.0.2.1 common.rpf (offset 0x650000, 43,791 B
             char effect[effect_len]
             u8   render_bucket  default RAGE render bucket (0..7)
 
-    python -I tools/gamedata_sps1.py <carve_dir_or_rpf_or_bin> [--shaders PATH/TO/shaders.rpf] [--preset-hash HEX] [--json FILE]
+    python -I tools/gamedata_sps1.py <carve_dir_or_arc_or_bin> [--shaders PATH/TO/shaders.arc] [--preset-hash HEX] [--json FILE]
 
 Only header fields, aggregate counts, bucket distributions and hashed queries are
 printed or written; preset and effect names stay on the local machine. Standard
@@ -209,7 +209,7 @@ def _load_from_source(rows: list[dict], read_row) -> list[dict]:
 
 
 def read_payloads(target: str) -> list[dict]:
-    """Load SPS1 payloads from a carve directory, a raw .bin file, or an .rpf archive."""
+    """Load SPS1 payloads from a carve directory, a raw .bin file, or an .arc archive."""
     if os.path.isdir(target):
         rows = gm._read_index_rows(target)
         return _load_from_source(rows, lambda r: gm._read_row(target, r))
@@ -230,7 +230,7 @@ def read_payloads(target: str) -> list[dict]:
         })
         return [parsed]
     if head != b"9FPR":
-        raise ValueError(f"{target} is neither an SPS1 payload nor an RPF9 archive")
+        raise ValueError(f"{target} is neither an SPS1 payload nor an ARC9 archive")
     source = gi.ArchiveSource(target)
     try:
         return _load_from_source(source.rows, source.read)
@@ -238,9 +238,9 @@ def read_payloads(target: str) -> list[dict]:
         source.close()
 
 
-def cross_reference_sgd5(payloads: list[dict], shaders_rpf: str) -> dict:
-    """Resolve SPS1 target effect names and preset stems against shaders.rpf SGD5 databases."""
-    with open(shaders_rpf, "rb") as stream:
+def cross_reference_sgd5(payloads: list[dict], shaders_arc: str) -> dict:
+    """Resolve SPS1 target effect names and preset stems against shaders.arc SGD5 databases."""
+    with open(shaders_arc, "rb") as stream:
         db0_res = se.read_database(stream, se.DATABASES[0], list_effects=True)
         db1_res = se.read_database(stream, se.DATABASES[1], list_effects=True)
 
@@ -305,13 +305,13 @@ def lookup_preset_hash(payloads: list[dict], target_hash: int) -> list[dict]:
     return matches
 
 
-def check_report_path(out_path: str, target: str, shaders_rpf: str | None = None,
+def check_report_path(out_path: str, target: str, shaders_arc: str | None = None,
                       rows: list[dict] | None = None) -> None:
     """Refuse a --json destination that is a directory or aliases any input file."""
     if os.path.isdir(out_path):
         raise ValueError(f"--json is a directory: {out_path}")
-    if shaders_rpf and same_report_path(out_path, shaders_rpf):
-        raise ValueError(f"--json would overwrite the input {shaders_rpf}")
+    if shaders_arc and same_report_path(out_path, shaders_arc):
+        raise ValueError(f"--json would overwrite the input {shaders_arc}")
     if os.path.isdir(target):
         gm.check_report_path(out_path, target, rows=rows)
     elif same_report_path(out_path, target):
@@ -324,8 +324,8 @@ def _public(payload: dict) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("target", help="rpf9_carve.py directory, common.rpf archive, or SPS1 .bin file")
-    ap.add_argument("--shaders", help="shaders.rpf archive to cross-reference target effects against SGD5")
+    ap.add_argument("target", help="arc9_carve.py directory, common.arc archive, or SPS1 .bin file")
+    ap.add_argument("--shaders", help="shaders.arc archive to cross-reference target effects against SGD5")
     ap.add_argument("--preset-hash", metavar="HEX",
                     help="match a joaat32 hash against preset stem, path, or effect (prints hashes only)")
     ap.add_argument("--json", help="write the aggregate summary and lookup hashes to this JSON")

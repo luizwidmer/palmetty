@@ -15,9 +15,9 @@ INDEX = {"summary": {"files": 1, "bink2_files": 0, "span": 10, "compressed_bytes
 class CarveAllBracketPathTest(unittest.TestCase):
     def test_bracketed_game_folder_finds_its_archives(self):
         with tempfile.TemporaryDirectory() as tmp:
-            game, out = Path(tmp, "GTA VI [1.0.2.1]"), Path(tmp, "carves [1]")
+            game, out = Path(tmp, "the target title [1.0.2.1]"), Path(tmp, "carves [1]")
             game.mkdir()
-            (game / "common.rpf").write_bytes(b"x")
+            (game / "common.arc").write_bytes(b"x")
             (out / "common").mkdir(parents=True)
             (out / "common" / "index.json").write_text(json.dumps(INDEX), encoding="utf-8")
             result = subprocess.run(
@@ -27,7 +27,7 @@ class CarveAllBracketPathTest(unittest.TestCase):
             text = (out / "coverage.json").read_text(encoding="utf-8-sig").strip()
             rows = json.loads(text) if text else []
             rows = rows if isinstance(rows, list) else [rows]
-            self.assertEqual([r["archive"] for r in rows], ["common.rpf"])
+            self.assertEqual([r["archive"] for r in rows], ["common.arc"])
 
 
 if __name__ == "__main__":

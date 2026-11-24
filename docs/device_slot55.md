@@ -15,7 +15,7 @@ slot is not by itself the cause of the black frame (section 6).
 
 ## 1. What the console slot is, from its call site and the surrounding measurements
 
-The retail executable calls console device slot 55 from **`game+0x247A5C2`**. `LEONIDA_XS_CALLERS=1` in the post-fix
+The retail executable calls console device slot 55 from **`game+0x247A5C2`**. `PALMETTO_XS_CALLERS=1` in the post-fix
 boot (section 4) names the return address and the first four argument words:
 
 ```
@@ -74,7 +74,7 @@ the null the method left in the out pointer. Measured in a 150 s boot (same tree
 
 The mis-forward is also unsafe, not just useless: in one 120 s A/B boot the pre-fix binary **crashed at 53.6 s** with an
 access violation, `write` to address `0xf`. The crash stack's return addresses are
-`gta6rt+0x2fa954 <- gta6rt+0x1616f3 <- game+0x247a5c8` - the slot-55 call site is the caller, `+0x1616f3` is the proxy
+`palmetto+0x2fa954 <- palmetto+0x1616f3 <- game+0x247a5c8` - the slot-55 call site is the caller, `+0x1616f3` is the proxy
 thunk's forward frame, and the faulting frame is the PC method the thunk called, which read its out pointer from a
 stack word the five-argument console call never wrote. The post-fix binary built from the same tree was ALIVE for the
 whole timeout with no exception. (The runtime does not carry symbols; the frame attribution is by the call chain: the
@@ -115,7 +115,7 @@ untouched.
 
 ## 4. Measured before and after
 
-Two boots, retail image, Vulkan backend, `LEONIDA_SKIP_INT3=1`, `LEONIDA_SEED_GLOBAL=75DF268:D8`, one boot at a time,
+Two boots, retail image, Vulkan backend, `PALMETTO_SKIP_INT3=1`, `PALMETTO_SEED_GLOBAL=75DF268:D8`, one boot at a time,
 harness `tools/boot_report.py`, 150 s (before) and 120 s (after) - the durations are what the two trees were booted
 with; the counts are absolute.
 
@@ -157,7 +157,7 @@ identical (base, patch) derivations to remove the load delay; that needs its own
 ## 5. Frame content: black before and after
 
 An A/B pair was run on one frozen tree state, two binaries built from it differing only in the slot-55 dispatch, both
-120 s, both with `LEONIDA_CAPTURE=<dir>` (the presenter's own swapchain copies, `LEONIDA_CAPTURE_EVERY=30`):
+120 s, both with `PALMETTO_CAPTURE=<dir>` (the presenter's own swapchain copies, `PALMETTO_CAPTURE_EVERY=30`):
 
 | | before | after |
 |---|---|---|
@@ -188,7 +188,7 @@ slot-57 record branch and then:
 Gates run for this change:
 
 ```
-_setup\build_gta6rt.cmd   -> GTA6RT_OK
+_setup\build_palmetto.cmd   -> PALMETTO_OK
 _setup\build_tests.cmd    -> TESTS_BUILT
 xs_proxy_mock_test        -> PASS (the new slot-55 check included)
 unimplemented_policy_test -> 98 checks, 0 failed
@@ -198,8 +198,8 @@ d3d12_fence_timing_test   -> still crashes (known pre-existing failure, untouche
 ```
 
 Scope: `runtime/shims/d3d12_xs_device.cpp`, `runtime/test/xs_proxy_mock_test.cpp`, this page. No git writes.
-Artifacts: `F:\leonida-work\boot-slot55-1` (the post-fix boot), `F:\leonida-work\boot-rt-readback` (the pre-fix boot),
-`F:\leonida-work\boot-slot55-ab-before` / `ab-after` and `F:\leonida-work\cap-slot55-before` / `cap-slot55-after`
+Artifacts: `F:\palmetto-work\boot-slot55-1` (the post-fix boot), `F:\palmetto-work\boot-rt-readback` (the pre-fix boot),
+`F:\palmetto-work\boot-slot55-ab-before` / `ab-after` and `F:\palmetto-work\cap-slot55-before` / `cap-slot55-after`
 (the A/B and its captures).
 
 ## 7. Limits

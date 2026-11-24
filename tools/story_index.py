@@ -1,6 +1,6 @@
-"""Index the story/minigame resource pages in an RPF9 data area or a folder of carved streams.
+"""Index the story/minigame resource pages in an ARC9 data area or a folder of carved streams.
 
-The RPF9 table of contents is encrypted, so this walks the data area the same way rpf9_carve.py
+The ARC9 table of contents is encrypted, so this walks the data area the same way arc9_carve.py
 does: find every zlib stream that inflates cleanly to its end, then classify the inflated bytes.
 It never decrypts, never writes game data, and does not decode resources.
 
@@ -14,7 +14,7 @@ its directory and every payload inside the stream. Anything else is reported as 
 instead of being guessed.
 
 Usage:
-    python -I story_index.py <archive.rpf> <out.csv|out.json> [--start N] [--limit BYTES] [--quiet]
+    python -I story_index.py <archive.arc> <out.csv|out.json> [--start N] [--limit BYTES] [--quiet]
     python -I story_index.py <carved-dir> <out.csv|out.json> [--quiet]
 
 --start and --limit apply to a single archive only; with a directory they are an error (exit 2).
@@ -39,7 +39,7 @@ from file_mode import published_mode  # noqa: E402
 from report_paths import same_report_path  # noqa: E402
 from zero_span import gap_split  # noqa: E402
 
-# zlib stream start, or a Bink 2 video ('KB2' + revision letter). Kept in step with rpf9_carve.py.
+# zlib stream start, or a Bink 2 video ('KB2' + revision letter). Kept in step with arc9_carve.py.
 ZHDR = re.compile(rb"\x78[\x01\x5e\x9c\xda]|KB2[a-z]")
 PSIN_TAGS = (b"LSCH", b"LENM", b"LSNS", b"LGID", b"LRSC", b"CHKS")
 COLUMNS = ["offset", "stored", "size", "signature", "version", "count", "detail"]
@@ -133,7 +133,7 @@ def classify(data, offset, stored):
         record.update(signature=data[:4].decode("ascii").lower(), version=version,
                       detail=f"declared_size={declared} flags={flags}")
     elif data[:4] == b"9FPR":
-        record.update(signature="rpf9-nested", detail=f"data_off={_u32(data, 4)} toc={_u32(data, 8)}")
+        record.update(signature="arc9-nested", detail=f"data_off={_u32(data, 4)} toc={_u32(data, 8)}")
     elif data[:4] == b"MoVE":
         record.update(signature="move", version=_u32(data, 4), detail=f"size_hint={_u32(data, 0x14)}")
     elif _is_xml(data):
@@ -162,8 +162,8 @@ def classify(data, offset, stored):
 
 
 
-def scan_rpf(path, start=None, limit=None, progress=None):
-    """Walk an RPF9 data area. Returns (records, summary). No tables of contents are read or decrypted."""
+def scan_arc(path, start=None, limit=None, progress=None):
+    """Walk an ARC9 data area. Returns (records, summary). No tables of contents are read or decrypted."""
     rows = []
     t0 = time.time()
     with open(path, "rb") as fh:
@@ -229,7 +229,7 @@ def scan_rpf(path, start=None, limit=None, progress=None):
         if size:
             m.close()
     summary = summarise(rows, end - span_start, zero, unread)
-    summary["mode"] = "rpf9"
+    summary["mode"] = "arc9"
     summary["archive"] = path
     summary["elapsed_seconds"] = round(time.time() - t0, 3)
     return rows, summary
@@ -251,7 +251,7 @@ def scan_dir(path, progress=None, output=None):
             continue
         if not stat.S_ISREG(info.st_mode) or (report is not None and os.path.samestat(info, report)):
             continue
-        # rpf9_carve.py's index.json and any .csv report sit next to the streams; they are not payloads.
+        # arc9_carve.py's index.json and any .csv report sit next to the streams; they are not payloads.
         if name.lower().endswith((".json", ".csv")):
             continue
         with open(full, "rb") as f:
@@ -346,9 +346,9 @@ def offset(text):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("source", help="an .rpf archive or a directory of carved .bin files")
+    ap.add_argument("source", help="an .arc archive or a directory of carved .bin files")
     ap.add_argument("out", help="output path ending in .csv or .json")
-    ap.add_argument("--start", type=offset, help="first byte to scan (default: the RPF data start)")
+    ap.add_argument("--start", type=offset, help="first byte to scan (default: the ARC data start)")
     ap.add_argument("--limit", type=byte_count, help="number of bytes to scan")
     ap.add_argument("--quiet", action="store_true")
     a = ap.parse_args(argv)
@@ -380,7 +380,7 @@ def main(argv=None):
             def progress(n, pos, end):
                 if not a.quiet:
                     print(f"[{pos / max(1, end):6.1%}] {n} streams", flush=True)
-            rows, summary = scan_rpf(a.source, a.start, a.limit, progress)
+            rows, summary = scan_arc(a.source, a.start, a.limit, progress)
     except (OSError, ValueError) as e:
         print(f"{a.source}: {e}", file=sys.stderr)
         return 2

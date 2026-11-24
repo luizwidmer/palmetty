@@ -1,6 +1,6 @@
-"""Decode the MoVE (version 19) state-machine and motion-tree containers in anim.rpf (ASSET-86).
+"""Decode the MoVE (version 19) state-machine and motion-tree containers in anim.arc (ASSET-86).
 
-    python -I tools/anim_move.py <package>\\anim.rpf <work>\\anim-move.json
+    python -I tools/anim_move.py <package>\\anim.arc <work>\\anim-move.json
 
 Each MoVE resource has a fixed 32-byte header (`MoVE`, u32 version = 19, three zero u32s, u32 network hash at
 +0x14, u32 body_size at +0x18, one zero u32 at +0x1C), followed at +0x20 by a variable preamble:
@@ -15,7 +15,7 @@ table, so every complete MoVE v19 resource satisfies:
 
     total_bytes == 46 + 5 * N_desc + body_size
 
-One resource in anim.rpf (at 0x105a7d000, 71,099 bytes) exceeds RPF9's 64 KiB stream ceiling and spans two
+One resource in anim.arc (at 0x105a7d000, 71,099 bytes) exceeds ARC9's 64 KiB stream ceiling and spans two
 consecutive 16-byte-aligned zlib streams (65,536 + 5,563 bytes). After the 10-byte preamble tail sits the root
 state container (`Type 1` = StateMachine, `Type 3` = InlinedStateMachine, `Type 22` = MotionTree), whose child
 states, transitions and length-prefixed parameter blocks recurse through signed 32-bit self-relative offsets.
@@ -394,8 +394,8 @@ def _inflate_at(fh, offset, stored):
     return zlib.decompressobj().decompress(fh.read(stored))
 
 
-def _collect_move_streams_rpf(path, start=None, limit=None):
-    rows, walk = anim_index.scan_rpf(path, start, limit)
+def _collect_move_streams_arc(path, start=None, limit=None):
+    rows, walk = anim_index.scan_arc(path, start, limit)
     items = []
     with open(path, "rb") as fh:
         i = 0
@@ -470,13 +470,13 @@ def _collect_move_streams_dir(path):
 
 
 def scan(path, start=None, limit=None):
-    """Scan an RPF9 archive or a directory of carved streams and decode every MoVE v19 container."""
+    """Scan an ARC9 archive or a directory of carved streams and decode every MoVE v19 container."""
     if os.path.isdir(path):
         if start is not None or limit is not None:
-            raise ValueError("--start and --limit apply only to an RPF archive")
+            raise ValueError("--start and --limit apply only to an ARC archive")
         raw_items, total_streams = _collect_move_streams_dir(path)
     else:
-        raw_items, total_streams = _collect_move_streams_rpf(path, start, limit)
+        raw_items, total_streams = _collect_move_streams_arc(path, start, limit)
 
     stats = collections.Counter()
     resources = []
@@ -607,9 +607,9 @@ def _write_json_atomic(path, doc):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("archive", help="anim.rpf or a directory of carved MoVE streams")
+    ap.add_argument("archive", help="anim.arc or a directory of carved MoVE streams")
     ap.add_argument("out", help="output .json (counts and one row per MoVE resource)")
-    ap.add_argument("--start", type=anim_index.offset, help="first byte to scan (default: the RPF data start)")
+    ap.add_argument("--start", type=anim_index.offset, help="first byte to scan (default: the ARC data start)")
     ap.add_argument("--limit", type=anim_index.byte_count, help="number of bytes to scan")
     a = ap.parse_args(argv)
     if not os.path.exists(a.archive):

@@ -2,7 +2,7 @@
 // commits physical pages on first touch, so such a range is still reserved when the title places a buffer on it, and
 // the Vulkan layer's import (rt::d3d12::create_buffer_at_host_address) refuses reserved pages and answers with its
 // fallback buffer, which the CPU's writes never reach. With rt::xmem::commit_physical_range registered as the slot's
-// pages hook (rt::d3d12_xs::set_placed_at_va_pages_hook, as gta6rt does), the pages are committed first: the buffer's
+// pages hook (rt::d3d12_xs::set_placed_at_va_pages_hook, as palmetto does), the pages are committed first: the buffer's
 // GPU VA is the window itself and a GPU copy reads what the CPU writes there afterwards.
 // Needs VK_EXT_external_memory_host (skipped otherwise). No shaders or game data.
 #include "vk_test_device.h"

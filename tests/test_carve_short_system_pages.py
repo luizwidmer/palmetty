@@ -29,7 +29,7 @@ def model_pages(final_size=48, middle_pages=0, first_size=65536):
 
 def compressed_pages(pages):
     """Keep every payload compressed, even when its bytes resemble a raw video."""
-    data = bytearray(fixture.pack_synthetic_rpf([])[0][:0x1010])
+    data = bytearray(fixture.pack_synthetic_arc([])[0][:0x1010])
     offsets = []
     for page in pages:
         data.extend(bytes(-len(data) % 16))
@@ -49,10 +49,10 @@ class ShortSystemPagesTest(unittest.TestCase):
 
     def carve(self, data, *options):
         self.number += 1
-        source = self.root / f"source-{self.number}.rpf"
+        source = self.root / f"source-{self.number}.arc"
         folder = self.root / f"carved-{self.number}"
         source.write_bytes(data)
-        run = subprocess.run([sys.executable, "-I", str(ROOT / "tools/rpf9_carve.py"),
+        run = subprocess.run([sys.executable, "-I", str(ROOT / "tools/arc9_carve.py"),
                               str(source), str(folder), *map(str, options)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(source.read_bytes(), data)
@@ -74,7 +74,7 @@ class ShortSystemPagesTest(unittest.TestCase):
             for final_size in (1, 48, 63, 64):
                 with self.subTest(middle_pages=middle_pages, first_size=first_size, final_size=final_size):
                     pages = model_pages(final_size, middle_pages, first_size)
-                    data, recorded = fixture.pack_synthetic_rpf([pages])
+                    data, recorded = fixture.pack_synthetic_arc([pages])
                     source, folder, index = self.carve(data)
                     self.assertEqual([row["size"] for row in index["files"]], list(map(len, pages)))
                     self.assertEqual([row["off"] for row in index["files"]], recorded[0][0])
@@ -121,7 +121,7 @@ class ShortSystemPagesTest(unittest.TestCase):
             with self.subTest(replacement=replacement):
                 source, folder, _ = self.carve(data[:end] + replacement + data[end + 1:])
                 for path in (source, folder):
-                    scan = joiner.scan_dir if path == folder else joiner.scan_rpf
+                    scan = joiner.scan_dir if path == folder else joiner.scan_arc
                     self.assertEqual(scan(str(path))[1]["joined_resources"], 0)
 
     def test_invalid_index_cannot_restore_file_order_join(self):
@@ -137,7 +137,7 @@ class ShortSystemPagesTest(unittest.TestCase):
 
     def test_unrelated_short_streams_and_files_keep_the_cutoff(self):
         pages = model_pages()
-        data, _ = fixture.pack_synthetic_rpf([[b"unrelated".ljust(48, b"\0")], pages, [b"tail" * 12]])
+        data, _ = fixture.pack_synthetic_arc([[b"unrelated".ljust(48, b"\0")], pages, [b"tail" * 12]])
         _, folder, index = self.carve(data)
         self.assertEqual([row["size"] for row in index["files"]], [65536, 48, len(pages[-1])])
         (folder / "000000000001.bin").write_bytes(b"unrelated".ljust(48, b"\0"))
@@ -183,7 +183,7 @@ class ShortSystemPagesTest(unittest.TestCase):
                 struct.pack_into("<I", video, 4, video_size - 8)
                 pages[1] = bytes(video)
                 # The fixture writes this middle page raw; the same bytes compressed above are a .bin.
-                data, recorded = fixture.pack_synthetic_rpf([pages])
+                data, recorded = fixture.pack_synthetic_arc([pages])
                 source, folder, index = self.carve(data)
                 self.assertEqual(index["summary"]["bink2_files"], 1)
                 video_offset = recorded[0][0][1]
@@ -218,17 +218,17 @@ class ShortSystemPagesTest(unittest.TestCase):
                 else:
                     pages[1] = b""
                 pages[0] = bytes(first)
-                data, _ = fixture.pack_synthetic_rpf([pages])
+                data, _ = fixture.pack_synthetic_arc([pages])
                 source, folder, index = self.carve(data)
                 self.assertTrue(all(row["size"] >= 64 for row in index["files"]))
-                self.assertEqual(joiner.scan_rpf(str(source))[1]["joined_resources"], 0)
+                self.assertEqual(joiner.scan_arc(str(source))[1]["joined_resources"], 0)
                 self.assertEqual(joiner.scan_dir(str(folder))[1]["joined_resources"], 0)
 
     def test_archive_framing_breaks_do_not_admit_the_short_page(self):
         for kind in ("wide gap", "nonzero padding", "unaligned root", "nonzero root prefix", "bad checksum", "Bink"):
             with self.subTest(kind=kind):
                 pages = model_pages()
-                data, recorded = fixture.pack_synthetic_rpf([pages])
+                data, recorded = fixture.pack_synthetic_arc([pages])
                 offsets = recorded[0][0]
                 data = bytearray(data)
                 if kind == "wide gap":
@@ -246,12 +246,12 @@ class ShortSystemPagesTest(unittest.TestCase):
                     data[offsets[1]:offsets[1]] = fixture.make_bink2()
                 source, folder, index = self.carve(bytes(data))
                 self.assertTrue(all(row["size"] >= 64 for row in index["files"]))
-                self.assertEqual(joiner.scan_rpf(str(source))[1]["joined_resources"], 0)
+                self.assertEqual(joiner.scan_arc(str(source))[1]["joined_resources"], 0)
                 self.assertEqual(joiner.scan_dir(str(folder))[1]["joined_resources"], 0)
 
     def test_scan_windows_still_bound_the_complete_continuation(self):
         pages = model_pages()
-        data, recorded = fixture.pack_synthetic_rpf([pages])
+        data, recorded = fixture.pack_synthetic_arc([pages])
         offsets = recorded[0][0]
         end = offsets[1] + len(zlib.compress(pages[1]))
         for delta, expected in ((-1, [65536]), (0, [65536, 48])):

@@ -1,6 +1,6 @@
 """Read the music/radio record table from the game's inflated audio-config blob.
 
-The audio config is the zlib-compressed section at the start of `audio.rpf`, before the first AWC bank.
+The audio config is the zlib-compressed section at the start of `audio.arc`, before the first AWC bank.
 It is not part of the table of contents and it is not a script resource. The music records sit in a
 few streams inside it and share a fixed 46-byte layout, keyed by a marker that is stable across every
 record:
@@ -32,7 +32,7 @@ Usage:
 hashed with the same function and used to fill `name` for the matching hash B. The pool is a local
 game file and is never copied or committed.
 
-The input is the inflated output of `rpf9_carve.py`, either the per-stream `.bin` files or a single
+The input is the inflated output of `arc9_carve.py`, either the per-stream `.bin` files or a single
 concatenated config blob. Records are found by their marker and duration range, not by a hard-coded
 stream offset, so an incomplete carve simply yields fewer records.
 

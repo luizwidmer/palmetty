@@ -1,6 +1,6 @@
 """Rank candidate hash-lookup functions in a PE image (docs/modding.md, "Day one: finding the hook").
 
-    python -I tools/find_hash_lookup.py game_scarlett_master.exe [--hash player_story000_00 ...] [--window 48]
+    python -I tools/find_hash_lookup.py game.exe [--hash player_story000_00 ...] [--window 48]
                                         [--top 15] [--json out.json]
 
 Reads the file only; nothing runs. For each --hash (a model name, hashed with joaat as the game does, or 0x...;
@@ -8,7 +8,7 @@ default: Lucia's player model and cs_mandy), it finds every place the executable
 (an immediate such as `mov ecx, 0xE472B687`) and the direct calls (E8 rel32) in the next --window bytes. Each call
 target is a candidate; candidates are ranked by how many of the hashes lead to them, then by how many direct calls
 the whole image makes to them. RAGE's archetype lookup by hash takes the hash and is called from hundreds of places,
-so it should rank first; pass its RVA to `gta6rt --archetype-lookup`.
+so it should rank first; pass its RVA to `palmetto --archetype-lookup`.
 
 Standard library only. No game data is written: the report holds RVAs and counts. The report destination must not
 name the scanned executable, which it would truncate.

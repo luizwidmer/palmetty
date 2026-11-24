@@ -1,6 +1,6 @@
 """Rehydrate a dehydrated XDXR BVH4 bottom-level acceleration structure on the CPU.
 
-The `*_bvh4.rpf` packs hold offline-built BLASes in the builder's dehydrated form: the header and the box
+The `*_bvh4.arc` packs hold offline-built BLASes in the builder's dehydrated form: the header and the box
 hierarchy are there, but the leaves name primitives instead of holding vertices, and most box bounds are left
 to be recomputed. `XboxBvhBuilder.dll` turns such a buffer back into the runtime XDXR layout (docs/bvh.md §3.1)
 with its geometry. This tool does the same on the CPU, following the packing recorded in docs/bvh.md §4a, so a

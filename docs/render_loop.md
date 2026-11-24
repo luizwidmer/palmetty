@@ -69,15 +69,15 @@ renderer's pipeline/draw path is measured.
 Two independent instruments, both committed in this tree:
 
 * `runtime/shims/d3d12_xs_device.cpp`, all environment-gated and off by default:
-  * `LEONIDA_XS_CALLERS=1` logs the title's return address for the first four distinct call sites of every
+  * `PALMETTO_XS_CALLERS=1` logs the title's return address for the first four distinct call sites of every
     device/queue/fence/allocator/list proxy slot, with the four argument words of that call.
-  * `LEONIDA_XS_CALLERS_PROFILE=1` adds per-site hit counts and prints the hottest sites every 20 s (a boot killed by
+  * `PALMETTO_XS_CALLERS_PROFILE=1` adds per-site hit counts and prints the hottest sites every 20 s (a boot killed by
     its timeout has no shutdown summary; the per-frame sites are the ones whose counts keep growing).
-  * `LEONIDA_XS_LIST_REOPEN=1` emulates the console list lifecycle: a recording call that reaches a closed real list
+  * `PALMETTO_XS_LIST_REOPEN=1` emulates the console list lifecycle: a recording call that reaches a closed real list
     first resets it against the allocator it was created with (section 7).
-  * `LEONIDA_XS_LIST_MUTE=slot[,slot...]` answers those console list slots with 0 instead of forwarding them, to
+  * `PALMETTO_XS_LIST_MUTE=slot[,slot...]` answers those console list slots with 0 instead of forwarding them, to
     bisect which recorded call makes the list report `E_INVALIDARG`.
-  * `LEONIDA_XS_LIST_DUMP=slot[,slot...]` prints the arguments and the first 0x40 bytes of the pointed-to structure
+  * `PALMETTO_XS_LIST_DUMP=slot[,slot...]` prints the arguments and the first 0x40 bytes of the pointed-to structure
     of the first four calls of a console list slot.
 * `tools/inline_scan.py <image> --sites` for the title's own inline writers into the console list (section 8).
 
@@ -85,8 +85,8 @@ The return addresses are raw (the GPU-free test binaries do not link `shims`' mo
 event names the image base (`0x140000000` in these runs), so `game+RVA` is `address - 0x140000000`. The RVAs below
 were converted that way.
 
-Boot environment for every measurement: `LEONIDA_SHADERS=<corpus>`, `LEONIDA_D3D12=vulkan`, `LEONIDA_SKIP_INT3=1`,
-`LEONIDA_SEED_GLOBAL=75DF268:D8`; one boot at a time; 60-150 s per iteration (a boot runs to its timeout).
+Boot environment for every measurement: `PALMETTO_SHADERS=<corpus>`, `PALMETTO_D3D12=vulkan`, `PALMETTO_SKIP_INT3=1`,
+`PALMETTO_SEED_GLOBAL=75DF268:D8`; one boot at a time; 60-150 s per iteration (a boot runs to its timeout).
 
 ## 3. The frame loop, measured
 
@@ -217,7 +217,7 @@ All with the reopen probe unless stated. `Close` codes are logged by the probe (
 | experiment | measured result |
 |---|---|
 | baseline (no probes) | 625 `S_OK` startup closes, then every frame's two closes fail; ALIVE, no exception |
-| `LEONIDA_XS_LIST_REOPEN=1` | the first frame's recording is real: first close `0x80070057` (`E_INVALIDARG`) on each of the two frame lists, then `0x80004005` (`E_FAIL`) for the rest |
+| `PALMETTO_XS_LIST_REOPEN=1` | the first frame's recording is real: first close `0x80070057` (`E_INVALIDARG`) on each of the two frame lists, then `0x80004005` (`E_FAIL`) for the rest |
 | reopen + mute all forwarded recording slots (20,21,22,23,24,32,34,36,47,48,50,52,146) | no `E_INVALIDARG` |
 | reopen + mute 32 only | `E_INVALIDARG` still (SetDescriptorHeaps is not the cause) |
 | reopen + mute 32,34,36,52,146 | no `E_INVALIDARG` |
@@ -273,7 +273,7 @@ answered here.
   call mix are the same). 0 `ExecuteCommandLists`; 625 list creations and 625 successful closes, all during startup.
 * Probe boots: all ALIVE with no exception; the probe switches are off unless set, and the final baseline run above
   was made without any of them.
-* Gates: `build_gta6rt.cmd` -> `GTA6RT_OK`, `build_tests.cmd` -> `TESTS_BUILT`;
+* Gates: `build_palmetto.cmd` -> `PALMETTO_OK`, `build_tests.cmd` -> `TESTS_BUILT`;
   `crash_unwind_test` (54 checks), `graphics_record_test` (101), `unimplemented_policy_test` (98),
   `xs_proxy_mock_test` pass. `d3d12_fence_timing_test` is the known pre-existing failure (0xC0000005);
   `d3d12_existing_heap_test` returns 1 on this host on its GPU/WARP comparison (it has no failing check line;

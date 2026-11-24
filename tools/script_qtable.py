@@ -1,6 +1,6 @@
-"""Decode the 0x71717171-tagged ('qqqq') object-tree container in script.rpf.
+"""Decode the 0x71717171-tagged ('qqqq') object-tree container in script.arc.
 
-`rpf9_carve.py` extracts 1,012 PSIN containers from `script.rpf` plus one
+`arc9_carve.py` extracts 1,012 PSIN containers from `script.arc` plus one
 42-stream binary container at offset `0x53000` (2,702,384 bytes inflated). It
 begins with a 40-byte header holding `u32 record_count` at `+0x14`, followed by
 `record_count` ascending `u64` byte offsets and `record_count` 16-byte-aligned
@@ -8,7 +8,7 @@ records. Internal 8-byte pointers carry `0x71717171` (`'qqqq'`) in the high
 32 bits and `offsets[target] + 8` in the low 32 bits.
 
 Usage:
-    python -I tools/script_qtable.py <carve_dir_or_rpf_or_bin> [--root-hash HEX] [--type-hash HEX] [--json FILE]
+    python -I tools/script_qtable.py <carve_dir_or_arc_or_bin> [--root-hash HEX] [--type-hash HEX] [--json FILE]
 
 Default output and `--json` reports emit aggregate structure counts, size and
 stride histograms, invariant checks and optional local query counts only; no
@@ -486,7 +486,7 @@ class _BinFolderSource:
 
 
 def load_qtable_payload(target: str) -> tuple[bytes, dict]:
-    """Load the object-tree container from a carve directory, .rpf archive or raw .bin."""
+    """Load the object-tree container from a carve directory, .arc archive or raw .bin."""
     if os.path.isdir(target):
         index_path = os.path.join(target, "index.json")
         source = gi.DirectorySource(target) if os.path.isfile(index_path) else _BinFolderSource(target)
@@ -508,7 +508,7 @@ def load_qtable_payload(target: str) -> tuple[bytes, dict]:
     with open(target, "rb") as f:
         blob = f.read()
     if not is_qtable_prefix(blob):
-        raise ValueError(f"{target}: not an RPF9 archive or 0x71717171 object-tree payload")
+        raise ValueError(f"{target}: not an ARC9 archive or 0x71717171 object-tree payload")
     return blob, {
         "source_type": "file",
         "offset": 0,
@@ -577,7 +577,7 @@ def _print_summary(report: dict) -> None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("target", help="carved script directory, script.rpf archive, or joined .bin file")
+    ap.add_argument("target", help="carved script directory, script.arc archive, or joined .bin file")
     ap.add_argument("--root-hash", help="inspect subtrees for this u32 root hash (hex)")
     ap.add_argument("--type-hash", help="summarize array/struct records matching this u32 type hash (hex)")
     ap.add_argument("--json", help="write aggregate statistics JSON to this file")

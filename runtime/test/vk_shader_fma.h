@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace leonida::vk_test {
+namespace palmetto::vk_test {
 
 #ifdef VK_KHR_SHADER_FMA_EXTENSION_NAME
 inline constexpr bool shader_fma_in_headers = true;
@@ -147,4 +147,4 @@ struct ShaderFma {
     }
 };
 
-}  // namespace leonida::vk_test
+}  // namespace palmetto::vk_test

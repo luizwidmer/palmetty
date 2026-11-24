@@ -1,8 +1,8 @@
 # Boot frontier
 
-**Status: measured** on the retail 1.0.2.1 package, Windows 11, RTX 4090, `LEONIDA_D3D12=vulkan`, with the shader corpus
-in `LEONIDA_SHADERS` (26,555 game and XboxBvhBuilder modules plus the FSPX set that translates) and
-`LEONIDA_SKIP_INT3=1` while the allocator assertion below is unmodelled.
+**Status: measured** on the retail 1.0.2.1 package, Windows 11, RTX 4090, `PALMETTO_D3D12=vulkan`, with the shader corpus
+in `PALMETTO_SHADERS` (26,555 game and XboxBvhBuilder modules plus the FSPX set that translates) and
+`PALMETTO_SKIP_INT3=1` while the allocator assertion below is unmodelled.
 
 This note records how far the boot currently gets and what stops it, so the next attempt starts from a measurement
 rather than a guess. Counts, arities and error classes only; no package bytes or addresses.
@@ -12,7 +12,7 @@ rather than a guess. Counts, arities and error classes only; no package bytes or
 | # | Stop | Class | Measured |
 |---:|---|---|---|
 | 1 | device slot 61 forwarded to PC `CreateMetaCommand` | wrong arity | fixed: refuses with E_NOTIMPL, logs both arguments |
-| 2 | device slot 67 `DeserializeComputePipelineStateX`, 42 calls | missing translation | **solved**: they are the title's own precompiled compute programs from the pipeline library inside `shaders.rpf`, not FidelityFX programs; 38 of the 42 translate, the corpus carries them, and 0 creations fail |
+| 2 | device slot 67 `DeserializeComputePipelineStateX`, 42 calls | missing translation | **solved**: they are the title's own precompiled compute programs from the pipeline library inside `shaders.arc`, not FidelityFX programs; 38 of the 42 translate, the corpus carries them, and 0 creations fail |
 | 3 | device slot 108 forwarded to the PC table | unknown shape | **current stop**: called with two arguments (an output pointer and a structure pointer) from 29 sites |
 
 The run reaches **2,238 D3D12 calls** and stops at the third row.
@@ -30,7 +30,7 @@ Two facts about the first two rows matter for planning:
 
 ## Outstanding assertion
 
-With `LEONIDA_SKIP_INT3` unset the run stops earlier, on the title's own check that a computed size is at most
+With `PALMETTO_SKIP_INT3` unset the run stops earlier, on the title's own check that a computed size is at most
 2 MiB - 1 (`cmp rax, 0x1fffff; jbe ...; int3`), in the same allocator region as the earlier memory stops. It is a soft
 assertion: skipping it lets the boot run on into pipeline creation, so it is hiding progress rather than blocking it.
 
@@ -211,7 +211,7 @@ translate. That was wrong, and measuring it properly corrected the picture:
 * the 42 refusals carry 39 distinct program keys, and none matches any of the 29 FidelityFX programs - not by key, and
   not by size class either;
 * they are the title's own **precompiled compute pipelines**, deserialized from the pipeline library inside
-  `shaders.rpf`, whose format is in [shader_library.md](shader_library.md). 31 of the 39 keys are byte-identical to
+  `shaders.arc`, whose format is in [shader_library.md](shader_library.md). 31 of the 39 keys are byte-identical to
   library compute programs 0..30.
 
 Extracting that library, writing the missing `<name>.state` sidecars - the runtime filters a program's candidates by the
@@ -326,7 +326,7 @@ Evidence:
    before the fault, and the trap fires on every pass - the block is reached by a computed transfer, not the fall-through
    path that a linear disassembly shows, which is why tracing the preceding `lea` never explained the value.
 2. A poke at the call's return address never fires, confirming the indirect entry.
-3. `LEONIDA_BACK_IMAGES=1` commits 64 MiB of zeroed memory at `0x100000000`. The read then **succeeds** and the fault
+3. `PALMETTO_BACK_IMAGES=1` commits 64 MiB of zeroed memory at `0x100000000`. The read then **succeeds** and the fault
    moves to `game+0x2484140`, a write to `0x121A4` - a null pointer plus that offset, because our memory holds zero where
    the console would hold a pointer.
 
@@ -368,7 +368,7 @@ the routine is entered with a valid pointer on every early pass (`rdi` = a heap 
 inside the routine: the faulting pass is the one that enters with a null argument.
 
 The routine begins by testing its first argument and branching to `game+0xcc2936` when it is null. That address is an
-`int3`, and `game+0xcc2937` is a `jmp` back to the loop body that skips the argument load. `LEONIDA_SKIP_INT3` steps over
+`int3`, and `game+0xcc2937` is a `jmp` back to the loop body that skips the argument load. `PALMETTO_SKIP_INT3` steps over
 that `int3`, so the null argument then reaches `[rdi+0x10]` and faults at `0x10`. The trace records exactly this:
 `int3_skipped at game+0xcc2936` is the last skip before the fault.
 
@@ -376,7 +376,7 @@ So the title's own null check fired, and skipping the trap converted a deliberat
 answer next is who passed the null: the caller frame is `game+0x186324`, whose `mov rcx, qword ptr [rax]` loads the
 argument from `[rsi+0x60]`, and the first qword there is zero.
 
-This is also a policy question for `LEONIDA_SKIP_INT3`: for a trap that follows a null check, stopping at the trap is more
+This is also a policy question for `PALMETTO_SKIP_INT3`: for a trap that follows a null check, stopping at the trap is more
 informative than stepping over it, because the trap site is the title's own statement of what went wrong.
 
 
@@ -426,8 +426,8 @@ record slot (0 PS, 1 VS, 2 MS).
 
 Two gaps stand between this and a converter:
 
-1. `PipelineState::create_graphics` resolves stages only through `leonida::fssm_program`, so a native program is refused
-   with "shader bytecode holds no FSSM program"; the FSPX resolver is compute-only (`leonida::compute_program`). A native
+1. `PipelineState::create_graphics` resolves stages only through `palmetto::fssm_program`, so a native program is refused
+   with "shader bytecode holds no FSSM program"; the FSPX resolver is compute-only (`palmetto::compute_program`). A native
    branch that hashes the program and asks `library->fspx_candidates(stage, hash)` - the same key compute uses - is the
    minimum runtime change, together with decoding the state blob and input-layout blob into the PC description (the
    console record has no `D3D12_INPUT_ELEMENT_DESC` array and no fixed-function fields).
@@ -468,7 +468,7 @@ Two findings from it worth keeping:
 
 ### The stand-in measurement: missing pipeline states are not the current blocker
 
-With `LEONIDA_STANDIN_PIPELINES=1`, console device slot 57 hands the title a real `ID3D12PipelineState` built from a
+With `PALMETTO_STANDIN_PIPELINES=1`, console device slot 57 hands the title a real `ID3D12PipelineState` built from a
 project-owned trivial VS+PS pair, once per refusable record, logged every time. Measured:
 
 | | stand-in off | stand-in on |
@@ -508,7 +508,7 @@ Measured after the fix: the "format not supported yet: 65" line is gone, the sto
 
 `game+0x4fb0aec` is `call qword ptr [rax + 0x60]`: rax comes from `mov rax, qword ptr [rcx]`, and the read that faults is
 at 0x3b9aca60, so the object in rcx has **0x3b9aca00 (10^9) as its first qword** where a vtable pointer belongs. rcx
-itself is a plausible heap address (registers captured with LEONIDA_DUMP_REGS). The call is reached from the small glue
+itself is a plausible heap address (registers captured with PALMETTO_DUMP_REGS). The call is reached from the small glue
 wrapper game+0x4fb0a90 (which passes a two-word callback struct holding the pointer to game+0x10a330) and its caller is
 game+0x23cf363.
 
@@ -617,7 +617,7 @@ resource at all; that is a separate finding to chase (who is supposed to write t
 not something the present wiring can fix.
 
 A second measurement settles the order of work: answering PresentX with S_OK and presenting nothing
-(`LEONIDA_PRESENT_STUB=1`, loudly logged, off by default) speeds the loop - 42,515 submits in 80 s against 30,786 when
+(`PALMETTO_PRESENT_STUB=1`, loudly logged, off by default) speeds the loop - 42,515 submits in 80 s against 30,786 when
 the present is refused - but the drawing calls stay at **zero** (`SetPipelineState`, `DrawInstanced`,
 `DrawIndexedInstanced` all 0 in both runs), and every frame's Close still fails. Present success therefore does not
 unlock the renderer: the frame's recording is still being dropped because its command lists are closed.
@@ -639,7 +639,7 @@ Measured, two runs at the same tree: default behaviour still shows 625 successfu
 two console recording calls make the PC runtime mark the list invalid: **list slot 146** (a resource-less 64-byte texture
 barrier group the PC runtime rejects with E_INVALIDARG - docs/render_loop.md) and **list slot 52**, which forwards to PC
 `ClearRenderTargetView` and returns false because the console CPU handle and the PC target-view capture disagree. With
-those two calls muted (`LEONIDA_XS_LIST_MUTE=146,52`, a measurement switch) the lifecycle runs every frame: **57,597 Close
+those two calls muted (`PALMETTO_XS_LIST_MUTE=146,52`, a measurement switch) the lifecycle runs every frame: **57,597 Close
 S_OK, 0 failed, 56,915 reopens, 56,983 submits, ALIVE**, and the mock test covers reopen-on-recording, Close, GetType
 never reopening, and a failed Reset refusing.
 
@@ -713,12 +713,12 @@ binding, not the layout: [replay_resolution.md](replay_resolution.md).
 ## Frontier 2026-11-24 (the display path: the title presents a null surface of its own)
 
 Presentation is not waiting on a shim answer. A 120 s write watch on the present plane's resource cell
-(`LEONIDA_WATCH_RVA_WRITE=75E0DE0`) records **23,819 writes of `0`, every one from `game+0xCD74DB`**, on the title's own
+(`PALMETTO_WATCH_RVA_WRITE=75E0DE0`) records **23,819 writes of `0`, every one from `game+0xCD74DB`**, on the title's own
 present-to-display path; the same surface class's `+0x20` resource field is what `CreateRenderTargetView` is called with
 (`pResource = [surface+0x20] = 0`), so the null view the frame clears and the null present resource are one field. The
 slot-133 path measurably creates and stores real surface resources, so the null population is a different set of
 surfaces, not a missing shim answer. The writer chain, the surface dumps and the exact next poke
-(`LEONIDA_POKE_LOG=325090` on the surface constructor) are [display_path.md](display_path.md).
+(`PALMETTO_POKE_LOG=325090` on the surface constructor) are [display_path.md](display_path.md).
 
 
 ## Frontier 2026-11-24 (replay resolution: the executed draw that TDR'd on the title VA)

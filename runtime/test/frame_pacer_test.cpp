@@ -8,7 +8,7 @@
 #include <limits>
 #include <thread>
 
-using namespace leonida;
+using namespace palmetto;
 
 #define EXPECT(condition) do { \
     if (!(condition)) { std::fprintf(stderr, "line %d: %s\n", __LINE__, #condition); return 1; } \
@@ -512,7 +512,7 @@ int main() {
         EXPECT(pacer.frames_in_flight() == 1);
     }
 
-    // Uncapped (LEONIDA_PRESENT_UNCAP): a wait hands a token out at once instead of at the next interval origin,
+    // Uncapped (PALMETTO_PRESENT_UNCAP): a wait hands a token out at once instead of at the next interval origin,
     // and a presented frame counts as shown at once. Registration and suspension keep their errors.
     {
         ManualFrameClock clock;

@@ -1,6 +1,6 @@
 # The audio coprocessor, texture layout and DirectStorage imports: how the retail executable calls them (RT-5)
 
-`gta6rt --dry-run` leaves 30 of `game_scarlett_master.exe`'s imports unimplemented
+`palmetto --dry-run` leaves 30 of `game.exe`'s imports unimplemented
 (the section on the retail executable in `docs/runtime_imports.md`, #6715). Eight are `xmem.dll` and `d3d12_xs.dll` and are
 in [`xmem_exe_calls.md`](xmem_exe_calls.md). The other 22 are the audio coprocessor (`AcpHal.dll`, `xapu.dll`,
 `chad.dll`: 19), the texture layout library (`xg_xs.dll`: 2) and DirectStorage (`XCRDAPI.dll`: 1). No public
@@ -10,7 +10,7 @@ code or data of the executable is quoted. Measured at `main` `1cc6e3c1` with `to
 registers before each call were read by hand.
 
 ```powershell
-python -I tools/import_call_sites.py game_scarlett_master.exe --dll AcpHal.dll --dll xapu.dll --dll chad.dll `
+python -I tools/import_call_sites.py game.exe --dll AcpHal.dll --dll xapu.dll --dll chad.dll `
     --dll xg_xs.dll --dll XCRDAPI.dll
 ```
 
@@ -66,7 +66,7 @@ open pull request for it.
 ## What the executable already does about a failure
 
 Four of the calls above have a branch for a negative result: `AcpHalCreate`, `AcpHalAllocateShapeContexts`,
-`ApuCreateHeap` and `XApuDequeueResult`. An unimplemented import under `LEONIDA_UNIMPLEMENTED=log` returns 0, so a caller
+`ApuCreateHeap` and `XApuDequeueResult`. An unimplemented import under `PALMETTO_UNIMPLEMENTED=log` returns 0, so a caller
 that tests for a negative result sees success with its outputs unset; under `fail` only imports `classify_import`
 knows to return an `HRESULT` get `E_NOTIMPL`, and none of these four is on that list (it names only functions the public
 documentation describes). So today neither mode makes the executable take its own failure path for the audio hardware.

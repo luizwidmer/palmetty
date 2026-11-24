@@ -30,7 +30,7 @@ class DrawableLookupTest(unittest.TestCase):
             streams[4]["offset"] += 1
             placements[-1].pop("key")
             for file, data in [("defs", {"archetypes": definitions}),
-                               ("names", {"summary": {"archive": "test.rpf"}, "files": streams}),
+                               ("names", {"summary": {"archive": "test.arc"}, "files": streams}),
                                ("manifest", {"Items": [{"Name": "cached"}]})]:
                 (root / file).write_text(json.dumps(data), encoding="utf-8", newline="\n")
             (root / "entities").write_text("\n".join(map(json.dumps, placements)), encoding="utf-8", newline="\n")
@@ -46,7 +46,7 @@ class DrawableLookupTest(unittest.TestCase):
                 if weight:
                     for n in (weight, 1):  # Two distinct identities at this offset.
                         rows.append({"status": "candidate", "offsets": [offset], "placements": n})
-            report = {"archive": "one.rpf", "candidates": rows}
+            report = {"archive": "one.arc", "candidates": rows}
             for budget in range(1, 12):
                 choices = []
                 for start in range(10):
@@ -60,7 +60,7 @@ class DrawableLookupTest(unittest.TestCase):
                 result = lookup.export_window(report, budget)
                 if choices:
                     score, last, first, count = min(choices)
-                    self.assertEqual(result, {"archive": "one.rpf", "start": first, "length": last-first+1,
+                    self.assertEqual(result, {"archive": "one.arc", "start": first, "length": last-first+1,
                                               "predicted_placements": -score, "predicted_identities": count})
                 else:
                     self.assertIsNone(result)

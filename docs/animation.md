@@ -1,25 +1,25 @@
-# Animation archive (`anim.rpf`)
+# Animation archive (`anim.arc`)
 
-Measured state of the animation archive in the Xbox Series 1.0.2.1 package. Everything here was read from a
+Measured state of the animation archive in the target console 1.0.2.1 package. Everything here was read from a
 local copy; no archive, payload, name list or byte dump is committed. The tables are counts and short header
 excerpts only.
 
-The table of contents of an RPF9 is encrypted. This work does not read or decrypt it. It indexes the data area
-the same way `tools/rpf9_carve.py` does: every zlib stream that inflates cleanly to its end is one **stream** in
+The table of contents of an ARC9 is encrypted. This work does not read or decrypt it. It indexes the data area
+the same way `tools/arc9_carve.py` does: every zlib stream that inflates cleanly to its end is one **stream** in
 the tables below. A logical RAGE resource can span several streams, so "stream" is not "file".
 
 ## Measured archive composition
 
 ```
 archive             4,407,626,384 bytes
-RPF9 magic          b"9FPR"
+ARC9 magic          b"9FPR"
 data start          0x4660 (18,016)
 data span           4,407,608,368 bytes
 ```
 
-The requested command (`python -I tools/rpf9_carve.py <package>/anim.rpf <work>/anim-index --index-only`) prints:
+The requested command (`python -I tools/arc9_carve.py <package>/anim.arc <work>/anim-index --index-only`) prints:
 
-| Measure | rpf9_carve |
+| Measure | arc9_carve |
 |---|---:|
 | validated zlib streams | 130,449 |
 | stored (compressed) bytes | 4,204,677,247 (3.92 GiB) |
@@ -30,7 +30,7 @@ The requested command (`python -I tools/rpf9_carve.py <package>/anim.rpf <work>/
 | Bink 2 | 0 streams |
 | elapsed | 141 s |
 
-`rpf9_carve.py` overreads its last stream: it advances a 1 MiB read cursor by 1 MiB even when the final mmap
+`arc9_carve.py` overreads its last stream: it advances a 1 MiB read cursor by 1 MiB even when the final mmap
 slice is shorter. That makes the last `PSIN` stream look 974,742 bytes stored instead of 1,766 and skips 21
 streams at the tail. `tools/anim_index.py` advances by the actual slice length. Its corrected walk finds:
 
@@ -86,13 +86,13 @@ Two observations matter for a decoder:
 
 Top page-count values: 1 (1,883), 2 (7,571), 3 (9,241), 4 (2,022), 19–26 (1,592). The largest sampled page
 (5,636,096 bytes) is 94.6% zero bytes, with sparse pointers. That is a page directory/relocation table, not
-keyframe data. The marker is reported as a page marker, not as a known GTA V resource magic. Each `0DRP` stream is
+keyframe data. The marker is reported as a page marker, not as a known TARGET V resource magic. Each `0DRP` stream is
 the first system page of a resource; the page map at the `+0x08` pointer gives its page count (see
 [Keyframe decoding](#keyframe-decoding)).
 
 ### `MoVE` container
 
-324 resources start with `"MoVE"` (325 zlib streams: 323 fit in a single RPF9 stream of 114–58,452 inflated bytes, and
+324 resources start with `"MoVE"` (325 zlib streams: 323 fit in a single ARC9 stream of 114–58,452 inflated bytes, and
 one at `0x105a7d000` spans a 65,536-byte stream plus a 5,563-byte continuation stream at `0x105a7f9c0`, for 71,099
 bytes). All 324 share the same 32-byte fixed header prefix:
 
@@ -129,7 +129,7 @@ Paths are padded to 16-byte boundaries. The records include a 32-bit name hash; 
 is **joaat32 of the path stem**:
 strip `pack:/`, strip the final extension, lowercase. In one 161-name table all 161 hashes matched exactly;
 across the 273 tables, 3,229 of 3,637 name occurrences (88.8%) and 248 of 273 tables matched every name. The
-remaining 11.2% are not explained (duplicate names, missing records or a different record layout). A separate scan of the first 4 KiB of the 130,449 `rpf9_carve` streams found 7,661 distinct
+remaining 11.2% are not explained (duplicate names, missing records or a different record layout). A separate scan of the first 4 KiB of the 130,449 `arc9_carve` streams found 7,661 distinct
 `pack:/...` paths and 31,020
 occurrences; 5,880 of those streams contain at least one path, bone name or animation word in that prefix. The
 union of the two name sources is 8,020 distinct paths. Names also appear embedded at non-zero offsets in
@@ -150,8 +150,8 @@ to the bones, but a skeleton carries its own names (`joaat32` at bone record `+0
 [character_skeleton.md](character_skeleton.md)), so the match is measured: see
 [Bone tables and motion matchers](#bone-tables-and-motion-matchers).
 Measured across all `SKEL_*` streams in
-`anim.rpf` (`177` streams, `118` distinct `SKEL_*` tokens) against the decoded skeleton name tables in
-`packs.rpf` (`2,866` `SKEL_`-bearing streams, `691` distinct `SKEL_*` tokens) using `tools/anim_skeleton_match.py`:
+`anim.arc` (`177` streams, `118` distinct `SKEL_*` tokens) against the decoded skeleton name tables in
+`packs.arc` (`2,866` `SKEL_`-bearing streams, `691` distinct `SKEL_*` tokens) using `tools/anim_skeleton_match.py`:
 `117` of `118` (`99.2%`) match by exact case and all `118` of `118` (`100%`) match case-insensitively (and by
 lowercased `joaat32`, since `SKEL_HEAD` corresponds to `SKEL_Head`); `166` of `177` streams match all of their
 tokens by exact case. The animation pages still carry no model name next to the bones.
@@ -184,7 +184,7 @@ The historical `clip-stream` scan label selects **second system pages starting a
 table** (ASSET-158). The leading u32 counts tagged entries. The 1,781 pages occupy 18,168,950 bytes stored
 and 32,691,776 bytes inflated, with 1,767 distinct page contents.
 
-To reproduce this on 1.0.2.1, walk `anim.rpf` with `anim_index.scan_rpf`. For every `clip-stream` row,
+To reproduce this on 1.0.2.1, walk `anim.arc` with `anim_index.scan_arc`. For every `clip-stream` row,
 inflate the preceding `page-directory` row and the selected row. Check that the second compressed stream starts
 at the next 16-byte boundary after the first. In **1,781/1,781** pairs the u64 at first-page `+0x40`, minus
 `0x50000000`, equals the inflated first-page length. At that offset, read a u32 count, then that many
@@ -356,7 +356,7 @@ All 8 of its +0x10 hashes match joaat32 of full names in its own 0x0750 list. Th
 paths at 0x0210 and 0x0290; 19 of its 30 names hash-confirm. The 4,272-byte stream has 28 names and 14 hashes.
 
 **Which skeleton (ASSET-231).** `tools/anim_skel_match.py` reads every skeleton `anim_glb.read_skeleton` reads in
-`packs.rpf` (14,212, 199 distinct joint-hash lists) and looks each name up by `joaat32` of its lowercased spelling:
+`packs.arc` (14,212, 199 distinct joint-hash lists) and looks each name up by `joaat32` of its lowercased spelling:
 
 | Stream | Names | Joints of some skeleton | Same spelling as the joint | Skeletons holding all of them |
 |---|---:|---:|---:|---|
@@ -384,7 +384,7 @@ give is a whole skeleton for the clips.
 
 ### Magics not found
 
-At stream starts across the 130,449 `rpf9_carve` streams, the counts of `YCD`, `YDD`, `YLD`, `YFD`, `RSC7`,
+At stream starts across the 130,449 `arc9_carve` streams, the counts of `YCD`, `YDD`, `YLD`, `YFD`, `RSC7`,
 `RSC8`, `ADAT`, `AWC`, `RBF0`, `FSSM` and `KB2` are all zero. The corrected walk adds 21 tail streams whose first
 starts with `RBF0`; the rest start inside the same blob. One three-byte `YDD` sequence occurs at +0xE1 inside a
 high-entropy stream; it is not at a header boundary and is treated as coincidence, not as a YDD file.
@@ -395,16 +395,16 @@ high-entropy stream; it is not at a header boundary and is treated as coincidenc
 walk as `anim_index.py`, so the stream numbers below are the corrected walk's 130,470. Run on the 1.0.2.1 copy:
 
 ```powershell
-python -I tools/anim_clips.py <package>\anim.rpf <work>\anim-clips.json --jobs 8
-python -I tools/anim_clips.py <package>\anim.rpf --decode <dictionary offset> [--frames N]   # values to stdout
+python -I tools/anim_clips.py <package>\anim.arc <work>\anim-clips.json --jobs 8
+python -I tools/anim_clips.py <package>\anim.arc --decode <dictionary offset> [--frames N]   # values to stdout
 ```
 
 The JSON holds counts and one row per dictionary (offset, hash and counts, plus the name read from your copy).
 It holds no values. `--decode` prints one dictionary with its decoded values and writes no file.
 
-Provenance: channel types 0–8 follow the GTA V `crAnimation` channel set, as named by community tools such as
+Provenance: channel types 0–8 follow the TARGET V `crAnimation` channel set, as named by community tools such as
 CodeWalker's YCD reader (static, quantized, indirect-quantized and cached-quaternion channels). No code was taken
-from them. The resource framing, the GTA VI-only channel type 10, the type 3 and type 8 rules below and every
+from them. The resource framing, the the target title-only channel type 10, the type 3 and type 8 rules below and every
 count in this section were measured on the local copy.
 
 ### Clip dictionaries are RAGE resources
@@ -434,10 +434,10 @@ Measured: 61,510 root streams. 61,510 join into resources: 35,750 with one syste
 In 36 roots the page map says two pages, but the next listed stream does not start where the first one ends. Their
 second page is right after the first stream, but `anim_index.py` does not list it: in 28 it is a zlib stream that
 inflates to 16–48 bytes (`anim_index.py` lists streams of 64 bytes or more), and in 8 it is a 16-byte raw page,
-like rpf9-explorer's raw system tail. `anim_clips.py` joins such a last page only when the joined pages then parse
+like arc9-explorer's raw system tail. `anim_clips.py` joins such a last page only when the joined pages then parse
 as a clip dictionary; all 36 do, so no root is left unresolved. That recovery runs only after the page map itself
 has been read from listed streams: a root whose page map is in such an unlisted last page stays unresolved ("page
-map not in the next stream"). No anim.rpf root has that layout. In `story000.rpf` 5 roots do, with the page map in
+map not in the next stream"). No anim.arc root has that layout. In `story000.arc` 5 roots do, with the page map in
 a 32- or 48-byte zlib tail, and none of the 5 is a clip dictionary once that tail is joined. Of the joined resources, 61,505 are clip
 dictionaries. 4 have `RIG` plus a version at +0x70 instead of a pack array (rig dictionaries, [decoded
 below](#rig-dictionaries) by `tools/anim_rigs.py`), and
@@ -524,7 +524,7 @@ u32; u32 count}` with `Entry {u64 key; T *value; Entry *next}`. Hashes are `joaa
 
 A clip plays its animations at the same time, each over its own `[start, end]` window at its rate: animation time
 `t` is clip time `(t − start) / rate`, and `(end − start) / rate` equals the clip's `+0x78` duration: over all
-61,505 dictionaries of `anim.rpf` (`tools/anim_clips.py`, `clip_windows`), 784,562 of the 785,174 animation entries of
+61,505 dictionaries of `anim.arc` (`tools/anim_clips.py`, `clip_windows`), 784,562 of the 785,174 animation entries of
 ordinary clips match to float32 precision (relative 1e-5) and the other 612 within 2.2e-4 relative, 581 of them in
 one-frame (0.033 s) clips where the rounding shows most; none has rate 0 (the first check, 300 sampled
 dictionaries, had 4,471 of 4,471). In the samples, the animations of one clip covered different bones and could
@@ -593,7 +593,7 @@ The data holds, in order:
 | 7 | none | rebuilds one quaternion component (below) | 4,942,792 |
 | 8 | none | marks a quaternion with four stored components (below) | 227,655 |
 | 9 | — | not seen | 0 |
-| 10 | variable, see below | second-order delta coding (GTA VI) | 6,836,654 |
+| 10 | variable, see below | second-order delta coding (the target title) | 6,836,654 |
 
 **Type 10** (new in this build, and the most common animated channel):
 
@@ -633,7 +633,7 @@ boundary check above. An earlier local comparison against one skeleton's bind ro
 191,042 animations in 52,923 local packs; 191,042 decode with every check above passing and 0 fail (0 skipped by the
 time budget). 8,582 dictionaries have no local pack; dictionaries refer to 27,559 packs by hash only (18,595 distinct
 hashes), and none of those hashes is the hash of one of the 52,923 local packs: they are dictionary hashes. In
-anim.rpf, 16,693 of the 18,595 distinct hashes are the `joaat32(name)` of a clip dictionary here (21,014 of the
+anim.arc, 16,693 of the 18,595 distinct hashes are the `joaat32(name)` of a clip dictionary here (21,014 of the
 27,559 references). Clips: 312,263, of which 17,247 are
 `.motion` and 180 are `.motionmatcher` (`+0x20` is a pointer in both; the name is at `+0x30` for `.motion` and at
 `+0x38` for `.motionmatcher`, after a 16-byte id); `.motion` clips are described below. Sequences: 212,306. Before
@@ -649,9 +649,9 @@ fields are in the object table above. Measured on all 17,247 `.motion` clips:
 - They have 159,584 children `{clip hash, dictionary hash}`. For every child, the dictionary hash is one of the
   root's hash-only `+0x70` references (159,584 of 159,584), so those references are the dictionaries the
   `.motion` clips draw from.
-- 114,925 children name a dictionary in anim.rpf, and 111,948 of those (97.4%) name a `.clip` of that
+- 114,925 children name a dictionary in anim.arc, and 111,948 of those (97.4%) name a `.clip` of that
   dictionary. The other 2,977 name a hash that is not a clip there.
-- The remaining 44,659 children name one of the 1,902 referenced dictionaries that are not in anim.rpf. A local
+- The remaining 44,659 children name one of the 1,902 referenced dictionaries that are not in anim.arc. A local
   search of every clip-dictionary-like root page in `levels`, `packs`, `story000`, `story000_script`,
   `story000_restofworld`, `core_restofworld`, `core_restofworld001`, `shared_minigame000`, `data`, `common` and
   `script` found none of those hashes, so this package does not resolve them.
@@ -660,7 +660,7 @@ fields are in the object table above. Measured on all 17,247 `.motion` clips:
   durations and the two points (0, 0) and (d, d), so the child plays at its own speed. 402 have a 5–82 point curve
   from (0, 0) to (duration, blend duration), increasing in both coordinates, so the child is time-warped. The other
   191 have two points, but 170 don't start at (0, 0) and 21 don't end at (d, d). For every child that names a
-  `.clip` in anim.rpf, the first float is bit-for-bit that `.clip`'s duration (`+0x78`): 111,948 of 111,948.
+  `.clip` in anim.arc, the first float is bit-for-bit that `.clip`'s duration (`+0x78`): 111,948 of 111,948.
 - **Parameter node.** When `+0x58` is 1 the node is at `+0x138`; when it is 2, `+0x120` points at a block whose
   `+0x18` is the node. Every `.motion` has one, and it starts `{u64 0, u32 type, u32 0}`. By type: 3 on 10,171, 1 on
   3,557, 4 on 2,644, 5 on 482, 6 on 295, 8 on 98.
@@ -721,20 +721,20 @@ A `.motionmatcher` object has fields up to `+0x18F`; they are in the object tabl
 - **Clip table (`+0xA0`).** An open-addressing hash table: the group count is a power of two (2 on 151 clips,
   measured separately), every control byte is 0x80 or below 0x80, the last word of every slot is 0 (measured
   separately), and the full slots equal the entry count on 180 of 180. Its 4,381 slots hold a clip hash that is a
-  clip in anim.rpf (4,381 of 4,381) and a clip index; the indices are 0..n−1 over the entries on 180 of 180. The
+  clip in anim.arc (4,381 of 4,381) and a clip index; the indices are 0..n−1 over the entries on 180 of 180. The
   matcher's clips are these n entries, and its records are cut from them: a record's fourth word is its clip's
   index and the record lies in that clip's `+0x78` range on 180 of 180 (`matcher_record_clip_in_its_u16_78_range`).
   There is one clip per record on 175; on the other 5 some clips have several records. The second word names the
-  clip's dictionary: measured separately against the 60,778 dictionary names of anim.rpf, it is `joaat32` of the
+  clip's dictionary: measured separately against the 60,778 dictionary names of anim.arc, it is `joaat32` of the
   dictionary's name behind a fixed 8-character prefix on 4,356 of 4,381 entries (the slot's clip is in that
   dictionary on 4,349), the plain dictionary hash on 18, and neither on 7. 177 of 180 matchers resolve all their
   entries this way.
 - **References (`+0x98`).** 36 clips have one `{clip hash, dictionary hash}` per clip (439). All 439 resolve to a
-  clip of that dictionary in anim.rpf, and the item at each table slot's clip index names that slot's clip on all
+  clip of that dictionary in anim.arc, and the item at each table slot's clip index names that slot's clip on all
   36. On those 36, the dictionary the second word names is the reference's on 438 of 439 (measured separately), so
   the table gives the dictionary for the other 144 too.
 - **Key table (`+0x170`).** The same table with 8-byte slots, 2 groups on all 180: 403 entries of `{u32 hash, u32
-  index}`, the indices 0..n−1 on 180 of 180. 38 entries are clip hashes in anim.rpf; there are 23 distinct hashes
+  index}`, the indices 0..n−1 on 180 of 180. 38 entries are clip hashes in anim.arc; there are 23 distinct hashes
   (measured separately).
 - **Where an entry sits.** Every entry is where its hash h puts it: control byte h & 0x7F, in group
   (h >> 7) & (groups − 1), or, when that group is full, in a later one with every group in between full (linear
@@ -833,15 +833,15 @@ A `.motionmatcher` object has fields up to `+0x18F`; they are in the object tabl
 
 ### Other archives
 
-The same tool reads `story000.rpf` with no change: of 34,533 roots with the dictionary header, 34,518 join (7 with a
+The same tool reads `story000.arc` with no change: of 34,533 roots with the dictionary header, 34,518 join (7 with a
 gap page) and 9,190 are clip dictionaries. The other 25,328 roots have some other value at `+0x70` and are not clip
 dictionaries; 15 roots do not join. All 59,593 animations of those dictionaries decode with every check passing, and
 all 54,352,969 type-10 chunk boundaries close. Its 14 `.motion` clips have 75 children, and all 75 name a `.clip` of a
-dictionary in `story000.rpf`. None of its 9,188 distinct dictionary hashes is a dictionary in anim.rpf, and none is
-one of the 1,902 hashes anim.rpf refers to without having them.
+dictionary in `story000.arc`. None of its 9,188 distinct dictionary hashes is a dictionary in anim.arc, and none is
+one of the 1,902 hashes anim.arc refers to without having them.
 
 ```
-python -I tools/anim_clips.py <package>\pack\story000\story000.rpf <work>\story000-clips.json --jobs 20
+python -I tools/anim_clips.py <package>\pack\story000\story000.arc <work>\story000-clips.json --jobs 20
 ```
 
 ## Rig dictionaries
@@ -849,8 +849,8 @@ python -I tools/anim_clips.py <package>\pack\story000\story000.rpf <work>\story0
 `tools/anim_rigs.py` reads the four `RIG` roots above (ASSET-20). Run on the 1.0.2.1 copy:
 
 ```powershell
-python -I tools/anim_index.py <package>\anim.rpf <work>\anim-index.json --rigs <work>\rigs.json
-python -I tools/anim_rigs.py <package>\anim.rpf <work>\anim-rigs.json --rigs <work>\rigs.json
+python -I tools/anim_index.py <package>\anim.arc <work>\anim-index.json --rigs <work>\rigs.json
+python -I tools/anim_rigs.py <package>\anim.arc <work>\anim-rigs.json --rigs <work>\rigs.json
 ```
 
 The output holds counts and one row per rig dictionary (offset, name, hash, entry count), no table items.
@@ -909,7 +909,7 @@ or skeleton each non-humanoid clip dictionary drives remains open.
 ### Can the fragment bone names identify a clip's model? (ASSET-158)
 
 In the ASSET-158 scan, bone coverage identified **zero unique fragments** for the 8,393 dictionaries below the 90% humanoid
-threshold above. This comparison used the named fragment tables recovered from `packs.rpf` in Xbox 1.0.2.1.
+threshold above. This comparison used the named fragment tables recovered from `packs.arc` in Xbox 1.0.2.1.
 The threshold selects dictionaries for investigation; some may still animate humanoids.
 
 | Coverage of a dictionary's nonzero rotation and translation bones | Dictionaries |
@@ -923,7 +923,7 @@ Each of the last three dictionaries animates just one bone. Each matches **82 fr
 
 To reproduce the comparison:
 
-1. Walk all 144,364 streams returned by `anim_index.scan_rpf` for `packs.rpf`. In each inflated page, find
+1. Walk all 144,364 streams returned by `anim_index.scan_arc` for `packs.arc`. In each inflated page, find
    the first NUL-terminated `.#ft` suffix before the last NUL-terminated `skel` marker. Between them, hash
    the NUL-terminated ASCII runs matching `[A-Za-z0-9_]+` with `anim_index.joaat32`.
 2. Read aligned little-endian `{u32 hash, u32 index}` pairs in the page prefix ending before the suffix.
@@ -933,20 +933,20 @@ To reproduce the comparison:
    596 hashes on the [known reference page](character_skeleton.md#the-skeleton-name-table). Across the archive,
    2,849 pages yield a nonempty set, with 524 distinct sets. This check covers pages with that name and
    hash layout; other skeleton layouts remain open.
-3. Group and parse the `anim.rpf` dictionaries with `anim_clips.group` and `anim_clips.parse_dictionary`.
+3. Group and parse the `anim.arc` dictionaries with `anim_clips.group` and `anim_clips.parse_dictionary`.
    Union the nonzero rotation and translation bone hashes across each dictionary's local packs. Keep
    dictionaries for which fewer than nine tenths of those hashes occur on the reference page.
 4. Require **all** bones of a retained dictionary to occur on the **same** fragment page. Count matching
    pages before deduplicating identical bone sets, so repeated fragments remain distinguishable.
 
-### Explicit model-to-dictionary references in `levels.rpf`
+### Explicit model-to-dictionary references in `levels.arc`
 
 The ASSET-158 scan of archetype metadata linked **1,324 model asset names and 159 clip dictionaries**
 in Xbox 1.0.2.1. Of those dictionaries, **63** carry local rotation or translation tracks below the humanoid
 coverage threshold. Their archetypes name **488 distinct model assets**. This identifies which dictionaries
 the archetypes reference; the per-bone mapping onto each model's skeleton still needs independent evidence.
 
-1. Walk the complete version-122 `0DRP` metadata resources in `levels.rpf` with `world_census.assemble`
+1. Walk the complete version-122 `0DRP` metadata resources in `levels.arc` with `world_census.assemble`
    and the `Meta` reader in `world_lights_paths.py`. For each `CBaseArchetypeDef` or `CMloArchetypeDef`
    block with the fields, find `assetName` and `clipDictionary` through the struct's own member table
    using their case-sensitive joaat hashes. Read the two u32 name hashes from the same instance.
@@ -956,8 +956,8 @@ the archetypes reference; the per-bone mapping onto each model's skeleton still 
    check `anim_clips.is_root` and the dictionary hash at `+0x68` against those references. Join consecutive
    system pages as needed to parse the dictionary. Require a nonempty clip map and a name at `+0x38`
    whose lowercase joaat equals the stored hash. The scan confirmed 159 of the 161 referenced hashes.
-   A direct hash comparison against the 52,752 bone-bearing dictionaries in `anim.rpf` found zero matches.
-   Applying the same root and clip-map checks to the other 21 RPF archives (85,152,072,416 bytes)
+   A direct hash comparison against the 52,752 bone-bearing dictionaries in `anim.arc` found zero matches.
+   Applying the same root and clip-map checks to the other 21 ARC archives (85,152,072,416 bytes)
    yielded no additional matches. The two references unresolved by that scan appeared in 43 and 64 archetype records,
    covering two and 16 distinct asset names respectively. This search covers readable dictionary roots
    at aligned zlib stream starts. Other storage layouts remain possible.
@@ -970,10 +970,10 @@ model or skeleton each non-humanoid clip dictionary drives.
 
 ## `MoVE` state-machine containers
 
-`tools/anim_move.py` decodes all 324 `MoVE` (version 19) resources in `anim.rpf` (ASSET-86):
+`tools/anim_move.py` decodes all 324 `MoVE` (version 19) resources in `anim.arc` (ASSET-86):
 
 ```powershell
-python -I tools/anim_move.py <package>\anim.rpf <work>\anim-move.json
+python -I tools/anim_move.py <package>\anim.arc <work>\anim-move.json
 ```
 
 All 324 resources (325 zlib streams, 331,771 stored / 1,494,188 inflated bytes once the 64 KiB stream at
@@ -1051,10 +1051,10 @@ state-machine and motion-tree hierarchy (**1,616** containers across the 324 res
 
 ## `MoVE` state-machine containers
 
-`tools/anim_move.py` decodes all 324 `MoVE` (version 19) resources in `anim.rpf` (ASSET-86):
+`tools/anim_move.py` decodes all 324 `MoVE` (version 19) resources in `anim.arc` (ASSET-86):
 
 ```powershell
-python -I tools/anim_move.py <package>\anim.rpf <work>\anim-move.json
+python -I tools/anim_move.py <package>\anim.arc <work>\anim-move.json
 ```
 
 All 324 resources (325 zlib streams, 331,771 stored / 1,494,188 inflated bytes once the 64 KiB stream at
@@ -1139,7 +1139,7 @@ state-machine and motion-tree hierarchy (**1,616** containers across the 324 res
   state-machine and motion-tree containers (1,616 state containers, 1,097 outgoing transitions, 491 default
   transitions, 2,104 parameter blocks), one standalone bone-name list, and three motion matcher streams with
   embedded bone tables (30-name union; 19 bone hashes present).
-- **Outer compression:** the only compression this work inverts is the RPF9 zlib framing. Inflating the 130,470
+- **Outer compression:** the only compression this work inverts is the ARC9 zlib framing. Inflating the 130,470
   streams accounts for the 11.59 GB above.
 - **No nested zlib:** in eight sampled zero-prefixed pages, none of the `78 01/5E/9C/DA` byte pairs started a
   valid nested zlib stream. The outer zlib stream is the only compression layer observed.
@@ -1162,20 +1162,20 @@ state-machine and motion-tree hierarchy (**1,616** containers across the 324 res
   `RBF0` rig metadata either. The sampled clip hash `0x25ed0554e58ba1fc` and the recurring `0x98e1750c` are
   absent from all manifest names and integer/string values. A real cross-check needs the full model export
   (382,781 models at `e293917` per `docs/design.md`) and the rig table.
-- `common.rpf` is the readable metadata layer. It carved to 781 streams, 710 of them XML-ish. Strict keyword
+- `common.arc` is the readable metadata layer. It carved to 781 streams, 710 of them XML-ish. Strict keyword
   occurrences: `clip` 734, `anim` 1,131, `motion` 237, `gesture` 2, `bone` 428 (214 `<Bones>` open/close
   pairs), `ped_` 1,308, `blend` 40; `facial`, `ycd` and `skeleton` 0. The tags include `<AnimData>`,
-  `<ClipSet>`, `<ClipSelectionRule>` and `<Bones>`, and a path to `platform:/anim/animscenes/gesture/gesture.rpf`.
+  `<ClipSet>`, `<ClipSelectionRule>` and `<Bones>`, and a path to `platform:/anim/animscenes/gesture/gesture.arc`.
   These are configuration references, not clip payloads.
-- A 64 MiB sample of `data.rpf` (6,359 streams, 3 XML-ish) yielded no animation catalog. Its strict keyword
+- A 64 MiB sample of `data.arc` (6,359 streams, 3 XML-ish) yielded no animation catalog. Its strict keyword
   hits are dialogue or model/decal names; the five `ycd#` hits are part of a model hash table, not a container
   header.
 
 ## Likely format family
 
-The bytes support **new RAGE resource pages**, not the GTA V `YCD`/`RSC7` family:
+The bytes support **new RAGE resource pages**, not the TARGET V `YCD`/`RSC7` family:
 
-- RPF9 container, `0DRP` page directories with `0x50xxxxxx` virtual pointers and page counts.
+- ARC9 container, `0DRP` page directories with `0x50xxxxxx` virtual pointers and page counts.
 - `pack:/...` path tables with 16-byte-aligned names and 16-byte hash/pointer records.
 - `SKEL_*` bone tables in plain and front-coded forms.
 - `RBF0` rig-set metadata (`rage__crRigSetManager`): 1,126 rig sets, 6,677 source→rig entries and 3,669 distinct
@@ -1221,9 +1221,9 @@ The bytes support **new RAGE resource pages**, not the GTA V `YCD`/`RSC7` family
 5. **Trace the auxiliary payloads to their consumers.** Use the parent's `+0x40` table to bound each payload
    before checking its fields against the root object's schema. The table framing alone establishes no
    association with the two named page-0 clips. (`MoVE` v19 is now decoded separately by `tools/anim_move.py`.)
-6. **Keep the compression boundary explicit.** Outer RPF9 zlib is understood. Do not add a zlib pass inside a
+6. **Keep the compression boundary explicit.** Outer ARC9 zlib is understood. Do not add a zlib pass inside a
    page without evidence; the sampled pages had no valid nested stream.
-7. **Re-run the model cross-check with the full export.** The current 1,350-model data.rpf manifest has bone
+7. **Re-run the model cross-check with the full export.** The current 1,350-model data.arc manifest has bone
    bindings but no bone names or hashes. The full 382,781-model export plus the `RBF0` rig table is needed to
    match skeletons to models.
 
@@ -1231,18 +1231,18 @@ The bytes support **new RAGE resource pages**, not the GTA V `YCD`/`RSC7` family
 
 ```powershell
 # Full stream index and coverage (writes index.json only)
-python -I tools/rpf9_carve.py <package>\anim.rpf <work>\anim-index --index-only
+python -I tools/arc9_carve.py <package>\anim.arc <work>\anim-index --index-only
 
 # Signature index (CSV or JSON; --limit/--start for a bounded scan)
-python -I tools/anim_index.py <package>\anim.rpf <work>\anim-index.csv
+python -I tools/anim_index.py <package>\anim.arc <work>\anim-index.csv
 python -I tools/anim_index.py <work>\anim-carve <work>\anim-index.json
 
 # Keyframe decoding: counts and one row per clip dictionary; --decode prints one dictionary's values
-python -I tools/anim_clips.py <package>\anim.rpf <work>\anim-clips.json --jobs 8
+python -I tools/anim_clips.py <package>\anim.arc <work>\anim-clips.json --jobs 8
 
 # Rig dictionaries and MoVE v19 state-machine containers
-python -I tools/anim_rigs.py <package>\anim.rpf <work>\anim-rigs.json --rigs <work>\rigs.json
-python -I tools/anim_move.py <package>\anim.rpf <work>\anim-move.json
+python -I tools/anim_rigs.py <package>\anim.arc <work>\anim-rigs.json --rigs <work>\rigs.json
+python -I tools/anim_move.py <package>\anim.arc <work>\anim-move.json
 ```
 
 `tools/anim_index.py` reports `MoVE`, `0DRP`, `pack:/`, `SKEL_`, `RBF0`, `PSIN`, type-hash and 2/3 clip headers,

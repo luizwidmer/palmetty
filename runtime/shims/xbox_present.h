@@ -2,7 +2,7 @@
 
 // The Xbox presentation core (docs/d3d12_vulkan.md section 4.5): the frame events and PresentX of a GDKX title, which
 // presents without a DXGI swapchain. FramePacer (src/frame_pacer.h) does the timing and the token bookkeeping;
-// WindowPresenter (d3d12_com.h, over leonida::VulkanPresenter) puts the pixels in a window. This class is the
+// WindowPresenter (d3d12_com.h, over palmetto::VulkanPresenter) puts the pixels in a window. This class is the
 // glue, and the surface the Xbox device and queue proxy will forward to.
 //
 // WHAT IS KNOWN: the public GDKX samples give the call order and the argument counts; public code that is not
@@ -31,11 +31,11 @@
 // windows.h, d3d12.h and src/frame_pacer.h. The upper one (class XboxPresentation below) also needs the Vulkan-facing
 // headers: WindowPresenter from d3d12_com.h and the PresentPlanes compositor from vulkan_present.h. A translation unit
 // that only needs the hook - the Windows queue proxy, which is also compiled into GPU-free test binaries that do not
-// link the Vulkan layer - includes this header with LEONIDA_XBOX_PRESENT_HOOK_ONLY defined and gets the hook without
+// link the Vulkan layer - includes this header with PALMETTO_XBOX_PRESENT_HOOK_ONLY defined and gets the hook without
 // any Vulkan or d3d12_com.h dependency:
-//     #define LEONIDA_XBOX_PRESENT_HOOK_ONLY
+//     #define PALMETTO_XBOX_PRESENT_HOOK_ONLY
 //     #include "xbox_present.h"
-//     #undef LEONIDA_XBOX_PRESENT_HOOK_ONLY
+//     #undef PALMETTO_XBOX_PRESENT_HOOK_ONLY
 #include "../src/frame_pacer.h"
 
 #include <windows.h>
@@ -49,7 +49,7 @@
 #include <mutex>
 #include <thread>
 
-#ifndef LEONIDA_XBOX_PRESENT_HOOK_ONLY
+#ifndef PALMETTO_XBOX_PRESENT_HOOK_ONLY
 #include "d3d12_com.h"
 #include "../src/vulkan_present.h"
 #endif
@@ -114,14 +114,14 @@ struct XboxPresentParameters {
     float ImmediateThresholdPercent;
 };
 
-#ifndef LEONIDA_XBOX_PRESENT_HOOK_ONLY
+#ifndef PALMETTO_XBOX_PRESENT_HOOK_ONLY
 // The presentation core (docs/d3d12_vulkan.md section 4.5, docs/present_wiring.md): one window, one pacer, one
 // presenter. Not part of the hook-only layer, see the include guard at the top.
 class XboxPresentation {
 public:
-    // `clock` null: real time (a steady high-resolution timer). Tests pass a leonida::ManualFrameClock, which must
+    // `clock` null: real time (a steady high-resolution timer). Tests pass a palmetto::ManualFrameClock, which must
     // outlive this object. `presenter` is what create_window_presenter returned.
-    explicit XboxPresentation(std::unique_ptr<WindowPresenter> presenter, leonida::FrameClock* clock = nullptr);
+    explicit XboxPresentation(std::unique_ptr<WindowPresenter> presenter, palmetto::FrameClock* clock = nullptr);
     ~XboxPresentation();
     XboxPresentation(const XboxPresentation&) = delete;
     XboxPresentation& operator=(const XboxPresentation&) = delete;
@@ -141,7 +141,7 @@ public:
     // this layer's choices and known divergences (docs/d3d12_xs_surface.md 7.1).
     HRESULT WaitFrameEventX(UINT event, DWORD timeout_ms, UINT flags, std::uint64_t* token);
     // See FramePacer::get_frame_statistics: S_FALSE and count 0 when nothing is available.
-    HRESULT GetFrameStatisticsX(std::uint64_t token, UINT type_mask, UINT* count, leonida::FrameStatistic* out);
+    HRESULT GetFrameStatisticsX(std::uint64_t token, UINT type_mask, UINT* count, palmetto::FrameStatistic* out);
 
     // The frame-token bridge (docs/present_wiring.md, "the token rule"): the runtime's device proxy answers
     // WaitFrameEventX from its own counter (device slots 78/79/80 belong to it today), so the frame tokens the title
@@ -198,13 +198,13 @@ public:
     // BT.2408's reference white). Applies to the next PresentX. The setters may be called from any thread.
     void set_sdr_white_nits(float nits) { sdr_white_override_ = nits > 0.0f ? nits : 0.0f; }
     // How SDR planes are decoded and an SDR output is encoded: piecewise sRGB (default) or gamma 2.2. The environment
-    // variable LEONIDA_SDR_EOTF=gamma22 (or 2.2; any case; "srgb" is the default; other values are logged once and
+    // variable PALMETTO_SDR_EOTF=gamma22 (or 2.2; any case; "srgb" is the default; other values are logged once and
     // ignored) chooses when the object is made.
-    void set_sdr_eotf(leonida::PresentPlanes::SdrEotf eotf) { sdr_eotf_ = eotf; }
+    void set_sdr_eotf(palmetto::PresentPlanes::SdrEotf eotf) { sdr_eotf_ = eotf; }
     // Peak of HDR10 content in nits, the white point of the tone map onto an SDR output (default 1000; no metadata is read).
     void set_hdr_peak_nits(float nits) { hdr_peak_nits_ = nits > 0.0f ? nits : 1000.0f; }
 
-    leonida::FramePacer& pacer() { return pacer_; }
+    palmetto::FramePacer& pacer() { return pacer_; }
     WindowPresenter& presenter() { return *presenter_; }
     std::uint64_t presents() const { return presents_; }
     // Frames shown mid-scan because of ImmediateThresholdPercent.
@@ -216,15 +216,15 @@ private:
     float effective_sdr_white_nits();  // override, else the cached Windows setting while HDR10, else 203
     void display_white_worker();       // refreshes display_white_ off the present path
     std::unique_ptr<WindowPresenter> presenter_;
-    std::unique_ptr<leonida::FrameClock> own_clock_;
-    leonida::FramePacer pacer_;
+    std::unique_ptr<palmetto::FrameClock> own_clock_;
+    palmetto::FramePacer pacer_;
     std::mutex present_mutex_;  // PresentX, SuspendX and ResumeX one at a time
     std::atomic<std::uint64_t> presents_{0};
     std::atomic<std::uint64_t> externally_issued_token_{0};  // frame-token bridge watermark (highest reported token)
     bool logged_planes_ = false, logged_threshold_ = false, logged_display_ = false, logged_color_space_ = false,
          logged_extras_ = false, logged_resource_count_ = false;
     std::atomic<float> sdr_white_override_{0.0f};  // > 0: set_sdr_white_nits
-    std::atomic<leonida::PresentPlanes::SdrEotf> sdr_eotf_{leonida::PresentPlanes::SdrEotf::srgb};
+    std::atomic<palmetto::PresentPlanes::SdrEotf> sdr_eotf_{palmetto::PresentPlanes::SdrEotf::srgb};
     std::atomic<float> hdr_peak_nits_{1000.0f};
     // The last good Windows SDR white level (nits, 0: none yet), refreshed by display_white_thread_ about once a second while
     // an HDR10 swapchain is in use (white_wanted_); a failed query keeps the previous value.
@@ -237,17 +237,17 @@ private:
     bool logged_null_token_ = false, logged_stale_token_ = false, logged_repeated_token_ = false,
          logged_bridged_token_ = false;
 };
-#endif  // LEONIDA_XBOX_PRESENT_HOOK_ONLY
+#endif  // PALMETTO_XBOX_PRESENT_HOOK_ONLY
 
-inline constexpr UINT xbox_frame_event_origin = leonida::frame_event_origin;
+inline constexpr UINT xbox_frame_event_origin = palmetto::frame_event_origin;
 
 // ---- The window of a swapchain-less title (docs/present_wiring.md) -----------------------------------------------
 // PresentX presents without a DXGI swapchain, so the runtime has to make the window itself: the title calls no
 // CreateSwapChain* and no EnumOutputs (docs/display_path.md 4). The registered presentation service creates exactly
-// one plain Win32 window: class "LeonidaPresentX", title "GTA6 Xbox runtime - PresentX", client area 1280x720 by
-// default (LEONIDA_PRESENT_WIDTH / LEONIDA_PRESENT_HEIGHT override, 320..7680 each). It is created hidden; the default
-// LEONIDA_PRESENT_WINDOW=auto shows it from the first frame that is actually presented, so a boot whose present
-// surface is still null never opens a black window, LEONIDA_PRESENT_WINDOW=shown shows it at once and =hidden never
+// one plain Win32 window: class "PalmettoPresentX", title "the target title Xbox runtime - PresentX", client area 1280x720 by
+// default (PALMETTO_PRESENT_WIDTH / PALMETTO_PRESENT_HEIGHT override, 320..7680 each). It is created hidden; the default
+// PALMETTO_PRESENT_WINDOW=auto shows it from the first frame that is actually presented, so a boot whose present
+// surface is still null never opens a black window, PALMETTO_PRESENT_WINDOW=shown shows it at once and =hidden never
 // shows it. The window lives for the process (the OS reclaims it at exit; a static destructor here would race the
 // Vulkan device's own teardown) and the swapchain is created against it by the registered window presenter factory.
 struct XboxPresentWindow {
@@ -265,8 +265,8 @@ void destroy_xbox_present_window(XboxPresentWindow& window);
 
 // ---- The queue proxy's PresentX path: a registration hook (docs/present_wiring.md) --------------------------------
 // d3d12_xs_device.cpp's queue proxy is compiled into GPU-free test binaries (xs_proxy_mock_test, device_proxy_test)
-// that do not link the Vulkan layer, so it must not call this module directly: it goes through a leonida_register_*
-// hook, the pattern of leonida_register_console_heap in d3d12_xs_device.cpp. The Vulkan backend registers once, after
+// that do not link the Vulkan layer, so it must not call this module directly: it goes through a palmetto_register_*
+// hook, the pattern of palmetto_register_console_heap in d3d12_xs_device.cpp. The Vulkan backend registers once, after
 // its PC device exists; from then on the queue proxy's console PresentX and the device proxy's frame tokens reach the
 // registered presentation service through the function pointers below. With nothing registered every call refuses
 // honestly with HRESULT_FROM_WIN32(ERROR_INVALID_STATE) (and the token report is a no-op), so a GPU-free build keeps
@@ -305,7 +305,7 @@ inline constexpr std::uint32_t xbox_present_backend_version = 1;
 // presentation core's callbacks filled in; null for a null device. The record is this module's process-lifetime
 // storage, so the backend only passes it on:
 //     const auto* backend = create_xbox_present_backend(device);
-//     if (backend) leonida_register_xbox_present(const_cast<XboxPresentBackend*>(backend));
+//     if (backend) palmetto_register_xbox_present(const_cast<XboxPresentBackend*>(backend));
 const XboxPresentBackend* create_xbox_present_backend(ID3D12Device* device);
 
 // The queue proxy's side, header-inline on purpose (see above). One instance per process: an inline variable, so the
@@ -334,11 +334,11 @@ inline void xbox_present_note_issued_token(std::uint64_t token) {
 
 }  // namespace rt::d3d12
 
-// The registration hook, defined in xbox_present.cpp (C linkage, like leonida_register_console_heap: a backend can
+// The registration hook, defined in xbox_present.cpp (C linkage, like palmetto_register_console_heap: a backend can
 // name it with a local extern declaration and never include this header). S_OK; E_INVALIDARG for a null record, one
 // shorter than this version of XboxPresentBackend, a version mismatch, or a record that cannot present (no device,
 // factory or callbacks). Registering again replaces the record (a recreated device); both outcomes are logged.
 // unregister empties the slot (shutdown and tests): the presentation service stays allocated, as its window and
 // swapchain are process-lifetime by design.
-extern "C" HRESULT leonida_register_xbox_present(void* backend);
-extern "C" void leonida_unregister_xbox_present();
+extern "C" HRESULT palmetto_register_xbox_present(void* backend);
+extern "C" void palmetto_unregister_xbox_present();

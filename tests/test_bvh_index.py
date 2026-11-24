@@ -54,8 +54,8 @@ def xml_payload():
     return b"\xef\xbb\xbf<?xml version=\"1.0\"?><SSetupData><deviceName>x</deviceName></SSetupData>"
 
 
-def make_rpf(payloads):
-    """An RPF9-shaped buffer: 4-byte magic, u32 data start at 4, then zlib streams separated by zeros."""
+def make_arc(payloads):
+    """An ARC9-shaped buffer: 4-byte magic, u32 data start at 4, then zlib streams separated by zeros."""
     body = b""
     for p in payloads:
         body += zlib.compress(p, 9) + b"\0" * 16
@@ -160,7 +160,7 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(row_enc["root_element"], "CMapData")
 
     def test_xml_fragment(self):
-        text = b"/americas/map/x_bvh.rpf</filename><Item/>" + b" " * 40
+        text = b"/americas/map/x_bvh.arc</filename><Item/>" + b" " * 40
         row = bvh_index.classify(text, len(text))
         self.assertEqual(row["kind"], "xml")
         self.assertTrue(row["fragment"])
@@ -177,53 +177,53 @@ class ScanTest(unittest.TestCase):
     def test_two_streams_are_both_found(self):
         # The old carver advanced by the 1 MiB read size, so a small first stream hid the second one.
         payloads = [b"a" * 5000, bvh_payload(5)]
-        path = os.path.join(self.dir, "two.rpf")
+        path = os.path.join(self.dir, "two.arc")
         with open(path, "wb") as f:
-            f.write(make_rpf(payloads))
-        rows, summary = bvh_index.scan_rpf(path)
+            f.write(make_arc(payloads))
+        rows, summary = bvh_index.scan_arc(path)
         self.assertEqual(summary[0]["streams"], 2)
         self.assertEqual([r["kind"] for r in rows], ["raw", "bvh4"])
         self.assertEqual(rows[1]["node_count"], 5)
         self.assertEqual(summary[0]["inflated"], 5000 + 0x140 + 5 * 64)
 
     def test_fill_requires_all_bvh4_node_bytes(self):
-        path = os.path.join(self.dir, "one.rpf")
+        path = os.path.join(self.dir, "one.arc")
         with open(path, "wb") as f:
-            f.write(make_rpf([bvh_payload(1)]))
-        rows, _ = bvh_index.scan_rpf(path, max_inflate=384)
+            f.write(make_arc([bvh_payload(1)]))
+        rows, _ = bvh_index.scan_arc(path, max_inflate=384)
         self.assertEqual(rows[0]["fill"], {"81": 64, "total": 64})
         for cap in (320, 352):
             with self.subTest(cap=cap):
-                rows, _ = bvh_index.scan_rpf(path, max_inflate=cap)
+                rows, _ = bvh_index.scan_arc(path, max_inflate=cap)
                 self.assertEqual(rows[0]["kind"], "bvh4")
                 self.assertEqual(rows[0]["node_bytes"], 64)
                 self.assertNotIn("fill", rows[0])
 
     def test_directory_with_an_unreadable_archive_keeps_the_others_but_exits_nonzero(self):
-        good = os.path.join(self.dir, "good.rpf")
+        good = os.path.join(self.dir, "good.arc")
         with open(good, "wb") as f:
-            f.write(make_rpf([bvh_payload(3)]))
-        bad = bytearray(make_rpf([bvh_payload(2)]))
+            f.write(make_arc([bvh_payload(3)]))
+        bad = bytearray(make_arc([bvh_payload(2)]))
         struct.pack_into("<I", bad, 4, len(bad) + 1000)       # the data area starts past the end of the file
-        with open(os.path.join(self.dir, "bad.rpf"), "wb") as f:
+        with open(os.path.join(self.dir, "bad.arc"), "wb") as f:
             f.write(bad)
         out = os.path.join(self.dir, "index.json")
         err = io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
             code = bvh_index.main([self.dir, "--out", out])
         self.assertEqual(code, 1)
-        self.assertIn("bad.rpf: skipped", err.getvalue())
+        self.assertIn("bad.arc: skipped", err.getvalue())
         self.assertIn("incomplete", err.getvalue())
         with open(out) as f:
             self.assertEqual(json.load(f)["summary"]["streams"], 1)    # the readable archive is still reported
 
     def test_directory_with_an_unlistable_subfolder_exits_nonzero_and_names_it(self):
-        with open(os.path.join(self.dir, "good.rpf"), "wb") as f:
-            f.write(make_rpf([bvh_payload(3)]))
+        with open(os.path.join(self.dir, "good.arc"), "wb") as f:
+            f.write(make_arc([bvh_payload(3)]))
         locked = os.path.join(self.dir, "locked")
         os.makedirs(locked)
-        with open(os.path.join(locked, "hidden.rpf"), "wb") as f:
-            f.write(make_rpf([bvh_payload(2)]))
+        with open(os.path.join(locked, "hidden.arc"), "wb") as f:
+            f.write(make_arc([bvh_payload(2)]))
         real = os.scandir
 
         def scandir(path="."):   # chmod does not deny root, so the listing failure is made here
@@ -244,18 +244,18 @@ class ScanTest(unittest.TestCase):
 
     def test_hidden_folders_and_files_are_not_scanned(self):
         os.makedirs(os.path.join(self.dir, ".cache"))
-        for rel in (os.path.join(".cache", "a.rpf"), ".b.rpf"):
+        for rel in (os.path.join(".cache", "a.arc"), ".b.arc"):
             with open(os.path.join(self.dir, rel), "wb") as f:
-                f.write(make_rpf([bvh_payload(2)]))
-        with open(os.path.join(self.dir, "c.rpf"), "wb") as f:
-            f.write(make_rpf([bvh_payload(3)]))
+                f.write(make_arc([bvh_payload(2)]))
+        with open(os.path.join(self.dir, "c.arc"), "wb") as f:
+            f.write(make_arc([bvh_payload(3)]))
         rows, _ = bvh_index.scan_dir(self.dir)
-        self.assertEqual([os.path.basename(r["source"]) for r in rows], ["c.rpf"])
+        self.assertEqual([os.path.basename(r["source"]) for r in rows], ["c.arc"])
 
     def test_index_outputs(self):
-        path = os.path.join(self.dir, "pack.rpf")
+        path = os.path.join(self.dir, "pack.arc")
         with open(path, "wb") as f:
-            f.write(make_rpf([instance_payload(), bvh_payload(3), xml_payload()]))
+            f.write(make_arc([instance_payload(), bvh_payload(3), xml_payload()]))
         out = os.path.join(self.dir, "index.json")
         csv_path = os.path.join(self.dir, "index.csv")
         self.assertEqual(bvh_index.main([path, "--out", out, "--csv", csv_path]), 0)
@@ -314,14 +314,14 @@ class ScanTest(unittest.TestCase):
         self.assertFalse(os.path.exists(out))
 
     def test_directory_with_glob_metacharacters_in_its_name(self):
-        # Before: os.path.join(path, "**", "*.bin"/"*.rpf") fed a root like "carve[1]" straight to glob, which
+        # Before: os.path.join(path, "**", "*.bin"/"*.arc") fed a root like "carve[1]" straight to glob, which
         # read "[1]" as a character class and matched nothing.
         folder = os.path.join(self.dir, "carve[1]")
         os.makedirs(folder)
         with open(os.path.join(folder, "a.bin"), "wb") as f:
             f.write(bvh_payload(4))
-        with open(os.path.join(folder, "b.rpf"), "wb") as f:
-            f.write(make_rpf([bvh_payload(2)]))
+        with open(os.path.join(folder, "b.arc"), "wb") as f:
+            f.write(make_arc([bvh_payload(2)]))
         rows, summary = bvh_index.scan_dir(folder)
         self.assertEqual([r["kind"] for r in rows], ["bvh4"])
         self.assertEqual(summary[0]["streams"], 1)
@@ -348,10 +348,10 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(by_kind["bvh4-chunk"]["node_count"], n)
         self.assertNotIn("fill", by_kind["bvh4-chunk"])
 
-        archive = os.path.join(self.dir, "chunks.rpf")
+        archive = os.path.join(self.dir, "chunks.arc")
         with open(archive, "wb") as f:
-            f.write(make_rpf([chunk]))
-        (archived,), _ = bvh_index.scan_rpf(archive)
+            f.write(make_arc([chunk]))
+        (archived,), _ = bvh_index.scan_arc(archive)
         self.assertEqual(archived["kind"], "bvh4-chunk")
         self.assertNotIn("fill", archived)
 
@@ -365,31 +365,31 @@ class ScanTest(unittest.TestCase):
         self.assertEqual([r["kind"] for r in rows], ["bvh4"])
         archives = os.path.join(self.dir, "pack [1]")
         os.makedirs(archives)
-        with open(os.path.join(archives, "a.rpf"), "wb") as f:
-            f.write(make_rpf([bvh_payload(2)]))
+        with open(os.path.join(archives, "a.arc"), "wb") as f:
+            f.write(make_arc([bvh_payload(2)]))
         rows, summary = bvh_index.scan_dir(archives)
         self.assertEqual([r["kind"] for r in rows], ["bvh4"])
 
     def test_empty_and_short_archives_have_no_streams(self):
-        for name, data in (("empty.rpf", b""), ("short.rpf", b"9FPR")):
+        for name, data in (("empty.arc", b""), ("short.arc", b"9FPR")):
             path = os.path.join(self.dir, name)
             with open(path, "wb") as f:
                 f.write(data)
-            rows, summary = bvh_index.scan_rpf(path)
+            rows, summary = bvh_index.scan_arc(path)
             self.assertEqual(rows, [])
             self.assertEqual((summary[0]["streams"], summary[0]["span"]), (0, 0))
 
     def test_start_outside_the_archive_is_refused(self):
-        path = os.path.join(self.dir, "one.rpf")
+        path = os.path.join(self.dir, "one.arc")
         with open(path, "wb") as f:
-            f.write(make_rpf([bvh_payload(2)]))
+            f.write(make_arc([bvh_payload(2)]))
         with self.assertRaises(ValueError):
-            bvh_index.scan_rpf(path, start=1 << 20)
+            bvh_index.scan_arc(path, start=1 << 20)
 
     def test_directory_keeps_good_archives_next_to_a_bad_one(self):
-        with open(os.path.join(self.dir, "a_good.rpf"), "wb") as f:
-            f.write(make_rpf([bvh_payload(2)]))
-        with open(os.path.join(self.dir, "b_bad.rpf"), "wb") as f:
+        with open(os.path.join(self.dir, "a_good.arc"), "wb") as f:
+            f.write(make_arc([bvh_payload(2)]))
+        with open(os.path.join(self.dir, "b_bad.arc"), "wb") as f:
             f.write(b"9FPR" + struct.pack("<I", 1 << 20))   # data start past the end of the file
         rows, summaries = bvh_index.scan_dir(self.dir)
         self.assertEqual([r["kind"] for r in rows], ["bvh4"])
@@ -397,16 +397,16 @@ class ScanTest(unittest.TestCase):
         self.assertIsInstance(summaries[0], dict)
         self.assertEqual(summaries[0]["streams"], 1)
 
-    def test_directory_of_rpfs_writes_flat_summaries(self):
+    def test_directory_of_arcs_writes_flat_summaries(self):
         one = os.path.join(self.dir, "one")
         two = os.path.join(self.dir, "two")
         os.makedirs(one)
         os.makedirs(two)
-        with open(os.path.join(one, "a.rpf"), "wb") as f:
-            f.write(make_rpf([bvh_payload(2)]))
-        for name, n in (("a.rpf", 2), ("b.rpf", 3)):
+        with open(os.path.join(one, "a.arc"), "wb") as f:
+            f.write(make_arc([bvh_payload(2)]))
+        for name, n in (("a.arc", 2), ("b.arc", 3)):
             with open(os.path.join(two, name), "wb") as f:
-                f.write(make_rpf([bvh_payload(n)]))
+                f.write(make_arc([bvh_payload(n)]))
 
         out1 = os.path.join(self.dir, "one.json")
         out2 = os.path.join(self.dir, "two.json")
@@ -426,9 +426,9 @@ class ScanTest(unittest.TestCase):
         self.assertEqual([item["bvh4_nodes"] for item in doc2["summary"]], [2, 3])
 
     def test_cli_rejects_a_limit_below_one(self):
-        path = os.path.join(self.dir, "one.rpf")
+        path = os.path.join(self.dir, "one.arc")
         with open(path, "wb") as f:
-            f.write(make_rpf([bvh_payload(2)]))
+            f.write(make_arc([bvh_payload(2)]))
         for value in ("0", "-100"):
             with self.assertRaises(SystemExit) as cm, contextlib.redirect_stderr(io.StringIO()):
                 bvh_index.main([path, "--limit", value])
@@ -436,8 +436,8 @@ class ScanTest(unittest.TestCase):
 
 
     def test_directory_scan_honours_max_inflate(self):
-        with open(os.path.join(self.dir, "one.rpf"), "wb") as f:
-            f.write(make_rpf([bvh_payload(4)]))
+        with open(os.path.join(self.dir, "one.arc"), "wb") as f:
+            f.write(make_arc([bvh_payload(4)]))
         full = 0x140 + 4 * 64
         rows, _ = bvh_index.scan_dir(self.dir)
         self.assertEqual(rows[0]["kind"], "bvh4")
@@ -451,8 +451,8 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(doc["streams"][0]["size"], full)
 
     def test_cli_rejects_start_or_limit_for_a_directory(self):
-        with open(os.path.join(self.dir, "one.rpf"), "wb") as f:
-            f.write(make_rpf([bvh_payload(2)]))
+        with open(os.path.join(self.dir, "one.arc"), "wb") as f:
+            f.write(make_arc([bvh_payload(2)]))
         out = os.path.join(self.dir, "index.json")
         for extra in (("--start", "0"), ("--limit", "100")):
             err, so = io.StringIO(), io.StringIO()
@@ -575,7 +575,7 @@ class MissingTargetTest(unittest.TestCase):
 
     def test_cli_names_a_missing_target_once(self):
         with tempfile.TemporaryDirectory() as tmp:
-            missing = os.path.join(tmp, "no-such.rpf")
+            missing = os.path.join(tmp, "no-such.arc")
             text = self._stderr([missing])
         self.assertIn(f"{missing}: No such file or directory", text)
         self.assertNotIn("[Errno", text)
@@ -584,9 +584,9 @@ class MissingTargetTest(unittest.TestCase):
     def test_cli_keeps_the_reason_of_a_refused_archive(self):
         """A ValueError from the scan still reads as its own sentence, not as an empty line."""
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "one.rpf")
+            path = os.path.join(tmp, "one.arc")
             with open(path, "wb") as f:
-                f.write(make_rpf([bvh_payload(2)]))
+                f.write(make_arc([bvh_payload(2)]))
             text = self._stderr([path, "--start", str(1 << 20)])
         self.assertIn("start offset is outside the archive", text)
 
@@ -603,7 +603,7 @@ class PublishTest(unittest.TestCase):
     keeps the previous report instead of leaving it truncated (before: open(dest, "w") emptied it first)."""
 
     OLD_JSON = '{"summary": {"previous": true}, "streams": []}'
-    OLD_CSV = "source,offset\nprevious.rpf,0\n"
+    OLD_CSV = "source,offset\nprevious.arc,0\n"
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -628,7 +628,7 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.dir)), ["index.csv", "index.json"])
 
     def test_json_serialization_failure_keeps_previous_reports(self):
-        rows = [{"source": "a.rpf", "offset": 0, "bad": object()}]
+        rows = [{"source": "a.arc", "offset": 0, "bad": object()}]
         with self.assertRaises(TypeError):
             bvh_index.write_outputs(rows, [{"streams": 1}], self.out, self.csv)
         self.assert_previous_reports_kept()
@@ -646,7 +646,7 @@ class PublishTest(unittest.TestCase):
         self.assert_previous_reports_kept()
 
     def test_reports_replaced_with_published_mode(self):
-        rows = [{"source": "a.rpf", "offset": 16, "bounds_min": [1, 2, 3]}]
+        rows = [{"source": "a.arc", "offset": 16, "bounds_min": [1, 2, 3]}]
         with mock.patch.object(bvh_index, "published_mode", wraps=bvh_index.published_mode) as published, \
                 mock.patch.object(bvh_index.os, "chmod", wraps=os.chmod) as chmod:
             bvh_index.write_outputs(rows, [{"streams": 1}], self.out, self.csv)
@@ -660,7 +660,7 @@ class PublishTest(unittest.TestCase):
             self.assertEqual(mode, bvh_index.published_mode(dest))
         with open(self.out, encoding="utf-8") as f:
             self.assertEqual(json.load(f)["streams"][0]["offset"], 16)
-        self.assertEqual(self.read(self.csv).splitlines()[1].split(",")[:2], ["a.rpf", "16"])
+        self.assertEqual(self.read(self.csv).splitlines()[1].split(",")[:2], ["a.arc", "16"])
         self.assertEqual(sorted(os.listdir(self.dir)), ["index.csv", "index.json"])
 
     def test_failed_replace_of_read_only_report_removes_writable_temp(self):

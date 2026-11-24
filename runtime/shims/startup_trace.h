@@ -1,4 +1,4 @@
-// Opt-in startup trace: gta6rt --trace FILE.
+// Opt-in startup trace: palmetto --trace FILE.
 //
 // One JSON object per line, flushed per event so the file survives a crash. Off by default; every entry point is a
 // single relaxed load when it is off. Events:
@@ -13,7 +13,7 @@
 //   {"seq":8,"t":0.030,"kind":"exit","code":0}
 //
 // The exception handler is vectored, logs and returns EXCEPTION_CONTINUE_SEARCH: it never changes what the process
-// does (except LEONIDA_SKIP_INT3, below).
+// does (except PALMETTO_SKIP_INT3, below).
 // OutputDebugStringA/W raise DBG_PRINTEXCEPTION_C / DBG_PRINTEXCEPTION_WIDE_C when no debugger is attached, so the
 // same handler records their text without a shim.
 //
@@ -188,7 +188,7 @@ inline std::string debug_text(const EXCEPTION_RECORD& r) {
 inline void save_crash_ranges(const EXCEPTION_POINTERS&);
 
 inline void log_exception(const EXCEPTION_POINTERS& info) {
-    save_crash_ranges(info);   // self-gated by LEONIDA_CRASH_SAVE; independent of the crash report switch
+    save_crash_ranges(info);   // self-gated by PALMETTO_CRASH_SAVE; independent of the crash report switch
     const EXCEPTION_RECORD& r = *info.ExceptionRecord;
     try {
         if (r.ExceptionCode == kDbgPrint || r.ExceptionCode == kDbgPrintWide) {
@@ -209,10 +209,10 @@ inline void log_exception(const EXCEPTION_POINTERS& info) {
             }
             if (r.ExceptionCode == kCppException) f += ",\"cpp\":true";
             if (info.ContextRecord) {
-                f += ",\"stack\":" + stack_from(*info.ContextRecord);                // LEONIDA_DUMP_REGS=1: the argument registers at the fault. A stop whose stack frame looks impossible
+                f += ",\"stack\":" + stack_from(*info.ContextRecord);                // PALMETTO_DUMP_REGS=1: the argument registers at the fault. A stop whose stack frame looks impossible
                 // (a null test that should have branched) is usually a jump into a shared tail, and the registers say
                 // which values the failing instruction actually saw.
-                static const bool dump_regs = GetEnvironmentVariableW(L"LEONIDA_DUMP_REGS", nullptr, 0) != 0;
+                static const bool dump_regs = GetEnvironmentVariableW(L"PALMETTO_DUMP_REGS", nullptr, 0) != 0;
                 if (dump_regs) {
                     const CONTEXT& c = *info.ContextRecord;
                     f += ",\"regs\":{";
@@ -226,12 +226,12 @@ inline void log_exception(const EXCEPTION_POINTERS& info) {
                          ",\"rax\":" + quote(hex(c.Rax)) + ",\"r10\":" + quote(hex(c.R10)) +
                          ",\"r11\":" + quote(hex(c.R11));
                     f += "}";
-                    // LEONIDA_FAULT_MEM=1: the memory the faulting instruction was using, not just the registers. A
+                    // PALMETTO_FAULT_MEM=1: the memory the faulting instruction was using, not just the registers. A
                     // value that looks wrong in a register is either an object field or the raw argument; reading the
                     // surrounding bytes tells those apart (a clobbered first qword with intact neighbours is an
                     // object, a run of size-like words is a buffer). rcx and the other argument registers are dumped;
                     // unmapped or guarded ranges are skipped instead of faulting inside the handler.
-                    static const bool dump_mem = GetEnvironmentVariableW(L"LEONIDA_FAULT_MEM", nullptr, 0) != 0;
+                    static const bool dump_mem = GetEnvironmentVariableW(L"PALMETTO_FAULT_MEM", nullptr, 0) != 0;
                     if (dump_mem) {
                         struct Region {
                             const char* name;
@@ -268,10 +268,10 @@ inline void log_exception(const EXCEPTION_POINTERS& info) {
                             f += quote(name) + ":{\"addr\":" + quote(hex(address)) + ",\"hex\":" + quote(bytes) + "}";
                         };
                         for (const Region& region : regions) append_region(region.name, region.address, region.bytes);
-                        // LEONIDA_FAULT_MEM_RVA=<hex rva>[,<hex rva>...]: image-relative windows, for a structure the
+                        // PALMETTO_FAULT_MEM_RVA=<hex rva>[,<hex rva>...]: image-relative windows, for a structure the
                         // fault depends on but no register points at (a singleton whose field holds the bad object).
                         if (detail::crash_image_base()) {
-                            const char* list = std::getenv("LEONIDA_FAULT_MEM_RVA");
+                            const char* list = std::getenv("PALMETTO_FAULT_MEM_RVA");
                             char name[24];
                             for (int slot = 0; list && *list && slot < 4; ++slot) {
                                 char* end = nullptr;
@@ -287,7 +287,7 @@ inline void log_exception(const EXCEPTION_POINTERS& info) {
                     // The first eight TlsAlloc cells of this thread and the first qword each points at: a mapped image's
                     // index-0 TLS reads go through one of them (the loader's view), so a wrong view or view[0] shows up
                     // here next to the faulting registers.
-                    if (std::getenv("LEONIDA_TRACE_TLS")) {
+                    if (std::getenv("PALMETTO_TRACE_TLS")) {
                         f += ",\"tls\":[";
                         for (int cell = 0; cell < 8; ++cell) {
                             const auto address = static_cast<std::uintptr_t>(__readgsqword(0x1480 + 8 * cell));
@@ -310,11 +310,11 @@ inline void log_exception(const EXCEPTION_POINTERS& info) {
                 }
             }
             event("exception", f);
-    // LEONIDA_CRASH_REPORT=<path>: write a .pdata-walked report of the faulting thread. Kept behind a switch
+    // PALMETTO_CRASH_REPORT=<path>: write a .pdata-walked report of the faulting thread. Kept behind a switch
     // because it touches the filesystem on the fault path; the walk itself never allocates.
     if (detail::crash_image_base()) {
         wchar_t path[512] = {};
-        const DWORD n = GetEnvironmentVariableW(L"LEONIDA_CRASH_REPORT", path, 512);
+        const DWORD n = GetEnvironmentVariableW(L"PALMETTO_CRASH_REPORT", path, 512);
         if (n > 0 && n < 512) {
             rt::crash_report::set_image(detail::crash_image_base(), detail::crash_image_size(),
                                        static_cast<const IMAGE_RUNTIME_FUNCTION_ENTRY*>(detail::crash_image_functions()),
@@ -328,7 +328,7 @@ inline void log_exception(const EXCEPTION_POINTERS& info) {
     }
 }
 
-// LEONIDA_SKIP_INT3 (diagnostic, with --trace): an int3 in guest code is logged once per address and stepped over,
+// PALMETTO_SKIP_INT3 (diagnostic, with --trace): an int3 in guest code is logged once per address and stepped over,
 // so a boot can be followed past the title's soft asserts (an int3 followed by code that carries on). Off by default:
 // a console title never reaches one in a correct run, so each skipped address is a finding, not a fix.
 // The console's GPU is AMD, and the title uses AMD-only instructions that an Intel host does not implement. CLZERO
@@ -344,7 +344,7 @@ inline std::uintptr_t& repoke_address() {
     return address;
 }
 
-// LEONIDA_WATCH_RVA_WRITE=<hex rva>: name the writer of an image global a later fault depends on. The mapped image's
+// PALMETTO_WATCH_RVA_WRITE=<hex rva>: name the writer of an image global a later fault depends on. The mapped image's
 // 4 KiB page that holds that rva is made read-only; every store into it faults, is logged with the store instruction
 // (module+rva) and registers, is single-stepped with the page writable, and the page is protected again on the step.
 // This is how the store that put a heap pointer into a channel field was named; it stays on the image's own pages, which
@@ -374,7 +374,7 @@ inline std::uintptr_t& watch_pending_rip() {
 }
 
 inline void setup_watch_write() {
-    const char* spec = std::getenv("LEONIDA_WATCH_RVA_WRITE");
+    const char* spec = std::getenv("PALMETTO_WATCH_RVA_WRITE");
     if (!spec || !crash_image_base()) return;
     const auto rva = std::strtoull(spec, nullptr, 16);
     const auto cell = reinterpret_cast<std::uintptr_t>(crash_image_base()) + rva;
@@ -472,8 +472,8 @@ inline bool handle_watch_write(EXCEPTION_POINTERS* info) {
     return false;
 }
 
-// LEONIDA_POKE_HOST=<hex rva>[,<hex rva>...]: the same one-shot probe, but in the runtime's own image rather than the
-// guest's (rva from gta6rt.exe's base). A host function that writes a value the guest later dereferences can be caught
+// PALMETTO_POKE_HOST=<hex rva>[,<hex rva>...]: the same one-shot probe, but in the runtime's own image rather than the
+// guest's (rva from palmetto.exe's base). A host function that writes a value the guest later dereferences can be caught
 // exactly: the registers say what it was about to write and the guest's stack words above it name the guest call site.
 inline std::uintptr_t* host_poke_addresses() {
     static std::uintptr_t addresses[4] = {};
@@ -484,7 +484,7 @@ inline unsigned char* host_poke_originals() {
     return originals;
 }
 inline void setup_host_pokes() {
-    const char* spec = std::getenv("LEONIDA_POKE_HOST");
+    const char* spec = std::getenv("PALMETTO_POKE_HOST");
     if (!spec) return;
     const auto base = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     for (unsigned slot = 0; slot < 4 && *spec; ++slot) {
@@ -498,10 +498,10 @@ inline void setup_host_pokes() {
             host_poke_originals()[slot] = *reinterpret_cast<unsigned char*>(address);
             *reinterpret_cast<unsigned char*>(address) = 0xCC;
             VirtualProtect(reinterpret_cast<void*>(address), 1, old, &old);
-            std::fprintf(stderr, "[rt] host poke at gta6rt.exe+0x%llx (%p)\n",
+            std::fprintf(stderr, "[rt] host poke at palmetto.exe+0x%llx (%p)\n",
                          static_cast<unsigned long long>(rva), reinterpret_cast<void*>(address));
         } else {
-            std::fprintf(stderr, "[rt] host poke at gta6rt.exe+0x%llx failed (%lu)\n",
+            std::fprintf(stderr, "[rt] host poke at palmetto.exe+0x%llx failed (%lu)\n",
                          static_cast<unsigned long long>(rva), GetLastError());
         }
         spec = (*end == ',') ? end + 1 : "";
@@ -515,7 +515,7 @@ inline bool handle_host_poke(EXCEPTION_POINTERS* info) {
     for (unsigned slot = 0; slot < 4; ++slot) {
         if (host_poke_addresses()[slot] != at) continue;
         CONTEXT& c = *info->ContextRecord;
-        std::fprintf(stderr, "[rt] host poke hit: gta6rt.exe+0x%llx rax=%llx rcx=%llx rdx=%llx r8=%llx r9=%llx\n",
+        std::fprintf(stderr, "[rt] host poke hit: palmetto.exe+0x%llx rax=%llx rcx=%llx rdx=%llx r8=%llx r9=%llx\n",
                      static_cast<unsigned long long>(at - reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr))),
                      static_cast<unsigned long long>(c.Rax), static_cast<unsigned long long>(c.Rcx),
                      static_cast<unsigned long long>(c.Rdx), static_cast<unsigned long long>(c.R8),
@@ -565,15 +565,15 @@ inline bool handle_repoke(EXCEPTION_POINTERS* info) {
     return true;
 }
 
-// LEONIDA_CRASH_SAVE=<hex rva>:<hex length>[,<hex rva>:<hex length>...] writes those parts of the mapped image to files
-// beside the crash report (or to LEONIDA_CRASH_SAVE_DIR) when the title faults. The crash report names the frame; this
+// PALMETTO_CRASH_SAVE=<hex rva>:<hex length>[,<hex rva>:<hex length>...] writes those parts of the mapped image to files
+// beside the crash report (or to PALMETTO_CRASH_SAVE_DIR) when the title faults. The crash report names the frame; this
 // keeps the memory that frame was reading, so a wrong pointer can be told apart from a wrong object after the process is
 // gone. Runs on the fault path, so it allocates nothing: a stack buffer, CreateFileW and WriteFile.
 inline void save_crash_ranges(const EXCEPTION_POINTERS& info) {
-    const char* spec = std::getenv("LEONIDA_CRASH_SAVE");
+    const char* spec = std::getenv("PALMETTO_CRASH_SAVE");
     if (!spec) return;
     char dir[MAX_PATH] = {};
-    const DWORD dir_length = GetEnvironmentVariableA("LEONIDA_CRASH_SAVE_DIR", dir, MAX_PATH);
+    const DWORD dir_length = GetEnvironmentVariableA("PALMETTO_CRASH_SAVE_DIR", dir, MAX_PATH);
     if (dir_length == 0 || dir_length >= MAX_PATH) {
         if (GetTempPathA(MAX_PATH, dir) == 0) return;
     }
@@ -653,10 +653,10 @@ inline bool emulate_amd_instruction(EXCEPTION_POINTERS* info) {
     return false;
 }
 
-// LEONIDA_POKE_LEA=<rva>: a diagnostic for one shaped instruction. The loader writes an int3 over the guest's
+// PALMETTO_POKE_LEA=<rva>: a diagnostic for one shaped instruction. The loader writes an int3 over the guest's
 // `lea rbx,[rax+0x12a8]` at that RVA; when it fires the registers are logged and the lea is performed by hand before
 // execution continues, so the guest sees exactly the result it would have computed.
-// LEONIDA_POKE_LOG=<rva>[,<rva>...]: up to four one-shot probes. Each address gets an int3 over its first byte; when it
+// PALMETTO_POKE_LOG=<rva>[,<rva>...]: up to four one-shot probes. Each address gets an int3 over its first byte; when it
 // fires the registers are logged, the original byte is restored and the instruction re-executed, so the guest's behaviour
 // is unchanged. This is how a register that is correct at one point and wrong at the next is localised to the call
 // between them, without a debugger.
@@ -681,7 +681,7 @@ inline std::uintptr_t& poke_lea_address() {
 }
 inline void set_poke_lea_address(void* address) { poke_lea_address() = reinterpret_cast<std::uintptr_t>(address); }
 
-// LEONIDA_STOP_INT3=<hex rva>[,<hex rva>...]: names up to four int3 sites that are NOT stepped over. A trap that follows
+// PALMETTO_STOP_INT3=<hex rva>[,<hex rva>...]: names up to four int3 sites that are NOT stepped over. A trap that follows
 // a null check is the title's own statement that something was passed wrong; stepping over it turns that statement into a
 // dereference somewhere else, with a much less useful fault. Stopping here instead lets the exception and the crash
 // report show the arguments and the chain of the code that handed the bad value in.
@@ -692,7 +692,7 @@ inline std::uintptr_t* stop_int3_addresses() {
 
 inline bool is_named_stop_int3(std::uintptr_t address) {
     if (!crash_image_base()) return false;
-    const char* list = std::getenv("LEONIDA_STOP_INT3");
+    const char* list = std::getenv("PALMETTO_STOP_INT3");
     if (!list) return false;
     for (int i = 0; i < 4; ++i) {
         auto* const slots = stop_int3_addresses();
@@ -709,11 +709,11 @@ inline bool is_named_stop_int3(std::uintptr_t address) {
 }
 
 inline bool skip_int3(EXCEPTION_POINTERS* info) {
-    static const bool skip = GetEnvironmentVariableW(L"LEONIDA_SKIP_INT3", nullptr, 0) != 0;
+    static const bool skip = GetEnvironmentVariableW(L"PALMETTO_SKIP_INT3", nullptr, 0) != 0;
     if (!skip || info->ExceptionRecord->ExceptionCode != EXCEPTION_BREAKPOINT || !info->ContextRecord) return false;
     const auto* at = static_cast<const unsigned char*>(info->ExceptionRecord->ExceptionAddress);
     if (is_named_stop_int3(reinterpret_cast<std::uintptr_t>(at))) {
-        std::fprintf(stderr, "[rt] int3 at %s is named by LEONIDA_STOP_INT3: not stepping over it\n",
+        std::fprintf(stderr, "[rt] int3 at %s is named by PALMETTO_STOP_INT3: not stepping over it\n",
                      where(reinterpret_cast<std::uint64_t>(at)).c_str());
         return false;   // let the exception be reported instead of skipped
     }

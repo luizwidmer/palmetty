@@ -14,7 +14,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_shader_carve import make_dxbc, make_rpf_entry, shader_carve  # noqa: E402
+from test_shader_carve import make_dxbc, make_arc_entry, shader_carve  # noqa: E402
 import shader_carve_accel as accel  # noqa: E402
 
 
@@ -37,7 +37,7 @@ def signature(match):
 
 def run_carve(archive, out, native):
     stdout, stderr = io.StringIO(), io.StringIO()
-    with (mock.patch.dict(os.environ, LEONIDA_SHADER_CARVE_NATIVE=str(int(native))),
+    with (mock.patch.dict(os.environ, PALMETTO_SHADER_CARVE_NATIVE=str(int(native))),
           contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr)):
         try:
             status = shader_carve.main([str(archive), str(out)])
@@ -48,7 +48,7 @@ def run_carve(archive, out, native):
 
 class FallbackTest(unittest.TestCase):
     def test_opt_out_skips_loading(self):
-        with (mock.patch.dict(os.environ, LEONIDA_SHADER_CARVE_NATIVE="0"),
+        with (mock.patch.dict(os.environ, PALMETTO_SHADER_CARVE_NATIVE="0"),
               mock.patch.object(accel, "_load_native") as load,
               mapped(b"abc" + trailer()) as mapping,
               accel.entry_search(mapping, shader_carve.ENTRY) as search):
@@ -59,7 +59,7 @@ class FallbackTest(unittest.TestCase):
     def test_unavailable_library(self):
         for error in (None, FileNotFoundError(), OSError(), AttributeError(), ImportError(), BufferError()):
             with (self.subTest(error=error),
-                  mock.patch.dict(os.environ, LEONIDA_SHADER_CARVE_NATIVE="1"),
+                  mock.patch.dict(os.environ, PALMETTO_SHADER_CARVE_NATIVE="1"),
                   mock.patch.object(accel, "_load_native", return_value=None, side_effect=error),
                   mapped(b"abc" + trailer()) as mapping,
                   accel.entry_search(mapping, shader_carve.ENTRY) as search):
@@ -72,7 +72,7 @@ class FallbackTest(unittest.TestCase):
         for offset, error in ((ctypes.c_size_t(-1).value, None), (1, None), (None, OSError())):
             scan = mock.Mock(return_value=offset, side_effect=error)
             with (self.subTest(offset=offset, error=error),
-                  mock.patch.dict(os.environ, LEONIDA_SHADER_CARVE_NATIVE="1"),
+                  mock.patch.dict(os.environ, PALMETTO_SHADER_CARVE_NATIVE="1"),
                   mock.patch.object(accel, "_load_native", return_value=scan),
                   mapped(b"\x00\x00abc" + trailer()) as mapping,
                   accel.entry_search(mapping, shader_carve.ENTRY) as search):
@@ -90,7 +90,7 @@ class NativeParityTest(unittest.TestCase):
         try:
             scan = accel._load_native(ctypes)
         except (OSError, AttributeError) as error:
-            if os.environ.get("LEONIDA_TEST_REQUIRE_SHADER_CARVE_NATIVE") == "1":
+            if os.environ.get("PALMETTO_TEST_REQUIRE_SHADER_CARVE_NATIVE") == "1":
                 raise
             raise unittest.SkipTest(f"build the optional release library first: {error}") from error
         if scan is None:
@@ -126,8 +126,8 @@ class NativeParityTest(unittest.TestCase):
 
     def test_mmap_and_carve_output_and_errors(self):
         dxbc = make_dxbc([(b"PRIV", bytes(range(96)))])
-        valid = make_rpf_entry("synthetic", 1, dxbc)
-        invalid = make_rpf_entry("broken", 1, dxbc, compressed_override=b"\xff" * 30)
+        valid = make_arc_entry("synthetic", 1, dxbc)
+        invalid = make_arc_entry("broken", 1, dxbc, compressed_override=b"\xff" * 30)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             archive = root / "input"
@@ -156,7 +156,7 @@ class NativeParityTest(unittest.TestCase):
             dxbc = make_dxbc([(b"PRIV", rng.randbytes(rng.randrange(32, 256)))])
             options = ({}, {"compressed_override": b"\xff" * 30}, {"stored_override": 1},
                        {"size_override": len(dxbc) + 1}, {"mismatch_backref": True})
-            archive_bytes.extend(make_rpf_entry(name, rng.randrange(256), dxbc, case,
+            archive_bytes.extend(make_arc_entry(name, rng.randrange(256), dxbc, case,
                                                **rng.choice(options)))
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -176,7 +176,7 @@ class NativeParityTest(unittest.TestCase):
 def benchmark():
     rng = random.Random(19278)
     dxbc = make_dxbc([(b"PRIV", rng.randbytes(512))])
-    entry = make_rpf_entry("synthetic", 1, dxbc)
+    entry = make_arc_entry("synthetic", 1, dxbc)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         archive = root / "input"
@@ -187,7 +187,7 @@ def benchmark():
             for native in (False, True):
                 scan_samples, carve_samples = [], []
                 for repeat in range(3):
-                    with (mock.patch.dict(os.environ, LEONIDA_SHADER_CARVE_NATIVE=str(int(native))),
+                    with (mock.patch.dict(os.environ, PALMETTO_SHADER_CARVE_NATIVE=str(int(native))),
                           mapped(data) as mapping, accel.entry_search(mapping, shader_carve.ENTRY) as search):
                         start = perf_counter()
                         count, pos = 0, 0

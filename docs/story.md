@@ -1,24 +1,24 @@
 # Story and minigame archives
 
 This page measures the `story000` and `shared_minigame000` archive family in the Xbox 1.0.2.1
-package. It is a container survey, not a resource decoder: the RPF9 table of contents is still
+package. It is a container survey, not a resource decoder: the ARC9 table of contents is still
 encrypted, so counts come from the data area and from fixed headers, never from names or paths.
 Everything below is aggregate. No game payload, path or name is stored in this repository.
 
 ## Archives and index
 
 Sizes are exact bytes from the package; `data offset` is the little-endian u32 at file offset 4.
-A full index of `story000.rpf` was not completed (see the layout section); its headline row is the
+A full index of `story000.arc` was not completed (see the layout section); its headline row is the
 first 1 GiB of the data area, and the full-file non-inflating signature scan is reported separately.
 
 | Archive | File size | Data offset | Scope | Streams | Stored | Inflated | Zero padding | Unread | Readable | Elapsed |
 |---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|
-| `story000.rpf` | 20,022,508,672 (18.65 GiB) | 0xA120 | first 1 GiB of data area | 55,284 | 1,002,413,457 | 3,963,061,696 | 67,544,007 | 3,803,929 | 93.4% | 44.0 s |
-| `shared_minigame000.rpf` | 810,581,008 (773.03 MiB) | 0xFB0 | full | 5,073 | 443,771,951 | 928,713,043 | 4,723,814 | 362,081,227 | 54.7% | 24.5 s |
-| `story000_script.rpf` | 78,023,728 (74.41 MiB) | 0x2B0 | full | 2,632 | 20,408,094 | 74,729,504 | 4,585,959 | 53,028,987 | 26.2% | 4.5 s |
-| `story000_restofworld.rpf` | 198,354,992 (189.17 MiB) | 0xA40 | full | 631 | 188,163,116 | 255,343,231 | 862,330 | 9,326,922 | 94.9% | 1.0 s |
-| `story000_bvh4.rpf` | 5,632 | 0x340 | full | 4 | 1,795 | 16,677 | 2,849 | 156 | 37.4% | 0.004 s |
-| `shared_minigame000_bvh4.rpf` | 61,987,040 (59.12 MiB) | 0x4F0 | full | 2,560 | 59,142,787 | 970,044,012 | 2,672,073 | 170,916 | 95.4% | 2.65 s |
+| `story000.arc` | 20,022,508,672 (18.65 GiB) | 0xA120 | first 1 GiB of data area | 55,284 | 1,002,413,457 | 3,963,061,696 | 67,544,007 | 3,803,929 | 93.4% | 44.0 s |
+| `shared_minigame000.arc` | 810,581,008 (773.03 MiB) | 0xFB0 | full | 5,073 | 443,771,951 | 928,713,043 | 4,723,814 | 362,081,227 | 54.7% | 24.5 s |
+| `story000_script.arc` | 78,023,728 (74.41 MiB) | 0x2B0 | full | 2,632 | 20,408,094 | 74,729,504 | 4,585,959 | 53,028,987 | 26.2% | 4.5 s |
+| `story000_restofworld.arc` | 198,354,992 (189.17 MiB) | 0xA40 | full | 631 | 188,163,116 | 255,343,231 | 862,330 | 9,326,922 | 94.9% | 1.0 s |
+| `story000_bvh4.arc` | 5,632 | 0x340 | full | 4 | 1,795 | 16,677 | 2,849 | 156 | 37.4% | 0.004 s |
+| `shared_minigame000_bvh4.arc` | 61,987,040 (59.12 MiB) | 0x4F0 | full | 2,560 | 59,142,787 | 970,044,012 | 2,672,073 | 170,916 | 95.4% | 2.65 s |
 
 Readable is the carver's `stored / span`; Bink 2 streams count as readable. The first `story000`
 row scans file offsets `0xA120`-`0x4000A11F`.
@@ -28,7 +28,7 @@ A first full 20 GB walk was stopped at 72% (about 14.4 billion bytes, 106,000 st
 gaps between streams) completes in about 10 minutes and is the full index below; no zlib candidate in the
 archive inflates past 512 MiB.
 
-**Full index.** `python -I tools/story_index.py story000.rpf out.json` over all 20,022,508,672 bytes:
+**Full index.** `python -I tools/story_index.py story000.arc out.json` over all 20,022,508,672 bytes:
 **141,385 streams**, 10,231,531,520 bytes stored (51.1% of the span) and 17,094,635,373 inflated, 182,253,050
 bytes of zero padding and 9,608,682,854 unread (the raw `RSC8` region). By class: zero-prefix 56,228, `0DRP`
 48,084, `42 40 00 00` 5,589, `PSIN` 5,348, type-hash 1,393, clip-stream 875, Bink 2 264, MoVE 119, XML 32, and
@@ -59,7 +59,7 @@ whose streams run into the next one is shown as 100%):
 
 The bounded windows below were the measurements before the full index; they agree with it where they overlap.
 
-## `story000.rpf` layout
+## `story000.arc` layout
 
 The archive is not uniform. A 64 MiB magic-count scan of the whole 20 GB file and the full index above separate
 these regions:
@@ -101,7 +101,7 @@ archive and are the only video class measured here.
 
 ## Readable payload classes
 
-### `story000.rpf`, first 1 GiB
+### `story000.arc`, first 1 GiB
 
 | Class | Streams | Stored | Inflated | Measured field |
 |---|---:|---:|---:|---|
@@ -117,7 +117,7 @@ this 1 GiB. A prefix scan of all 55,284 inflated streams found no `RSC7`/`RSC8`,
 `DXT3`, `DXT5`, `ATI2`, `BC5`, `BC7` or `TXTR` magic in the first 4 KiB; the only `0DRP` matches
 were the 21,980 page directories.
 
-### `shared_minigame000.rpf`, full
+### `shared_minigame000.arc`, full
 
 | Class | Streams | Stored | Inflated | Measured field |
 |---|---:|---:|---:|---|
@@ -130,7 +130,7 @@ were the 21,980 page directories.
 | other text | 10 | 131,472 | 6,985,204 | printable NUL-terminated strings |
 | raw `RSC8` header | 1,957 | - | - | version 8001; u32@8 sum 32,904,308 |
 
-The 362 MB unread region is not empty: a 360 MB gap holds five page-aligned nested `RPF9`
+The 362 MB unread region is not empty: a 360 MB gap holds five page-aligned nested `ARC9`
 headers and the 1,957 `RSC8` headers; the archive has 49 nested headers in total. The `RSC8`
 fixed header is 0x30 bytes; a NUL-terminated name follows it before a pointer into the
 `0x50xxxxxx` range. The name field was present in the sampled headers. No `RSC7`, `AWC`, `FSSM`,
@@ -138,7 +138,7 @@ fixed header is 0x30 bytes; a NUL-terminated name follows it before a pointer in
 
 ### `63 30 00 00` mesh pages
 
-The 45 `shared_minigame000.rpf` streams that start with `63 30 00 00` are mesh geometry, not loose float records: each is a run of
+The 45 `shared_minigame000.arc` streams that start with `63 30 00 00` are mesh geometry, not loose float records: each is a run of
 16-byte-aligned chunks of two kinds, a **vertex block** and a **meshlet group**. `tools/meshlet_page.py` walks
 them; over all 45 pages it parses every chunk and leaves 0 bytes unaccounted for. The same walk over the whole
 archive finds 290 more streams that start with a meshlet group instead (continuation pages, below). Counts are
@@ -223,10 +223,10 @@ instead of stopping. The header is 0x80 bytes:
 | +0x60..+0x68 | f32 × 3, position bias | all blocks | high (see below) |
 | +0x6C | u32, axis order of the stored position | 0, 1 or 2 in every block | high (see below) |
 | +0x70..+0x78 | f32 × 3, position scale | all positive | high (see below) |
-| +0x7C | f32, scale of the type-8 (snorm16) UV slots | 4.0f in every block | high (value); meaning from rpf9-explorer |
+| +0x7C | f32, scale of the type-8 (snorm16) UV slots | 4.0f in every block | high (value); meaning from arc9-explorer |
 
 **The slot tag byte encodes stride and type.** Bits 5-7 times 4 are the stride and the low nibble is the type,
-`tag = (stride / 4) << 5 | type`. This is how `third_party/rpf9-explorer/Core/RageModelDecoder.cs` (lines 700-748)
+`tag = (stride / 4) << 5 | type`. This is how `third_party/arc9-explorer/Core/RageModelDecoder.cs` (lines 700-748)
 reads vertex slots. It sizes all 99,184 slot words of the archive's `63 30` and `42 40` blocks:
 
 | Tag | Type | Stride | Slots (blocks) | Reading |
@@ -234,14 +234,14 @@ reads vertex slots. It sizes all 99,184 slot words of the archive's `63 30` and 
 | 0x63 | 3 | 12 | `63 30` 0, 2 | 3 × f32 (position, normal) |
 | 0x42 | 2 | 8 | `63 30` 3, 4; `42 40` 0 (13,545), 3, 4, 14, 15 | 2 × f32; in `42 40` slot 0 the packed position |
 | 0x26 | 6 | 4 | `63 30` 1, 12; `42 40` 1, 12, 13 | RGBA8 colour |
-| 0x28 | 8 | 4 | `42 40` 3, 4, 14, 15 | 2 × snorm16 UV × the +0x7C scale (rpf9-explorer) |
+| 0x28 | 8 | 4 | `42 40` 3, 4, 14, 15 | 2 × snorm16 UV × the +0x7C scale (arc9-explorer) |
 | 0x21 | 1 | 4 | `42 40` 2 (13,119) | octahedral normal, 10 + 10 bits (below) |
 | 0x27 | 7 | 4 | `42 40` 2, 11, 18 | 10:10:10 unit vector: the normal in slot 2, a tangent in slots 11 and 18 (below) |
 
 The slots used in `42 40` blocks are 0-4, 11-15 and 18; slot 15 occurs in 78 blocks and slot 18 in 770.
 `tools/meshlet_page.py` sizes slots with this rule (`tag_stride`), for the types above only, and reads the same
 1,569 streams with identical totals. The vertex count is the slot-0 span divided by 8, and every stream is
-stride × count bytes. Of every 16-byte-aligned `42 40 00 00` word in `shared_minigame000.rpf`,
+stride × count bytes. Of every 16-byte-aligned `42 40 00 00` word in `shared_minigame000.arc`,
 14,671 have a header that fits this rule exactly. Each of them is followed by another `42 40` block (9,234), a
 meshlet group (5,109), a group that continues in the next stream (216), the end of the stream (110) or a `63 30`
 block (2), so nothing is left between chunks. 246 more hits have slot tags with no stride; they are not block
@@ -249,7 +249,7 @@ headers and are left alone. One `63 30` block also has a slot 12 (tag 0x26, 4 by
 sizes with the same tag rule.
 
 **Slot 0 is a packed position.** It's the `(8, 16)` position form that
-`third_party/rpf9-explorer/Core/RageModelDecoder.cs` (lines 772-790) already reads for models. Take the 8 bytes as one
+`third_party/arc9-explorer/Core/RageModelDecoder.cs` (lines 772-790) already reads for models. Take the 8 bytes as one
 u64 `q`:
 - `a` = bits 8-31 (24 bits);
 - `b` = bits 32-47 shifted up 8, or'd with bits 0-7 (24 bits);
@@ -259,7 +259,7 @@ Then `(a, b, c) = bias + scale × (a, b, c)`. The axis word says how the three a
 (y, z, x), 2 is (x, y, z). `tools/meshlet_page.py` decodes the positions with this rule (`positions_4240`) and reports
 counts only.
 
-I checked the rule independently over `shared_minigame000.rpf`, counts only:
+I checked the rule independently over `shared_minigame000.arc`, counts only:
 - **Field ends.** Across triangle edges of the 757 groups in the first 300 streams, the chance that a bit of `q`
   differs between the two ends falls steadily towards bits 31, 47 and 63 (0.008, 0.008, 0.020) and jumps back to
   about 0.45 at bits 32 and 48. So the fields end exactly there. Bits 0 and 8 differ about half as often as their
@@ -302,8 +302,8 @@ face normals:
 
 | Archive | Vertices | Within 8° | Within 25° | Opposed |
 |---|---:|---:|---:|---:|
-| `shared_minigame000.rpf` | 14,411,107 | 12,394,835 (86.0%) | 13,271,947 (92.1%) | 210,301 (1.5%) |
-| `core_restofworld.rpf` | 451,593 | 299,356 (66.3%) | 331,910 (73.5%) | 51,184 (11.3%) |
+| `shared_minigame000.arc` | 14,411,107 | 12,394,835 (86.0%) | 13,271,947 (92.1%) | 210,301 (1.5%) |
+| `core_restofworld.arc` | 451,593 | 299,356 (66.3%) | 331,910 (73.5%) | 51,184 (11.3%) |
 
 On a sample of 79,157 minigame vertices, the readings tried before this one stay well below it, at a mean dot of
 0.56-0.8: plain 10:10:10, a smallest-three quaternion, and 15- or 16-bit octahedral. In `core_restofworld`, 70%
@@ -343,8 +343,8 @@ and it is tight, at most 1.25 × that distance plus the rounding:
 
 | Archive | Meshlets | Covers | Covers within rounding | Tight |
 |---|---:|---:|---:|---:|
-| `shared_minigame000.rpf` | 142,613 | 137,777 (96.6%) | 140,881 (98.8%) | 142,518 (99.9%) |
-| `core_restofworld.rpf` | 4,899 | 4,771 (97.4%) | 4,895 (99.9%) | 4,883 (99.7%) |
+| `shared_minigame000.arc` | 142,613 | 137,777 (96.6%) | 140,881 (98.8%) | 142,518 (99.9%) |
+| `core_restofworld.arc` | 4,899 | 4,771 (97.4%) | 4,895 (99.9%) | 4,883 (99.7%) |
 
 So the record carries a culling sphere (centre plus radius) for each meshlet.
 
@@ -357,8 +357,8 @@ clear. On the first 400 streams, the median smallest dot between a face normal a
 
 | Archive | Cones | Axis within 25° of the mean normal | Every face inside | … within 0.05 |
 |---|---:|---:|---:|---:|
-| `shared_minigame000.rpf` | 43,415 | 35,615 (82.0%) | 18,483 (42.6%) | 42,454 (97.8%) |
-| `core_restofworld.rpf` | 1,221 | 914 (74.9%) | 463 (37.9%) | 1,217 (99.7%) |
+| `shared_minigame000.arc` | 43,415 | 35,615 (82.0%) | 18,483 (42.6%) | 42,454 (97.8%) |
+| `core_restofworld.arc` | 1,221 | 914 (74.9%) | 463 (37.9%) | 1,217 (99.7%) |
 
 So the cone is rounded to the nearest step, not widened to be conservative. With the centre and radius it completes
 a meshlet's culling data.
@@ -385,15 +385,15 @@ archive (`--normals`, counts only):
 - 7,520,441 tangent words, 7,435,001 (98.9%) of them within |dot| < 0.05 of perpendicular;
 - sign bits 6,457,714 × 3 and 1,062,727 × 0, and never 1 or 2.
 
-`core_restofworld.rpf` has no tangent slots.
+`core_restofworld.arc` has no tangent slots.
 
-**The rules hold in a second archive.** `core_restofworld.rpf` with `--faces --centres --normals`:
+**The rules hold in a second archive.** `core_restofworld.arc` with `--faces --centres --normals`:
 - all 151 mesh streams parse, with 502 `42 40` blocks, 488,265 positions (all finite, all within 300 m) and
   6,564 meshlets;
 - 69.4% of 699,618 shared edges have neighbouring faces within ~25°, and 0.37% are opposed;
 - 10,555 of 14,697 centre axes (71.8%) are in the same 1/16 m step, and 87.6% within one.
 
-**And in `story000.rpf`, the main story archive.** All 7,577 mesh streams parse with every check on (`--faces
+**And in `story000.arc`, the main story archive.** All 7,577 mesh streams parse with every check on (`--faces
 --centres --normals --cones`, counts only). Six of them are 256 KiB pages where texture-like data follows the mesh
 chunks on a 256-byte boundary behind zero padding; the walk stops there (`stopped_at_other_data`). They hold:
 
@@ -426,7 +426,7 @@ page doesn't decide it. In `Q0 Q1 G0 G1` pages, G0 is built on Q0 in some pages 
 the k-th block for the k-th group fits only 9,295 of the 15,997 `story000` groups that have several blocks and a
 fitting one. The link is in the drawable's pointers, outside the page. So the walker takes the block whose vertex
 boxes are closest to the group's stored centres (`centre_distance`, summed over its meshlets), keeping the nearest
-block before the group on a tie. Over all of `story000.rpf` (all 7,577 mesh pages parsed), before and after:
+block before the group on a tie. Over all of `story000.arc` (all 7,577 mesh pages parsed), before and after:
 
 | Pairing | Groups with several blocks | Block changed | Shared edges | Faces within ~25° | Opposed |
 |---|---:|---:|---:|---:|---:|
@@ -438,9 +438,9 @@ The face check doesn't use the centres, so it is the independent evidence. The c
 The tables above were counted with the old pairing; the first row is the story000 face count above.
 
 Still open: the +0x5C word, the type-1 normal's
-bits 20-31, and what the `42 40` colour and UV slots hold beyond rpf9-explorer's reading.
+bits 20-31, and what the `42 40` colour and UV slots hold beyond arc9-explorer's reading.
 
-### `story000_script.rpf`, full
+### `story000_script.arc`, full
 
 `PSIN` dominates: 2,309 of 2,632 streams, 14,484,253 stored / 59,151,216 inflated. The 16-byte
 header is:
@@ -475,24 +475,24 @@ Chain completeness: 2,118 streams have all six sections; 38 have `LSCH` and `LEN
 No `SCRP` or `YSC` container appears, so the script archive's metadata is `PSIN`, not a named
 script container.
 
-The 53 MB unread region contains four nested `RPF9` headers (three in a 51.7 MB gap). Their data
+The 53 MB unread region contains four nested `ARC9` headers (three in a 51.7 MB gap). Their data
 is high-entropy and shows no `PSIN`, `RSC8`, `0DRP` or `SCRP`/`YSC` header. That payload is opaque
 to this pass; it is not guessed to be bytecode.
 
-### `story000_restofworld.rpf`, full
+### `story000_restofworld.arc`, full
 
 631 streams, 94.9% readable. Bink 2 is the bulk: 7 streams, 120,187,756 bytes, dimensions
 720x1280 (5) and 1920x1080 (2). The rest is 101 `0DRP` pages (version 122), 400 zero-prefix pages,
 3 `PSIN`, 13 XML, 3 text and 3 clip streams. Nine `RSC8` headers (version 8001) sit in an 8.96 MB
-unread gap; the archive has 18 nested `RPF9` headers. This is the video/extra-content companion to
+unread gap; the archive has 18 nested `ARC9` headers. This is the video/extra-content companion to
 the story archive.
 
 ## `_bvh4` cross-check
 
 | Archive | Streams | Inflated | Content | Overlap with main |
 |---|---:|---:|---|---:|
-| `story000_bvh4.rpf` | 4 | 16,677 | 4 XML streams (2 ids); no binary BVH payload | 0 of 4 SHA-256 |
-| `shared_minigame000_bvh4.rpf` | 2,560 | 970,044,012 | 2,555 binary zero-prefix pages + 5 XML streams (3 ids) | 0 of 2,560 SHA-256 |
+| `story000_bvh4.arc` | 4 | 16,677 | 4 XML streams (2 ids); no binary BVH payload | 0 of 4 SHA-256 |
+| `shared_minigame000_bvh4.arc` | 2,560 | 970,044,012 | 2,555 binary zero-prefix pages + 5 XML streams (3 ids) | 0 of 2,560 SHA-256 |
 
 The XML streams identify themselves as environment-BVH change sets and carry 61 file-like entries
 in `story000_bvh4` and 9 in `shared_minigame000_bvh4`. One filename string is common to both, but
@@ -501,15 +501,15 @@ consistent with BVH node pages.
 These are independent BVH archives, not empty indexes and not shared page sets. `story000_bvh4` is
 metadata-only; `shared_minigame000_bvh4` has the payload.
 
-The main-archive comparison scope was the first 1 GiB of `story000.rpf` and all of
-`shared_minigame000.rpf`; zero overlaps at those scopes do not prove zero overlap with the
+The main-archive comparison scope was the first 1 GiB of `story000.arc` and all of
+`shared_minigame000.arc`; zero overlaps at those scopes do not prove zero overlap with the
 remaining 19 GB.
 
 ## Signatures actually observed
 
 | Magic | Offset | Measured fields | Where |
 |---|---|---|---|
-| `9FPR` (RPF9 little-endian) | +0 | data offset u32 +4; next u32 +8; third u32 +12 | 442 headers in `story000`, 50 in minigame, 5 in script, 19 in restofworld, including the outer archive |
+| `9FPR` (ARC9 little-endian) | +0 | data offset u32 +4; next u32 +8; third u32 +12 | 442 headers in `story000`, 50 in minigame, 5 in script, 19 in restofworld, including the outer archive |
 | zlib `78 01/5e/9c/da` | +0 | inflates cleanly to stream end | 93.4% of the first `story000` GiB; 54.7% of minigame |
 | `PSIN` | +0 | section chain with big-endian lengths | 2,309 in script; 73 in minigame; 3 in restofworld |
 | `0DRP` | +16 | version 122 at +0x14; page count u64 at +0x20 | 21,980 first `story000` GiB; 787 minigame; 101 restofworld |
@@ -528,7 +528,7 @@ the same in every inflated page: `0x7A` (122). No format is inferred beyond thes
 ## Readable versus opaque
 
 Readable: zlib streams, Bink 2 streams, XML/text streams, `PSIN` section headers, `0DRP` page
-headers and `RSC8` resources. Opaque: encrypted RPF9 tables of contents and the nested
+headers and `RSC8` resources. Opaque: encrypted ARC9 tables of contents and the nested
 high-entropy payloads in the script archive.
 
 The raw region of `story000` that has no zlib stream holds unencrypted `ADAT` (AWC) audio banks:
@@ -539,15 +539,15 @@ facial/lip-sync clip inside one of those banks, next to its Opus dialogue line
 
 "Unread" in the index tables means bytes the zlib walk could not inflate. It is not a claim that
 those bytes are empty or unimportant; in minigame and restofworld they contain `ADAT` banks with
-their `RSC8` clips, and nested RPF9 archives.
+their `RSC8` clips, and nested ARC9 archives.
 
 ## Likely format family
 
-The bytes support a **new RAGE resource family in an RPF9 container**:
+The bytes support a **new RAGE resource family in an ARC9 container**:
 
-- RPF9 data areas are zlib streams, with page-aligned embedded RPF9 sub-archives (437 of the 442
+- ARC9 data areas are zlib streams, with page-aligned embedded ARC9 sub-archives (437 of the 442
   `story000` headers are page-aligned).
-- `0DRP` is a page header, not a GTA V `RSC7` header: magic at +16, version 122, page count at
+- `0DRP` is a page header, not a TARGET V `RSC7` header: magic at +16, version 122, page count at
   +0x20, and payload pages after it.
 - `RSC8` is the resource header in the raw story region: version 8001, a u32 at +8, flags and a
   name string. It is the payload of AWC tag `0x5c`, a facial/lip-sync clip dictionary, and the u32
@@ -565,9 +565,9 @@ was found in the inflated sample.
 
 ## What a decoder needs
 
-1. The RPF9 TOC key/schema. This project does not search for or distribute keys; without it,
+1. The ARC9 TOC key/schema. This project does not search for or distribute keys; without it,
    names, paths and exact entry boundaries remain unavailable.
-2. A recursive RPF9 walker. The flat zlib carve does not group streams by the 441 additional RPF9
+2. A recursive ARC9 walker. The flat zlib carve does not group streams by the 441 additional ARC9
    headers in `story000`; a decoder needs their spans and TOCs to group resources.
 3. An `RSC8` decoder for version 8001: done. `tools/rsc8_audio.py` decodes the header and the
    facial/lip-sync clip payload ([rsc8_audio.md](rsc8_audio.md)).
@@ -589,10 +589,10 @@ sizes, signatures and header fields; it does not write resource payloads or carv
 ## Reproduce
 
 ```powershell
-python -I tools/story_index.py <archive.rpf> <out.csv|out.json> [--start N] [--limit BYTES]
-python -I tools/rpf9_carve.py <archive.rpf> <out_dir> --index-only [--start N] [--limit BYTES]
+python -I tools/story_index.py <archive.arc> <out.csv|out.json> [--start N] [--limit BYTES]
+python -I tools/arc9_carve.py <archive.arc> <out_dir> --index-only [--start N] [--limit BYTES]
 python -I tests/test_story_index.py
-python -I tools/meshlet_page.py <archive.rpf | carved-dir | page.bin> [...] [--json out.json] [--quiet]
+python -I tools/meshlet_page.py <archive.arc | carved-dir | page.bin> [...] [--json out.json] [--quiet]
 python -I tests/test_meshlet_page.py
 ```
 
@@ -604,7 +604,7 @@ input does not exist.
 past the end of the archive, stops `story_index.py` with a one-line error and exit code 2 and writes nothing.
 An empty archive gives an index with no files.
 
-`story_index.py` is stdlib-only. It classifies the same zlib/Bink walk as `rpf9_carve.py`, parses
+`story_index.py` is stdlib-only. It classifies the same zlib/Bink walk as `arc9_carve.py`, parses
 the `PSIN` section chain, and reports `0DRP`/`RSC8`/`9FPR` headers when they start a stream or a
 carved file. It does not recurse into the raw embedded archives. A `clip-stream` row is the tagged
 auxiliary table of a `0DRP` second system page, checked by the same `aux_table` as `anim_index.py`

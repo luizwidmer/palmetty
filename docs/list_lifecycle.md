@@ -5,8 +5,8 @@ Vulkan backend. Nothing here quotes image bytes, package paths, shader bytes or 
 codes, RVAs, register values and the project's own wording only.
 
 Predecessor: [render_loop.md](render_loop.md) (why the frame loop records into closed lists and never submits a draw;
-its reopen experiment and its `LEONIDA_XS_LIST_MUTE` bisection are the basis of this page). The present change turns
-the render-loop investigation's environment-gated reopen probe (`LEONIDA_XS_LIST_REOPEN`) into the proxy's default,
+its reopen experiment and its `PALMETTO_XS_LIST_MUTE` bisection are the basis of this page). The present change turns
+the render-loop investigation's environment-gated reopen probe (`PALMETTO_XS_LIST_REOPEN`) into the proxy's default,
 honest lifecycle emulation, gives the list proxy the state it lacked, and covers it in the GPU-free mock test.
 `render_loop.md` section 2 still lists the old switch: it no longer exists. Section 7's "muting slot 146 removes the
 `E_INVALIDARG`" row needs the correction in section 5 below (slot 52 is a second invalid recording call).
@@ -51,7 +51,7 @@ bounds-checked, and **before** the call is forwarded:
   taken as closed (the task's rule; measured consequence in section 4).
 
 There is no environment switch: this is the correct emulation of the console's allocator-owned recording memory, not
-a measurement aid. `LEONIDA_XS_LIST_MUTE`/`LEONIDA_XS_LIST_DUMP`/`LEONIDA_XS_LIST_ID` remain the render-loop
+a measurement aid. `PALMETTO_XS_LIST_MUTE`/`PALMETTO_XS_LIST_DUMP`/`PALMETTO_XS_LIST_ID` remain the render-loop
 investigation's measurement switches and are unchanged.
 
 ## 3. Mock coverage (`runtime/test/xs_proxy_mock_test.cpp`)
@@ -75,13 +75,13 @@ recording call:
 
 `xs_proxy_mock_test` passes (`PASS (9 allocations refused on purpose)`); `crash_unwind_test` (54 checks),
 `graphics_record_test` (101) and `unimplemented_policy_test` (98) pass; `d3d12_fence_timing_test` remains the known
-pre-existing failure (0xC0000005). Gates: `build_gta6rt.cmd` -> `GTA6RT_OK`, `build_tests.cmd` -> `TESTS_BUILT`.
+pre-existing failure (0xC0000005). Gates: `build_palmetto.cmd` -> `PALMETTO_OK`, `build_tests.cmd` -> `TESTS_BUILT`.
 
 ## 4. Measured boot outcome
 
-Boot environment as before: retail image, shader corpus, Vulkan backend, `LEONIDA_SKIP_INT3=1`,
-`LEONIDA_SEED_GLOBAL=75DF268:D8`; one boot at a time, 150 s timeout, a boot runs to the timeout. The "after" run used
-the existing `LEONIDA_XS_LIST_ID=1` measurement switch to log Close codes (it changes no call and no control flow).
+Boot environment as before: retail image, shader corpus, Vulkan backend, `PALMETTO_SKIP_INT3=1`,
+`PALMETTO_SEED_GLOBAL=75DF268:D8`; one boot at a time, 150 s timeout, a boot runs to the timeout. The "after" run used
+the existing `PALMETTO_XS_LIST_ID=1` measurement switch to log Close codes (it changes no call and no control flow).
 
 | measurement (150 s) | before (lifecycle not emulated) | after (this change) |
 |---|---:|---:|
@@ -112,8 +112,8 @@ What the after run shows:
 
 ## 5. Bisection: the two invalid recording calls that remain
 
-`LEONIDA_XS_LIST_MUTE` answers a console list slot with 0 instead of forwarding it (a measurement window, not a fix);
-`LEONIDA_XS_LIST_ID=1` adds the Close codes (both change no call and no control flow).
+`PALMETTO_XS_LIST_MUTE` answers a console list slot with 0 instead of forwarding it (a measurement window, not a fix);
+`PALMETTO_XS_LIST_ID=1` adds the Close codes (both change no call and no control flow).
 
 | run | boot | `Close` S_OK / failed | list reopens | frames submitted | logged Close codes |
 |---|---|---:|---:|---:|---|
@@ -155,7 +155,7 @@ only holds when 52 is muted too. The `E_INVALIDARG` at the first real close has 
 
 * `runtime/shims/d3d12_xs_device.cpp`: `ListProxy` holds the creating allocator and the real recording state;
   `note_list_reopen` bounds the logging; `list_slot` reopens a closed list before a forwarded recording call
-  (PC slot >= 11) and refuses a call it cannot reopen. The old `LEONIDA_XS_LIST_REOPEN` switch is gone.
+  (PC slot >= 11) and refuses a call it cannot reopen. The old `PALMETTO_XS_LIST_REOPEN` switch is gone.
 * `runtime/test/xs_proxy_mock_test.cpp`: the mock real list's Close/Reset state and event order, and the lifecycle
   assertions above.
 * This page.

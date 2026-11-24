@@ -1,12 +1,12 @@
 # The compressed mass in the story script archives
 
-`story000_script.rpf` and `script.rpf` hold data in a framing the rest of the package does not use.
-Most of it is ordinary zlib, but a large part of `story000_script.rpf` is compressed by an encoder that
+`story000_script.arc` and `script.arc` hold data in a framing the rest of the package does not use.
+Most of it is ordinary zlib, but a large part of `story000_script.arc` is compressed by an encoder that
 no standard decoder reproduces. This page records what was measured about it, so the next attempt starts
 from the numbers instead of from a guess. Everything below is counts, offsets, constants and
 statistics over the user's own copy — no payload is stored here.
 
-Subject: `story000_script.rpf`, region `0x2000..0x3127000` (51,531,776 bytes), 905 page-blocks.
+Subject: `story000_script.arc`, region `0x2000..0x3127000` (51,531,776 bytes), 905 page-blocks.
 
 ## Two populations
 
@@ -75,7 +75,7 @@ emits the same code repeatedly, so the bit spacing of a run equals the code leng
 21 non-zero period-7 runs show a uniform **7-bit** spacing and 6 show **8 bits**, in LSB-first order
 (MSB-first gives 9, 9, 9, 9, 9, 2, 7 on the same patterns — inconsistent).
 
-The only visible structure in the 331,760-byte single-block sample at `script.rpf+0x2010` is a 496-byte
+The only visible structure in the 331,760-byte single-block sample at `script.arc+0x2010` is a 496-byte
 field at payload+0x14460, 16-byte aligned at both ends, made of exact period-7 repeats in two groups
 (54 and 16 copies). Decomposed as 8 symbols × 7 bits, each group is **one plaintext u32 repeated**:
 

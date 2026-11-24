@@ -259,7 +259,7 @@ class ArchiveTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = self.tmp.name
-        self.rpf = os.path.join(self.root, "synthetic.rpf")
+        self.arc = os.path.join(self.root, "synthetic.arc")
         header = bytearray(0x100)
         header[:4] = b"9FPR"
         struct.pack_into("<I", header, 4, len(header))
@@ -270,7 +270,7 @@ class ArchiveTest(unittest.TestCase):
             body += payload if payload[:3] == b"KB2" else zlib.compress(payload)
             body += bytes((-len(body)) % 16)
         body += bytes(64)
-        with open(self.rpf, "wb") as f:
+        with open(self.arc, "wb") as f:
             f.write(header + body)
         self.span = len(body)
 
@@ -278,7 +278,7 @@ class ArchiveTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_scan_offsets_and_summary(self):
-        rows, summary = anim_index.scan_rpf(self.rpf)
+        rows, summary = anim_index.scan_arc(self.arc)
         self.assertEqual([r["offset"] for r in rows], self.offsets)
         self.assertEqual([r["signature"] for r in rows], EXPECTED)
         self.assertEqual(summary["files"], len(PAYLOADS))
@@ -294,13 +294,13 @@ class ArchiveTest(unittest.TestCase):
 
     def test_scan_limit(self):
         limit = self.offsets[1] - 0x100 - 1
-        rows, summary = anim_index.scan_rpf(self.rpf, limit=limit)
+        rows, summary = anim_index.scan_arc(self.arc, limit=limit)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["signature"], "move")
         self.assertEqual(summary["span"], limit)
 
     def test_csv_and_json(self):
-        rows, summary = anim_index.scan_rpf(self.rpf)
+        rows, summary = anim_index.scan_arc(self.arc)
         csv_path = os.path.join(self.root, "out.csv")
         json_path = os.path.join(self.root, "out.json")
         anim_index.write_output(csv_path, rows, summary)
@@ -320,7 +320,7 @@ class ArchiveTest(unittest.TestCase):
                                      ("--limit", "0", "must be at least 1"),
                                      ("--limit", "-100", "must be at least 1")):
             out = os.path.join(self.root, "bad.json")
-            p = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--quiet", flag, value],
+            p = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--quiet", flag, value],
                                capture_output=True, text=True, errors="replace")
             self.assertEqual(p.returncode, 2, p.stderr)
             self.assertIn(message, p.stderr)
@@ -328,13 +328,13 @@ class ArchiveTest(unittest.TestCase):
             self.assertFalse(os.path.exists(out))
 
     def test_invalid_archive_header_is_rejected_before_output(self):
-        valid = Path(self.rpf).read_bytes()
+        valid = Path(self.arc).read_bytes()
         cases = (
-            (b"NOPE" + valid[4:], [], "not an RPF9 archive"),
-            (b"NOPE" + valid[4:], ["--start", str(self.offsets[0])], "not an RPF9 archive"),
-            (valid[:7], [], "truncated RPF9 header"),
+            (b"NOPE" + valid[4:], [], "not an ARC9 archive"),
+            (b"NOPE" + valid[4:], ["--start", str(self.offsets[0])], "not an ARC9 archive"),
+            (valid[:7], [], "truncated ARC9 header"),
         )
-        source = Path(self.root) / "invalid.rpf"
+        source = Path(self.root) / "invalid.arc"
         for i, (payload, args, diagnostic) in enumerate(cases):
             with self.subTest(args=args, diagnostic=diagnostic):
                 source.write_bytes(payload)
@@ -346,10 +346,10 @@ class ArchiveTest(unittest.TestCase):
                 self.assertFalse(out.exists())
 
     def test_missing_source_or_out_folder_is_one_line(self):
-        missing = os.path.join(self.root, "missing.rpf")
+        missing = os.path.join(self.root, "missing.arc")
         out_in_missing = os.path.join(self.root, "no_dir", "out.json")
         for source, out, path in ((missing, os.path.join(self.root, "m.json"), missing),
-                                  (self.rpf, out_in_missing, out_in_missing)):
+                                  (self.arc, out_in_missing, out_in_missing)):
             with self.subTest(path=os.path.relpath(path, self.root)):
                 p = subprocess.run([sys.executable, "-I", TOOL, source, out, "--quiet"],
                                    capture_output=True, text=True, errors="replace")
@@ -361,7 +361,7 @@ class ArchiveTest(unittest.TestCase):
 
     def test_cli(self):
         out = os.path.join(self.root, "cli.json")
-        p = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--quiet"],
+        p = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--quiet"],
                            capture_output=True, text=True, errors="replace")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         with open(out, encoding="utf-8") as f:
@@ -375,7 +375,7 @@ class ArchiveTest(unittest.TestCase):
         rigs = os.path.join(self.root, "rigs.json")
         with open(rigs, "w", encoding="utf-8") as f:
             f.write('{"previous": true}')
-        p = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--rigs", rigs, "--quiet"],
+        p = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--rigs", rigs, "--quiet"],
                            capture_output=True, text=True, errors="replace")
         self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
         self.assertIn("no anim/rigset/ keys found", p.stderr)
@@ -386,14 +386,14 @@ class ArchiveTest(unittest.TestCase):
     def test_cli_rejects_folder_destination(self):
         folder_out = os.path.join(self.root, "out_folder")
         os.makedirs(folder_out)
-        p = subprocess.run([sys.executable, "-I", TOOL, self.rpf, folder_out, "--quiet"],
+        p = subprocess.run([sys.executable, "-I", TOOL, self.arc, folder_out, "--quiet"],
                            capture_output=True, text=True, errors="replace")
         self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
         self.assertIn("is a folder, not a .csv or .json file", p.stderr)
 
     def test_cli_rejects_invalid_extension(self):
         txt_out = os.path.join(self.root, "out.txt")
-        p = subprocess.run([sys.executable, "-I", TOOL, self.rpf, txt_out, "--quiet"],
+        p = subprocess.run([sys.executable, "-I", TOOL, self.arc, txt_out, "--quiet"],
                            capture_output=True, text=True, errors="replace")
         self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
         self.assertIn("output must end in .json or .csv", p.stderr)
@@ -500,7 +500,7 @@ class ArchiveTest(unittest.TestCase):
                 self.assertFalse(os.path.exists(out))
 
     def test_directory_skips_the_carvers_index_and_reports(self):
-        """rpf9_carve.py writes index.json next to the streams; it and a report are not payloads."""
+        """arc9_carve.py writes index.json next to the streams; it and a report are not payloads."""
         folder = os.path.join(self.root, "carved")
         os.makedirs(folder)
         for i, payload in enumerate((move(), page(), names())):
@@ -513,21 +513,21 @@ class ArchiveTest(unittest.TestCase):
         rows, summary = anim_index.scan_dir(folder)
         self.assertEqual([r["offset"] for r in rows], [0x1000, 0x1100, 0x1200])
 
-    def test_scan_rpf_closes_mmap_on_invalid_start(self):
+    def test_scan_arc_closes_mmap_on_invalid_start(self):
         with tracked_mmaps() as created:
             with self.assertRaisesRegex(ValueError, "outside the archive"):
-                anim_index.scan_rpf(self.rpf, start=os.path.getsize(self.rpf) + 1)
+                anim_index.scan_arc(self.arc, start=os.path.getsize(self.arc) + 1)
             self.assertEqual(len(created), 1)
             self.assertTrue(created[0].closed)
-            os.remove(self.rpf)
-            self.assertFalse(os.path.exists(self.rpf))
+            os.remove(self.arc)
+            self.assertFalse(os.path.exists(self.arc))
 
 
 class RigArchiveTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = self.tmp.name
-        self.rpf = os.path.join(self.root, "rigs.rpf")
+        self.arc = os.path.join(self.root, "rigs.arc")
         # A real continuation follows a full 64 KiB stream: pad the rig table (parse_rbf0 ignores the tail)
         # and cut it there.
         blob = rbf0_blob()
@@ -544,15 +544,15 @@ class RigArchiveTest(unittest.TestCase):
         for payload in self.parts + [self.skel, self.front]:
             body += zlib.compress(payload)
             body += bytes((-len(body)) % 16)
-        with open(self.rpf, "wb") as f:
+        with open(self.arc, "wb") as f:
             f.write(header + body)
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def test_collect_and_parse_continuation(self):
-        rows, _ = anim_index.scan_rpf(self.rpf)
-        blob = anim_index.collect_rbf0(self.rpf, rows)
+        rows, _ = anim_index.scan_arc(self.arc)
+        blob = anim_index.collect_rbf0(self.arc, rows)
         self.assertIsNotNone(blob)
         r = anim_index.parse_rbf0(blob)
         self.assertEqual(r["summary"]["rigsets"], 3)
@@ -585,7 +585,7 @@ class RigArchiveTest(unittest.TestCase):
         out = os.path.join(self.root, "index.json")
         alias = os.path.join(self.root, ".", "index.json")
         result = subprocess.run(
-            [sys.executable, "-I", TOOL, self.rpf, out, "--rigs", alias, "--quiet"],
+            [sys.executable, "-I", TOOL, self.arc, out, "--rigs", alias, "--quiet"],
             capture_output=True, text=True,
         )
         self.assertEqual(result.returncode, 2, result.stderr)
@@ -596,12 +596,12 @@ class RigArchiveTest(unittest.TestCase):
         out = os.path.join(self.root, "index.json")
         folder = os.path.join(self.root, "rig_folder")
         os.makedirs(folder)
-        p = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--rigs", folder, "--quiet"],
+        p = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--rigs", folder, "--quiet"],
                            capture_output=True, text=True, errors="replace")
         self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
         self.assertIn("is a folder, not a JSON file", p.stderr)
 
-        p = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--rigs", os.path.join(self.root, "rigs.csv"), "--quiet"],
+        p = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--rigs", os.path.join(self.root, "rigs.csv"), "--quiet"],
                            capture_output=True, text=True, errors="replace")
         self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
         self.assertIn("--rigs must end in .json", p.stderr)
@@ -609,7 +609,7 @@ class RigArchiveTest(unittest.TestCase):
     def test_cli_rigs(self):
         out = os.path.join(self.root, "index.json")
         rigs = os.path.join(self.root, "rigs.json")
-        p = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--rigs", rigs, "--quiet"],
+        p = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--rigs", rigs, "--quiet"],
                            capture_output=True, text=True, errors="replace")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         with open(rigs, encoding="utf-8") as f:
@@ -659,7 +659,7 @@ class ShortStreamEndsTheResource(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_archive(self):
-        rpf = os.path.join(self.root, "rigs.rpf")
+        arc = os.path.join(self.root, "rigs.arc")
         header = bytearray(0x100)
         header[:4] = b"9FPR"
         struct.pack_into("<I", header, 4, len(header))
@@ -667,10 +667,10 @@ class ShortStreamEndsTheResource(unittest.TestCase):
         for payload in (self.rbf0, self.other):
             body += zlib.compress(payload)
             body += bytes((-len(body)) % 16)
-        with open(rpf, "wb") as f:
+        with open(arc, "wb") as f:
             f.write(header + body)
-        rows, _ = anim_index.scan_rpf(rpf)
-        self.assertEqual(anim_index.collect_rbf0(rpf, rows), self.rbf0)
+        rows, _ = anim_index.scan_arc(arc)
+        self.assertEqual(anim_index.collect_rbf0(arc, rows), self.rbf0)
 
     def test_directory(self):
         with open(os.path.join(self.root, "001000.bin"), "wb") as f:

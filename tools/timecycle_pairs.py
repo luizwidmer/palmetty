@@ -1,9 +1,9 @@
 """Measure the two-number pairs in plain timecycle_modifier_data entries.
 
 Usage:
-    python -I tools/timecycle_pairs.py <common.rpf | carve_dir | file.xml ...> [--out FILE]
+    python -I tools/timecycle_pairs.py <common.arc | carve_dir | file.xml ...> [--out FILE]
 
-Reads timecycle_modifier_data and timecycle_keyframe_data XML documents from an RPF9
+Reads timecycle_modifier_data and timecycle_keyframe_data XML documents from an ARC9
 archive (via gamedata_index.ArchiveSource), a carve directory (DirectorySource), or
 plain .xml files, and prints an aggregate JSON summary of the (a, b) number pairs in
 plain modifiers: counts, ranges, RGB triplet b-equality, out-of-[0,1] variables, and
@@ -75,7 +75,7 @@ def load_documents(paths: list[str]) -> list[tuple[str, bytes]]:
                         root = gi.xml_root(blob)
                         if root in TARGET_ROOTS:
                             docs.append((root, blob))
-        elif path.lower().endswith(".rpf"):
+        elif path.lower().endswith(".arc"):
             src = gi.ArchiveSource(path)
             try:
                 docs.extend(_iter_source_docs(src))
@@ -267,7 +267,7 @@ def _write_json_atomic(path: str, payload: dict) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Analyze plain timecycle modifier (a, b) number pairs.")
-    ap.add_argument("paths", nargs="+", help="RPF9 archive, carve directory, or .xml file(s)")
+    ap.add_argument("paths", nargs="+", help="ARC9 archive, carve directory, or .xml file(s)")
     ap.add_argument("--out", help="Optional JSON report path")
     args = ap.parse_args(argv)
 

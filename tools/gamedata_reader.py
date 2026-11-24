@@ -1,6 +1,6 @@
-"""Stream the game-data XML of a carved RPF9 archive into Python values, dispatching on root tag and ``type``.
+"""Stream the game-data XML of a carved ARC9 archive into Python values, dispatching on root tag and ``type``.
 
-The XML in ``common.rpf`` is RAGE parser metadata (docs/gamedata.md): 118 root tags and 5,293 element tags, written
+The XML in ``common.arc`` is RAGE parser metadata (docs/gamedata.md): 118 root tags and 5,293 element tags, written
 with a handful of conventions. This reader turns any of it into plain values without a schema per tag, and lets a
 caller plug in a schema where one is known:
 
@@ -299,7 +299,7 @@ def run(targets, root_filter=None, out_dir=None, reader=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("targets", nargs="+", help="rpf9_carve.py directories (with index.json) or .xml files")
+    ap.add_argument("targets", nargs="+", help="arc9_carve.py directories (with index.json) or .xml files")
     ap.add_argument("--root", help="only documents with this root tag")
     ap.add_argument("--out", help="write one JSON file per document here (game data: keep it local)")
     a = ap.parse_args(argv)
@@ -312,7 +312,7 @@ def main(argv=None):
         print(f"ERROR: {e} does not exist", file=sys.stderr)
         return 2
     except (OSError, ValueError, KeyError, TypeError) as e:
-        # an unreadable file, or a carve folder whose index.json is not JSON or not the rpf9_carve.py shape
+        # an unreadable file, or a carve folder whose index.json is not JSON or not the arc9_carve.py shape
         where = getattr(e, "filename", None) or ", ".join(a.targets)
         print(f"ERROR: cannot read {where}: {getattr(e, 'strerror', None) or e!r}", file=sys.stderr)
         return 2

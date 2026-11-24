@@ -1,6 +1,6 @@
-"""Index the `63 30 00 00` mesh pages (vertex blocks plus meshlet groups) in carved streams or an RPF9 archive.
+"""Index the `63 30 00 00` mesh pages (vertex blocks plus meshlet groups) in carved streams or an ARC9 archive.
 
-`docs/story.md` lists 45 inflated streams in `shared_minigame000.rpf` that start with `63 30 00 00`. They are
+`docs/story.md` lists 45 inflated streams in `shared_minigame000.arc` that start with `63 30 00 00`. They are
 geometry pages: a run of 16-byte-aligned chunks, each either a vertex block or a meshlet group.
 
 Vertex block (header 0x60 bytes, first u32 is 0x00003063):
@@ -42,12 +42,12 @@ Meshlet group (first u32 has bit 31 set):
     A slot tag byte is (stride / 4) << 5 | type (tag_stride, SLOT_TYPES): 0x42 = 8 bytes, 0x21, 0x25, 0x26, 0x27 and
     0x28 = 4 bytes, and 0x63 in the `63 30` block = 12 bytes. The vertex count is the span
     from slot 0 to the next stream divided by 8; every stream is stride * count bytes and the block ends there.
-    Measured over every `42 40` block of `shared_minigame000.rpf`: 14,671 fit this exactly, and each one is
+    Measured over every `42 40` block of `shared_minigame000.arc`: 14,671 fit this exactly, and each one is
     followed by a `42 40` block, a meshlet group, a `63 30` block or the end of the stream.
     slot 0  tag 0x42  8 bytes/vertex  packed position, read as one u64 q:
         a = bits 8-31 (24 bits), b = bits 32-47 << 8 | bits 0-7 (24 bits), c = bits 48-63 (16 bits)
         (a, b, c) = bias + scale * (a, b, c); axis 0 stores (z, y, x), axis 1 (y, z, x), axis 2 (x, y, z)
-    This is the rule `third_party/rpf9-explorer/Core/RageModelDecoder.cs` uses for `(8, 16)` positions;
+    This is the rule `third_party/arc9-explorer/Core/RageModelDecoder.cs` uses for `(8, 16)` positions;
     `docs/story.md` has the independent check over the minigame archive.
     slot 2  the vertex normal, in world order whatever the axis word: tag 0x21 (type 1) is octahedral, u = bits
         0-9 and v = bits 10-19 as unorm (x / 511.5 - 1), bits 20-31 not decoded; tag 0x27 (type 7) is x, y, z in
@@ -61,7 +61,7 @@ the stream, or where other data starts on a 256-byte boundary behind zero paddin
 counts and layout checks are written; no vertex, index or float value leaves this tool.
 
 Usage:
-    python -I tools/meshlet_page.py <file|dir|archive.rpf> [...] [--json out.json] [--quiet]
+    python -I tools/meshlet_page.py <file|dir|archive.arc> [...] [--json out.json] [--quiet]
         [--faces] [--centres] [--normals] [--cones]
     python -I tools/meshlet_page.py <graphics-segment> --draw-system <system-segment> --geometry-offset <offset> [--json out.json]
     python -I tools/meshlet_page.py <graphics-segment> --draw-system <system-segment> --drawable-offset <offset>
@@ -83,8 +83,8 @@ SLOT_COUNT = 23
 SLOT_STRIDE = {0: 12, 1: 4, 2: 12, 3: 8, 4: 8}
 SLOT_TAG = {0: 0x63, 1: 0x26, 2: 0x63, 3: 0x42, 4: 0x42}
 OTHER_HEADER_SIZE = 0x80
-# A slot tag byte is (stride / 4) << 5 | type, as rpf9-explorer's RageModelDecoder reads vertex slots. Types seen in
-# shared_minigame000.rpf: 1, 2, 3, 6, 7, 8. Skinned blocks also use type 5 for joint indices.
+# A slot tag byte is (stride / 4) << 5 | type, as arc9-explorer's RageModelDecoder reads vertex slots. Types seen in
+# shared_minigame000.arc: 1, 2, 3, 6, 7, 8. Skinned blocks also use type 5 for joint indices.
 SLOT_TYPES = {1: "octahedral normal, 10 + 10 bits unorm", 2: "2 x f32 or a packed position", 3: "3 x f32",
               5: "joint indices in skin slots", 6: "RGBA8",
               7: "3 x 10 bits unorm (the normal in slot 2, a tangent in slots 11 and 18)",
@@ -541,7 +541,7 @@ def is_mesh_page(data):
 
 def _other_data(data, pos, chunks):
     """True where a page's mesh chunks end and other data begins: after at least one chunk, on a 256-byte boundary,
-    behind at least 16 zero bytes. story000.rpf has 256 KiB pages laid out that way (mesh chunks, zero padding, then
+    behind at least 16 zero bytes. story000.arc has 256 KiB pages laid out that way (mesh chunks, zero padding, then
     texture-like blocks); anything else that doesn't parse stays an error."""
     return bool(chunks) and pos % 256 == 0 and pos >= 16 and not any(data[pos - 16:pos])
 
@@ -719,7 +719,7 @@ def summarise_page(data, name, faces=False, centres=False, normals=False, cones=
 
 
 def iter_archive(path):
-    """Yield (name, inflated bytes) for every zlib stream in an RPF9 data area that is_mesh_page accepts."""
+    """Yield (name, inflated bytes) for every zlib stream in an ARC9 data area that is_mesh_page accepts."""
     with open(path, "rb") as fh:
         if not os.fstat(fh.fileno()).st_size:
             return
@@ -769,7 +769,7 @@ def iter_inputs(paths, existing_report=None):
                                 if existing_report and same_output_path(existing_report, full):
                                     raise PageError(f"--json would overwrite the input {full}")
                                 yield os.path.relpath(full, path), data
-        elif path.lower().endswith(".rpf"):
+        elif path.lower().endswith(".arc"):
             yield from iter_archive(path)
         else:
             with open(path, "rb") as fh:
@@ -915,12 +915,12 @@ def is_scanned_input(path, input_path):
     if os.path.dirname(target) != root and not target.startswith(root + os.sep):
         return False
     base = os.path.basename(target)
-    return base.endswith(".bin") or base.endswith(".rpf")
+    return base.endswith(".bin") or base.endswith(".arc")
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("inputs", nargs="+", help="carved page files, folders of them, or .rpf archives")
+    ap.add_argument("inputs", nargs="+", help="carved page files, folders of them, or .arc archives")
     ap.add_argument("--json", help="write per-page records and totals here")
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--faces", action="store_true",

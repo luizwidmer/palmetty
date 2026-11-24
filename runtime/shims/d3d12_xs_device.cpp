@@ -17,9 +17,9 @@
 // values it read from those slots. A helper that moved a word to another stack position would overwrite the title's
 // frame. xs_proxy_mock_test's mock hit this in an optimized build, and its thunks now pass their words by pointer.
 //
-// The public HLE Freminet/ScarlettX reports five more Xbox device slots (a third-party observation, not a Microsoft
+// The public HLE Freminet/ConsoleX reports five more Xbox device slots (a third-party observation, not a Microsoft
 // ABI); the generic thunk routes them before it forwards anything: 48 CreateCommandQueueX, 73 CreateCommandListX,
-// 78 SetFrameIntervalX, 79 ScheduleFrameEventX and 80 WaitFrameEventX. The slots can be moved with LEONIDA_XS_*_SLOT
+// 78 SetFrameIntervalX, 79 ScheduleFrameEventX and 80 WaitFrameEventX. The slots can be moved with PALMETTO_XS_*_SLOT
 // for a trace that disagrees. The frame-event calls answer from a per-device token counter: there is no vblank source
 // behind the device before a presenter exists, so WaitFrameEventX returns at once with a fresh non-zero token.
 #include "d3d12_xs_device.h"
@@ -28,13 +28,13 @@
 // header's registration hook. Only its hook-only layer is included, so this translation unit - which is also compiled
 // into the GPU-free proxy test binaries that link neither Vulkan nor xbox_present.cpp - stays free of the Vulkan layer;
 // with nothing registered the hook refuses honestly.
-#define LEONIDA_XBOX_PRESENT_HOOK_ONLY
+#define PALMETTO_XBOX_PRESENT_HOOK_ONLY
 #include "xbox_present.h"
-#undef LEONIDA_XBOX_PRESENT_HOOK_ONLY
+#undef PALMETTO_XBOX_PRESENT_HOOK_ONLY
 // create_console_descriptor_heap lives in d3d12_vulkan_device.cpp, which the GPU-free test binaries do not link.
 // That file registers its own function here at startup, so this proxy can call it directly when it is present and
 // fall back to the PC CreateDescriptorHeap when it is not. (A GetProcAddress lookup does not work: the symbol is not
-// exported from gta6rt.exe, so it silently resolved to nothing and every console-addressed heap was created without
+// exported from palmetto.exe, so it silently resolved to nothing and every console-addressed heap was created without
 // its console address, which is what makes the title assert on GetCPUDescriptorHandleForHeapStart().)
 namespace rt::d3d12 {
 using CreateConsoleHeapFn = HRESULT(WINAPI*)(ID3D12Device*, const D3D12_DESCRIPTOR_HEAP_DESC*,
@@ -46,13 +46,13 @@ inline CreateConsoleHeapFn& console_heap_slot() {
 }  // namespace rt::d3d12
 
 // Called by d3d12_vulkan_device.cpp's static initializer.
-extern "C" void leonida_register_console_heap(void* fn) {
+extern "C" void palmetto_register_console_heap(void* fn) {
     rt::d3d12::console_heap_slot() = reinterpret_cast<rt::d3d12::CreateConsoleHeapFn>(fn);
 }
 
 // The graphics stand-in creator lives in d3d12_vulkan_device.cpp, which the GPU-free test binaries do not link
 // either; it registers here at startup the same way. Console device slot 57 calls it after its record probe, and the
-// creator itself checks LEONIDA_STANDIN_PIPELINES (answering E_NOTIMPL with the switch off), so a boot without the
+// creator itself checks PALMETTO_STANDIN_PIPELINES (answering E_NOTIMPL with the switch off), so a boot without the
 // switch keeps the probe's refusal exactly.
 namespace rt::d3d12 {
 using CreateGraphicsStandinFn = HRESULT(WINAPI*)(ID3D12Device*, REFIID, void**);
@@ -63,7 +63,7 @@ inline CreateGraphicsStandinFn& graphics_standin_slot() {
 }  // namespace rt::d3d12
 
 // Called by d3d12_vulkan_device.cpp's static initializer.
-extern "C" void leonida_register_graphics_standin(void* fn) {
+extern "C" void palmetto_register_graphics_standin(void* fn) {
     rt::d3d12::graphics_standin_slot() = reinterpret_cast<rt::d3d12::CreateGraphicsStandinFn>(fn);
 }
 
@@ -80,14 +80,14 @@ FenceValueWatcherFn fence_value_watcher() {
 }  // namespace rt::d3d12_xs
 
 // Called by d3d12_com.cpp's static initializer.
-extern "C" void leonida_register_fence_value_watcher(void* fn) {
+extern "C" void palmetto_register_fence_value_watcher(void* fn) {
     rt::d3d12_xs::g_fence_value_watcher = reinterpret_cast<rt::d3d12_xs::FenceValueWatcherFn>(fn);
 }
 
 
 
 #include "../src/graphics_pso.h"     // slot 57: the record -> PC graphics pipeline builder (docs/graphics_pso.md)
-#include "../src/shader_library.h"  // leonida::fspx_payload_from_parts for slot 67
+#include "../src/shader_library.h"  // palmetto::fspx_payload_from_parts for slot 67
 
 #include <windows.h>
 #include <dxgi1_4.h>
@@ -101,7 +101,7 @@ extern "C" void leonida_register_fence_value_watcher(void* fn) {
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <intrin.h>  // _ReturnAddress, for the LEONIDA_XS_CALLERS probe
+#include <intrin.h>  // _ReturnAddress, for the PALMETTO_XS_CALLERS probe
 #include <iterator>
 #include <map>
 #include <set>
@@ -229,13 +229,13 @@ bool trace_enabled() {
     return enabled;
 }
 
-// LEONIDA_XS_CALLERS=1 (measurement aid): name the title code that drives a proxy slot. The trace and the first-call
+// PALMETTO_XS_CALLERS=1 (measurement aid): name the title code that drives a proxy slot. The trace and the first-call
 // lines name the method, not the caller, and a slot the title reaches from two places (startup and its frame loop) is
 // only diagnosable with the call site. For every device/queue/fence/allocator/list slot this logs the return address
 // of the first four distinct call sites that reach it, raw, with the four argument words of that call. A return
 // address on the stack is the title's own instruction after the call; the boot's JSONL map event names the image
 // base to convert it to game+RVA. Nothing here changes an answer.
-// LEONIDA_XS_CALLERS_PROFILE=1 also keeps a hit count per site and prints the hottest ones every 20 s, because a boot
+// PALMETTO_XS_CALLERS_PROFILE=1 also keeps a hit count per site and prints the hottest ones every 20 s, because a boot
 // that runs to its timeout has no shutdown summary: the per-frame call sites are the ones whose counts keep growing.
 enum class CallerKind : unsigned { device, queue, fence, allocator, list };
 constexpr unsigned kCallerKinds = static_cast<unsigned>(CallerKind::list) + 1;
@@ -285,7 +285,7 @@ void start_caller_profile() {
 bool callers_enabled() {
     static const bool enabled = [] {
         char value[8] = {};
-        const DWORD length = GetEnvironmentVariableA("LEONIDA_XS_CALLERS", value, sizeof(value));
+        const DWORD length = GetEnvironmentVariableA("PALMETTO_XS_CALLERS", value, sizeof(value));
         return length > 0 && value[0] != '\0' && value[0] != '0';
     }();
     return enabled;
@@ -296,7 +296,7 @@ __declspec(noinline) void note_caller(CallerKind kind, unsigned slot, const void
     if (!callers_enabled() || !return_address || slot >= kMaxSlots) return;
     static const bool profile = [] {
         char value[8] = {};
-        return GetEnvironmentVariableA("LEONIDA_XS_CALLERS_PROFILE", value, sizeof(value)) > 0 && value[0] != '\0' &&
+        return GetEnvironmentVariableA("PALMETTO_XS_CALLERS_PROFILE", value, sizeof(value)) > 0 && value[0] != '\0' &&
                value[0] != '0';
     }();
     if (profile) start_caller_profile();
@@ -372,7 +372,7 @@ void note_slot(unsigned slot) {
     }
 }
 
-// Xbox device slots (public HLE Freminet/ScarlettX, an observation, not Microsoft documentation). The defaults are
+// Xbox device slots (public HLE Freminet/ConsoleX, an observation, not Microsoft documentation). The defaults are
 // the HLE's; an environment variable that names another slot in 3..127 replaces one (a whole-table move for a trace
 // that disagrees). A value outside that range is logged once and ignored. The table is read once, on the first
 // generic slot call, so a test that wants other slots sets the variables before it creates a device.
@@ -406,11 +406,11 @@ unsigned env_device_slot(const char* name, unsigned fallback) {
 const XboxDeviceSlotRoutes& xbox_device_slot_routes() {
     static const XboxDeviceSlotRoutes routes = [] {
         XboxDeviceSlotRoutes r;
-        const unsigned frame_interval = env_device_slot("LEONIDA_XS_FRAME_INTERVAL_SLOT", r.frame_interval);
-        const unsigned schedule_event = env_device_slot("LEONIDA_XS_SCHEDULE_EVENT_SLOT", r.schedule_event);
-        const unsigned wait_event = env_device_slot("LEONIDA_XS_WAIT_EVENT_SLOT", r.wait_event);
-        const unsigned queue_x = env_device_slot("LEONIDA_XS_QUEUE_X_SLOT", r.queue_x);
-        const unsigned list_x = env_device_slot("LEONIDA_XS_LIST_X_SLOT", r.list_x);
+        const unsigned frame_interval = env_device_slot("PALMETTO_XS_FRAME_INTERVAL_SLOT", r.frame_interval);
+        const unsigned schedule_event = env_device_slot("PALMETTO_XS_SCHEDULE_EVENT_SLOT", r.schedule_event);
+        const unsigned wait_event = env_device_slot("PALMETTO_XS_WAIT_EVENT_SLOT", r.wait_event);
+        const unsigned queue_x = env_device_slot("PALMETTO_XS_QUEUE_X_SLOT", r.queue_x);
+        const unsigned list_x = env_device_slot("PALMETTO_XS_LIST_X_SLOT", r.list_x);
         const bool moved = frame_interval != r.frame_interval || schedule_event != r.schedule_event ||
                            wait_event != r.wait_event || queue_x != r.queue_x || list_x != r.list_x;
         r.frame_interval = frame_interval;
@@ -859,11 +859,11 @@ HRESULT create_heap_proxy(ID3D12DescriptorHeap* real, DeviceProxy* device, REFII
 //
 // QueryInterface answers only the interfaces the proxy models (the base chain and its own interface, Fence1 when
 // the real fence has it), like the device and heap proxies, so the COM identity holds and no real object leaks to
-// the title. Leonida's own code reaches the real object through queue_proxy_real_queue / fence_proxy_real_fence /
+// the title. Palmetto's own code reaches the real object through queue_proxy_real_queue / fence_proxy_real_fence /
 // allocator_proxy_real_allocator.
 //
 // Command allocators (device slot 9) are the third kind: their public chain is 9 slots (Reset at 8). Slot 9 wraps
-// only an allocator that answers kLeonidaCommandAllocatorTag, because a list takes the title's allocator in
+// only an allocator that answers kPalmettoCommandAllocatorTag, because a list takes the title's allocator in
 // CreateCommandList and Reset and only the Vulkan layer's lists resolve a proxy there (CommandAllocator::from);
 // a PC runtime allocator is handed out unchanged until a command-list proxy unwraps it at Reset.
 
@@ -1281,7 +1281,7 @@ inline void note_list_slot(unsigned slot, std::uint64_t a1 = 0, std::uint64_t a2
                      static_cast<unsigned long long>(a3), static_cast<unsigned long long>(a4));
 }
 
-// ---- Console recording-call probe (measurement only; LEONIDA_XS_CLEAR_BARRIER_PROBE=1) --------------------------
+// ---- Console recording-call probe (measurement only; PALMETTO_XS_CLEAR_BARRIER_PROBE=1) --------------------------
 //
 // Two console recording calls still invalidate a reopened PC list (docs/list_lifecycle.md section 5): console slot 52
 // (ClearRenderTargetView -> PC slot 48) and console slot 146 (the enhanced-barrier group -> PC GCL7 slot 80). Both need
@@ -1299,7 +1299,7 @@ static bool readable_range(const void* pointer, std::size_t bytes);  // defined 
 bool clear_barrier_probe() {
     static const bool on = [] {
         char value[8] = {};
-        return GetEnvironmentVariableA("LEONIDA_XS_CLEAR_BARRIER_PROBE", value, sizeof(value)) > 0 &&
+        return GetEnvironmentVariableA("PALMETTO_XS_CLEAR_BARRIER_PROBE", value, sizeof(value)) > 0 &&
                value[0] != '\0' && value[0] != '0';
     }();
     return on;
@@ -1337,7 +1337,7 @@ bool find_rtv_destination(std::uint64_t handle, std::uint64_t& resource) {
     return found;
 }
 
-// The Vulkan layer's CPU descriptor slot for an RTV or DSV holds a leonida::TargetView
+// The Vulkan layer's CPU descriptor slot for an RTV or DSV holds a palmetto::TargetView
 // (runtime/src/command_list.h): resource id, mip, first array slice, layer count and view format. The proxy reads the
 // words; xs_proxy_mock_test checks this mirror against that header's layout.
 struct TargetViewWords {
@@ -1799,12 +1799,12 @@ std::uint64_t WINAPI list_slot(ListProxy* self, std::uint64_t a1, std::uint64_t 
                                                reinterpret_cast<void**>(a2)));
     } else {
         note_list_slot(Slot, a1, a2, a3, a4);
-        // LEONIDA_XS_LIST_MUTE=32[,34...] (measurement): answer those console slots with 0 instead of forwarding
+        // PALMETTO_XS_LIST_MUTE=32[,34...] (measurement): answer those console slots with 0 instead of forwarding
         // them, so a boot can bisect which recording call makes the PC list report its Close as E_INVALIDARG.
         static const auto muted = [] {
             std::array<bool, kListSlots> set{};
             char value[256] = {};
-            if (GetEnvironmentVariableA("LEONIDA_XS_LIST_MUTE", value, sizeof(value)) > 0) {
+            if (GetEnvironmentVariableA("PALMETTO_XS_LIST_MUTE", value, sizeof(value)) > 0) {
                 char* at = value;
                 while (*at) {
                     char* end = nullptr;
@@ -1824,12 +1824,12 @@ std::uint64_t WINAPI list_slot(ListProxy* self, std::uint64_t a1, std::uint64_t 
         } else if constexpr (Slot == 146) {
             if (clear_barrier_probe()) probe_console_barrier(Slot, a1, a2);
         }
-        // LEONIDA_XS_LIST_DUMP=146[,..] (measurement): the arguments and the pointed-to words of a console list
+        // PALMETTO_XS_LIST_DUMP=146[,..] (measurement): the arguments and the pointed-to words of a console list
         // slot, for the first four calls, to check a console structure against its PC shape.
         static const auto dumped = [] {
             std::array<unsigned, 8> set{};
             char value[64] = {};
-            if (GetEnvironmentVariableA("LEONIDA_XS_LIST_DUMP", value, sizeof(value)) > 0) {
+            if (GetEnvironmentVariableA("PALMETTO_XS_LIST_DUMP", value, sizeof(value)) > 0) {
                 char* at = value;
                 unsigned n = 0;
                 while (*at && n < set.size()) {
@@ -1910,10 +1910,10 @@ std::uint64_t WINAPI list_slot(ListProxy* self, std::uint64_t a1, std::uint64_t 
                                                      std::uint64_t, std::uint64_t, std::uint64_t,
                                                      std::uint64_t, std::uint64_t);
             auto** const real_vtable = *reinterpret_cast<void***>(self->real);
-            // LEONIDA_XS_LIST_ID=1 (measurement): which list proxy a Close or a recording call lands on, capped.
+            // PALMETTO_XS_LIST_ID=1 (measurement): which list proxy a Close or a recording call lands on, capped.
             static const bool list_id = [] {
                 char value[8] = {};
-                return GetEnvironmentVariableA("LEONIDA_XS_LIST_ID", value, sizeof(value)) > 0 &&
+                return GetEnvironmentVariableA("PALMETTO_XS_LIST_ID", value, sizeof(value)) > 0 &&
                        value[0] != '\0' && value[0] != '0';
             }();
             if (list_id && (Slot == 9 || Slot == 10 || Slot == 32 || Slot == 146 || Slot == 34)) {
@@ -2119,7 +2119,7 @@ std::uint64_t WINAPI child_slot(ChildProxy* self, std::uint64_t a1, std::uint64_
 } else if constexpr (K == ChildKind::queue && Slot == 32) {
         // Console PresentX, past the PC queue table (docs/d3d12_xs_surface.md 7.1: (plane count, planes, params), plane
         // entries 0x48 bytes with Token @0x00, ResourceCount @0x08, ppResources @0x10, ...). The first calls are dumped
-        // once so the real shape decides the wiring instead of the public layouts alone. LEONIDA_PRESENT_STUB=1 answers
+        // once so the real shape decides the wiring instead of the public layouts alone. PALMETTO_PRESENT_STUB=1 answers
         // S_OK without presenting - a measurement of whether present success changes the title's loop, never a fix.
         note_child_slot<K>(Slot);
         static std::atomic<std::uint64_t> presents{0};
@@ -2163,20 +2163,20 @@ std::uint64_t WINAPI child_slot(ChildProxy* self, std::uint64_t a1, std::uint64_
                                  reinterpret_cast<void*>(reinterpret_cast<const std::uint64_t*>(resources)[0]));
             }
         }
-        static const bool stub = GetEnvironmentVariableA("LEONIDA_PRESENT_STUB", nullptr, 0) != 0;
+        static const bool stub = GetEnvironmentVariableA("PALMETTO_PRESENT_STUB", nullptr, 0) != 0;
         if (stub) {
             static std::atomic<std::uint64_t> stubbed{0};
             const std::uint64_t n = stubbed.fetch_add(1, std::memory_order_relaxed) + 1;
             if (n <= 3)
                 std::fprintf(stderr,
-                             "[rt] d3d12_xs: PresentX call %llu answered S_OK by LEONIDA_PRESENT_STUB (nothing "
+                             "[rt] d3d12_xs: PresentX call %llu answered S_OK by PALMETTO_PRESENT_STUB (nothing "
                              "presented)\n",
                              static_cast<unsigned long long>(n));
             d3d12_trace::record(child_trace_name<K>(Slot));
             return hr_to_u64(S_OK);
         }
         // docs/present_wiring.md: console PresentX through the presentation the Vulkan backend registered (the
-        // leonida_register_* hook above; the registration carries the present-to-queue call and the frame-token bridge).
+        // palmetto_register_* hook above; the registration carries the present-to-queue call and the frame-token bridge).
         // With nothing registered - a GPU-free test binary, or a boot before the backend registered - the hook answers
         // HRESULT_FROM_WIN32(ERROR_INVALID_STATE) and the call stays an honest refusal.
         const HRESULT present_result = rt::d3d12::xbox_present_queue_present(
@@ -2491,7 +2491,7 @@ HRESULT proxy_create_command_list_x(DeviceProxy* self, std::uint64_t desc_word, 
                      "[rt] d3d12_xs: slot 73 CreateCommandListX desc words 0x%08x 0x%08x -> node mask 0, type %d\n",
                      words[0], words[1], static_cast<int>(type));
 
-    // Leonida wraps its Vulkan allocators; a PC allocator comes back unwrapped and is passed as it is. Pipeline states
+    // Palmetto wraps its Vulkan allocators; a PC allocator comes back unwrapped and is passed as it is. Pipeline states
     // are not wrapped by this proxy, so initial_state is already the real object (a proxy there is passed through too).
     auto* allocator = allocator_proxy_real_allocator(reinterpret_cast<void*>(allocator_word));
     if (!allocator) allocator = reinterpret_cast<ID3D12CommandAllocator*>(allocator_word);
@@ -2536,12 +2536,12 @@ HRESULT proxy_create_fence(DeviceProxy* self, std::uint64_t initial_value, std::
     return wrap_child<ChildKind::fence>(static_cast<IUnknown*>(created), self, riid, out);
 }
 
-// True when `allocator` is one whose consumers resolve allocator proxies: Leonida's own Vulkan-layer allocator,
+// True when `allocator` is one whose consumers resolve allocator proxies: Palmetto's own Vulkan-layer allocator,
 // whose lists (CreateCommandList, Reset) find the real allocator through allocator_proxy_real_allocator. A PC
 // runtime allocator does not answer the tag, and its lists would take a proxy for their own allocator.
 bool resolves_allocator_proxies(IUnknown* allocator) {
     void* found = nullptr;
-    if (FAILED(allocator->QueryInterface(kLeonidaCommandAllocatorTag, &found)) || !found) return false;
+    if (FAILED(allocator->QueryInterface(kPalmettoCommandAllocatorTag, &found)) || !found) return false;
     static_cast<IUnknown*>(found)->Release();  // the implementation pointer starts with its IUnknown chain
     return true;
 }
@@ -3141,14 +3141,14 @@ std::string slot57_layout_runs(const rt::graphics_record::Span& layout) {
     return runs;
 }
 
-// LEONIDA_XS_SLOT57_LAYOUT_DUMP=1 (measurement only, off by default): print the first bytes of one input-layout blob
+// PALMETTO_XS_SLOT57_LAYOUT_DUMP=1 (measurement only, off by default): print the first bytes of one input-layout blob
 // per (size, count@+0x4C) shape. The boot refuses on that blob, and the probe's printable-run offsets only locate the
 // semantic strings; the element table's encoding (where each name, each attribute block and the size relation sit) is
 // the next decode, and one dump of each shape is what measures it. Nothing here changes an answer.
 bool slot57_layout_dump() {
     static const bool on = [] {
         char value[8] = {};
-        return GetEnvironmentVariableA("LEONIDA_XS_SLOT57_LAYOUT_DUMP", value, sizeof(value)) > 0 && value[0] != '\0' &&
+        return GetEnvironmentVariableA("PALMETTO_XS_SLOT57_LAYOUT_DUMP", value, sizeof(value)) > 0 && value[0] != '\0' &&
                value[0] != '0';
     }();
     return on;
@@ -3219,7 +3219,7 @@ struct Slot57Call {
     std::uint32_t layout_count = 0;  // the word at +0x4C that the committed decoder reads as the element count
     bool layout_count_read = false;
     std::string layout_runs;         // printable runs with offsets, for the first occurrence of each layout shape
-    const std::uint8_t* layout_data = nullptr;  // the blob itself, kept for LEONIDA_XS_SLOT57_LAYOUT_DUMP
+    const std::uint8_t* layout_data = nullptr;  // the blob itself, kept for PALMETTO_XS_SLOT57_LAYOUT_DUMP
     bool state_decoded = false;      // the state record's container decoded (docs/state_blob.md)
     bool state_fields_decoded = false;  // ...and its fixed-function fields were yielded (none is pinned today)
     std::string state_shape;         // "vertex k=1" / "mesh k=0": the container's family and variable item count
@@ -3663,7 +3663,7 @@ HRESULT proxy_create_compute_pipeline_state(DeviceProxy* self, const D3D12_COMPU
 // (program, stage blob) pairs in slot order (slot 0 the pixel shader, slot 1 the vertex shader). The probe logs per pair
 // the size, the prefix, whether it is a native kind-6 program whose SHA-256 the shader index keys it by, and for a blob
 // its tag offsets, digest and printable names, then refuses: no resolver for those records exists yet. With
-// LEONIDA_STANDIN_PIPELINES on it hands over a real stand-in graphics pipeline instead (see the end of this function).
+// PALMETTO_STANDIN_PIPELINES on it hands over a real stand-in graphics pipeline instead (see the end of this function).
 // The trace line per call is not part of the conversion: this slot used to be forwarded to a PC method that recorded
 // one, and the boot's D3D12 call count is compared across trees, so the probe must record the call too.
 HRESULT proxy_create_graphics_pipeline_probe(DeviceProxy* self, const void* desc, const IID* riid, void** out) {
@@ -3714,7 +3714,7 @@ HRESULT proxy_create_graphics_pipeline_probe(DeviceProxy* self, const void* desc
                 if (size > (1ull << 20) || !readable_range(code, static_cast<std::size_t>(size))) continue;
                 // SHA-256 of the program bytes as passed is exactly the index's fspx_code_sha256, the key
                 // create_compute already resolves with - so this list is directly the build's to-translate list.
-                const std::string sha = leonida::sha256_hex(
+                const std::string sha = palmetto::sha256_hex(
                     std::span<const std::uint8_t>(code, static_cast<std::size_t>(size)));
                 static std::mutex program_mutex;
                 static std::set<std::string> seen_programs[2];
@@ -3764,11 +3764,11 @@ HRESULT proxy_create_graphics_pipeline_probe(DeviceProxy* self, const void* desc
             if (address && size >= 36 && readable_range(code, 36)) {
                 std::uint8_t first[36];
                 std::memcpy(first, code, sizeof(first));
-                prologue = leonida::fspx_bare_program({first, sizeof(first)});
+                prologue = palmetto::fspx_bare_program({first, sizeof(first)});
             }
             const std::string sha =
                 address && size && size <= (16u << 20) && readable_range(code, static_cast<std::size_t>(size))
-                    ? leonida::sha256_hex({code, static_cast<std::size_t>(size)})
+                    ? palmetto::sha256_hex({code, static_cast<std::size_t>(size)})
                     : std::string();
             std::fprintf(stderr,
                          "[rt]   pair %d at +%02x: code %p size %llu first16 %s (tag %s, FSPX kind-6 prologue %s, "
@@ -3827,7 +3827,7 @@ HRESULT proxy_create_graphics_pipeline_probe(DeviceProxy* self, const void* desc
     // PSO exactly as the probe answered before. Which field refuses, counted over the boot, is the measurement.
     const HRESULT converted = convert_slot57_record(self, desc, riid, out);
     if (converted == S_OK) return S_OK;
-    // With LEONIDA_STANDIN_PIPELINES on, the Vulkan device hands the title a real graphics pipeline built from this
+    // With PALMETTO_STANDIN_PIPELINES on, the Vulkan device hands the title a real graphics pipeline built from this
     // project's own VS+PS pair instead (d3d12_vulkan_device.cpp, create_standin_graphics_pipeline), so a boot measures
     // whether the refusal is what the title is waiting for without changing what the default boot answers. Diagnostic
     // only: the stand-in's draws do not do the record's work.
@@ -3908,15 +3908,15 @@ HRESULT proxy_create_compute_pipeline_from_native_code(DeviceProxy* self, const 
     // With kind 0 (the DLL always passes it: its reader refuses a payload without one), the four pairs go on as one
     // FSPX payload, so the device matches the program by its kind-6 and kind-0 keys (docs/fspx.md, "Build and run-time
     // lookup"): two programs with the same code and different dispatch state stay apart. Every pair is checked before
-    // it is read (leonida::fspx_payload_from_parts); an inconsistent one refuses the call. Without kind 0 the kind-6
+    // it is read (palmetto::fspx_payload_from_parts); an inconsistent one refuses the call. Without kind 0 the kind-6
     // bytes go on alone, as before.
     std::vector<std::uint8_t> payload;
     if (xbox_desc->kind0 || xbox_desc->kind0_size) {
-        const leonida::FspxPart parts[] = {{0, xbox_desc->kind0, xbox_desc->kind0_size},
+        const palmetto::FspxPart parts[] = {{0, xbox_desc->kind0, xbox_desc->kind0_size},
                                            {1, xbox_desc->kind1, xbox_desc->kind1_size},
                                            {6, xbox_desc->kind6, xbox_desc->kind6_size},
                                            {7, xbox_desc->kind7, xbox_desc->kind7_size}};
-        payload = leonida::fspx_payload_from_parts(parts);
+        payload = palmetto::fspx_payload_from_parts(parts);
         if (payload.empty()) {
             static std::atomic<bool> logged{false};
             if (!logged.exchange(true, std::memory_order_relaxed))
@@ -4370,7 +4370,7 @@ std::uint64_t WINAPI proxy_slot(DeviceProxy* self, std::uint64_t a1, std::uint64
         // ID3D12Device::CreateRenderTargetView, forwarded unchanged. This branch exists only for the measurement probe:
         // it records the destination handle and the resource, then prints the capture the layer writes there, so a
         // console ClearRenderTargetView handle can be compared with the view that was created for it
-        // (LEONIDA_XS_CLEAR_BARRIER_PROBE=1).
+        // (PALMETTO_XS_CLEAR_BARRIER_PROBE=1).
         note_slot(Slot);
         if (Slot >= self->slot_count) return hr_to_u64(refuse_beyond_device(Slot, self->slot_count));
         using ForwardFn = std::uint64_t(WINAPI*)(void*, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t,

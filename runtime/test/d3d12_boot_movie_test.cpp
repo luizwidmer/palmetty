@@ -1,18 +1,18 @@
 // TEST-528: a real boot-movie frame through the whole present path, on pixels.
 //
-// Decodes two frames of a real .bk2 through the package's own Bink2Scarlett.dll
+// Decodes two frames of a real .bk2 through the package's own Bink2Console.dll
 // (rt::Loader, the bink_decode_test pattern), uploads each BGRA frame to a
 // committed ALLOW_DISPLAY texture through the Xbox-ABI proxy (the
 // d3d12_m2_textured_test CopyTextureRegion pattern), presents it with
 // PresentX through the in-process XboxPresentation (the xbox_present_test
 // pattern), and compares the presented pixels with the decoded frame.
 //
-//   LEONIDA_GAME_DIR=<package root>  (contains Bink2Scarlett.dll)
-//   LEONIDA_MOVIE=<file.bk2>         (a carved Bink 2 stream)
-//   LEONIDA_MOVIE_FRAME=<frame>      (optional, default 0; a second frame,
+//   PALMETTO_GAME_DIR=<package root>  (contains Bink2Console.dll)
+//   PALMETTO_MOVIE=<file.bk2>         (a carved Bink 2 stream)
+//   PALMETTO_MOVIE_FRAME=<frame>      (optional, default 0; a second frame,
 //                                     200, is also tested when the movie has it)
 //
-// With LEONIDA_GAME_DIR or LEONIDA_MOVIE unset the test prints
+// With PALMETTO_GAME_DIR or PALMETTO_MOVIE unset the test prints
 // "SKIP (no package/movie)" and exits 77 (CTest skip), so CI passes without
 // the package. Only movie properties (size, frame count, fps) are reported,
 // never the file name. Nothing is written anywhere: every comparison is in
@@ -76,7 +76,7 @@ struct MovieHeader {
 
 MovieHeader read_movie_header(const std::filesystem::path& path) {
     std::ifstream f(path, std::ios::binary);
-    if (!f) fatal("cannot open LEONIDA_MOVIE");
+    if (!f) fatal("cannot open PALMETTO_MOVIE");
     uint8_t h[0x2C]{};
     f.read(reinterpret_cast<char*>(h), sizeof(h));
     if (f.gcount() != (std::streamsize)sizeof(h)) fatal("movie is shorter than the 44-byte Bink 2 header");
@@ -135,7 +135,7 @@ struct BinkApi {
 
 void* symbol(rt::Module& m, const char* name) {
     auto it = m.exports.find(name);
-    if (it == m.exports.end()) fatal(std::string("Bink2Scarlett.dll does not export ") + name);
+    if (it == m.exports.end()) fatal(std::string("Bink2Console.dll does not export ") + name);
     return it->second;
 }
 
@@ -242,8 +242,8 @@ D3D12_RESOURCE_BARRIER transition(ID3D12Resource* resource, D3D12_RESOURCE_STATE
 }  // namespace
 
 int main() {
-    const std::string game_dir_arg = env("LEONIDA_GAME_DIR");
-    const std::string movie_arg = env("LEONIDA_MOVIE");
+    const std::string game_dir_arg = env("PALMETTO_GAME_DIR");
+    const std::string movie_arg = env("PALMETTO_MOVIE");
     if (game_dir_arg.empty() || movie_arg.empty()) {
         std::printf("SKIP (no package/movie)\n");
         return 77;
@@ -252,10 +252,10 @@ int main() {
     const std::filesystem::path game_dir = game_dir_arg;
     const std::filesystem::path movie = movie_arg;
     std::error_code ec;
-    if (!std::filesystem::is_directory(game_dir, ec)) fatal("LEONIDA_GAME_DIR is not a directory");
-    if (!std::filesystem::is_regular_file(game_dir / "Bink2Scarlett.dll", ec))
-        fatal("LEONIDA_GAME_DIR does not contain Bink2Scarlett.dll");
-    if (!std::filesystem::is_regular_file(movie, ec)) fatal("LEONIDA_MOVIE is not a file");
+    if (!std::filesystem::is_directory(game_dir, ec)) fatal("PALMETTO_GAME_DIR is not a directory");
+    if (!std::filesystem::is_regular_file(game_dir / "Bink2Console.dll", ec))
+        fatal("PALMETTO_GAME_DIR does not contain Bink2Console.dll");
+    if (!std::filesystem::is_regular_file(movie, ec)) fatal("PALMETTO_MOVIE is not a file");
 
     const MovieHeader header = read_movie_header(movie);
     const UINT W = header.width, H = header.height;
@@ -263,11 +263,11 @@ int main() {
     std::printf("movie: %ux%u %u frames %u/%u fps\n", W, H, header.frames, header.fps_num, header.fps_den);
 
     uint32_t first = 0;
-    const std::string frame_arg = env("LEONIDA_MOVIE_FRAME");
+    const std::string frame_arg = env("PALMETTO_MOVIE_FRAME");
     if (!frame_arg.empty()) {
         char* end = nullptr;
         const unsigned long v = std::strtoul(frame_arg.c_str(), &end, 10);
-        if (!end || *end || v >= header.frames) fatal("LEONIDA_MOVIE_FRAME is not a frame in this movie");
+        if (!end || *end || v >= header.frames) fatal("PALMETTO_MOVIE_FRAME is not a frame in this movie");
         first = (uint32_t)v;
     }
     // A second frame far from the first, when the movie has it.
@@ -287,7 +287,7 @@ int main() {
 
     try {
         rt::Loader loader(game_dir);
-        rt::Module& bink = loader.load(game_dir / "Bink2Scarlett.dll");
+        rt::Module& bink = loader.load(game_dir / "Bink2Console.dll");
         std::printf("mapped %s at %p, size %u%s\n", bink.name.c_str(), bink.base, bink.size,
                     bink.relocated ? " (relocated)" : "");
 
@@ -403,12 +403,12 @@ int main() {
     WNDCLASSW window_class{};
     window_class.lpfnWndProc = window_proc;
     window_class.hInstance = GetModuleHandleW(nullptr);
-    window_class.lpszClassName = L"LeonidaBootMovieTest";
+    window_class.lpszClassName = L"PalmettoBootMovieTest";
     window_class.hCursor = LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_ARROW));
     EXPECT(RegisterClassW(&window_class));
     RECT frame_rect{0, 0, LONG(W), LONG(H)};
     AdjustWindowRect(&frame_rect, WS_OVERLAPPEDWINDOW, FALSE);
-    HWND window = CreateWindowExW(0, window_class.lpszClassName, L"Leonida: boot movie on Vulkan", WS_OVERLAPPEDWINDOW,
+    HWND window = CreateWindowExW(0, window_class.lpszClassName, L"Palmetto: boot movie on Vulkan", WS_OVERLAPPEDWINDOW,
                                   0, 0, frame_rect.right - frame_rect.left, frame_rect.bottom - frame_rect.top,
                                   nullptr, nullptr, window_class.hInstance, nullptr);
     if (!window) {
@@ -446,7 +446,7 @@ int main() {
         EXPECT(presenter);
         EXPECT(presenter->enable_capture());
 
-        leonida::ManualFrameClock clock;
+        palmetto::ManualFrameClock clock;
         auto owner = std::make_unique<rt::d3d12::XboxPresentation>(std::move(presenter), &clock);
         rt::d3d12::XboxPresentation& xbox = *owner;
 
@@ -512,7 +512,7 @@ int main() {
             if (FAILED(list->Close())) return false;
             ID3D12CommandList* lists[] = {list.p};
             queue->ExecuteCommandLists(1, lists);
-            if (rt::d3d12::last_execute_result(queue.p) != leonida::ReplayResult::success) return false;
+            if (rt::d3d12::last_execute_result(queue.p) != palmetto::ReplayResult::success) return false;
             return SUCCEEDED(signal_fence(++signalled)) &&
                    SUCCEEDED(fence->SetEventOnCompletion(signalled, fence_event)) &&
                    WaitForSingleObject(fence_event, 60'000) == WAIT_OBJECT_0;
@@ -686,15 +686,15 @@ int main() {
         // ---- The queue proxy's registered PresentX path (docs/present_wiring.md) over the same frame ----
         // Every case above drives XboxPresentation directly. The runtime's queue proxy does not (it is also compiled
         // into GPU-free test binaries that do not link the Vulkan layer), so it presents through the
-        // leonida_register_* hook: a real backend record over this device, a device-proxy token reported to the
+        // palmetto_register_* hook: a real backend record over this device, a device-proxy token reported to the
         // frame-token bridge, and the console-layout present call. The service makes its own window and swapchain. A
         // null plane resource is refused through the hook as well.
         {
-            leonida_unregister_xbox_present();
+            palmetto_unregister_xbox_present();
             const rt::d3d12::XboxPresentBackend* backend = rt::d3d12::create_xbox_present_backend(inner);
             check(backend != nullptr, "create_xbox_present_backend returned a record");
             if (backend) {
-                check(SUCCEEDED(leonida_register_xbox_present(
+                check(SUCCEEDED(palmetto_register_xbox_present(
                           const_cast<rt::d3d12::XboxPresentBackend*>(backend))),
                       "the PresentX backend registered");
                 check(rt::d3d12::xbox_present_registered(), "the queue proxy sees the registration");
@@ -706,7 +706,7 @@ int main() {
                 rt::d3d12::XboxPresentPlaneParameters null_plane{1, 1, null_resource, nullptr, 0};
                 check(rt::d3d12::xbox_present_queue_present(nullptr, 1, &null_plane, nullptr) == E_INVALIDARG,
                       "a null plane resource is refused through the hook too");
-                leonida_unregister_xbox_present();
+                palmetto_unregister_xbox_present();
             }
         }
 

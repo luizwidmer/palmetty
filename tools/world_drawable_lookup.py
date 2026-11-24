@@ -1,4 +1,4 @@
-"""Predict model export offsets from local world_archetypes and rpf9_names reports."""
+"""Predict model export offsets from local world_archetypes and arc9_names reports."""
 import argparse
 from collections import Counter, defaultdict
 import json
@@ -118,7 +118,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("placements", help="world_index entity JSONL")
     parser.add_argument("archetypes", help="world_archetypes JSON")
-    parser.add_argument("names", help="rpf9_names JSON for the source archive")
+    parser.add_argument("names", help="arc9_names JSON for the source archive")
     parser.add_argument("--manifest", action="append", default=[], help="exclude identities already listed (repeatable)")
     parser.add_argument("--window-bytes", type=int, help="recommend one model scan of at most this many bytes")
     args = parser.parse_args()

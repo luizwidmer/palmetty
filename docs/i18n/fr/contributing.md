@@ -1,4 +1,4 @@
-# Leonida : contribuer (`fr`)
+# Palmetto : contribuer (`fr`)
 
 > [!NOTE]
 > La version anglaise de [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) **fait foi**. Cette traduction est
@@ -28,11 +28,11 @@ l'issue, en précisant où se trouve le problème et pourquoi il compte. La tâc
 d'autre. Si deux pull requests se recoupent malgré tout, celle qui arrive en premier est fusionnée et l'autre doit
 être rebasée ou fermée.
 
-Les résultats des tests GPU vont dans l'[issue #166](https://github.com/ItsNotRexed/Leonida/issues/166). Le travail
-sur la couche D3D12 → Vulkan a sa propre page, l'[issue #313](https://github.com/ItsNotRexed/Leonida/issues/313) :
+Les résultats des tests GPU vont dans l'[issue #166](https://github.com/the original project/issues/166). Le travail
+sur la couche D3D12 → Vulkan a sa propre page, l'[issue #313](https://github.com/the original project/issues/313) :
 on y trouve le chemin critique, qui construit quoi, et les méthodes D3D12 qui restent à faire.
 
-[claims]: https://github.com/ItsNotRexed/Leonida/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Coordinating%20who%20works%20on%20what%22
+[claims]: https://github.com/the original project/issues?q=is%3Aissue%20is%3Aopen%20in%3Atitle%20%22Coordinating%20who%20works%20on%20what%22
 
 ## Travailler sur le code
 
@@ -48,7 +48,7 @@ on y trouve le chemin critique, qui construit quoi, et les méthodes D3D12 qui r
   fonction résout les deux chemins, applique les règles de casse du volume et se rabat sur `os.path.samefile`. Un
   nouvel outil réutilise donc cette réponse plutôt que d'en garder sa propre copie. `tests/test_report_paths.py`
   couvre ce cas.
-- `tools/rpf9dump` a besoin du sous-module : `git submodule update --init`.
+- `tools/arc9dump` a besoin du sous-module : `git submodule update --init`.
 - Une nouvelle règle du traducteur de shaders va dans le tableau de contrat de `docs/design.md`, avec la façon dont
   elle a été confirmée : un test GPU, une référence Mesa/LLVM ou un comptage sur le corpus.
 - `python -I tests/test_<name>.py` lance un test unitaire (bibliothèque standard uniquement ; la CI les lance tous).
@@ -57,16 +57,16 @@ on y trouve le chemin critique, qui construit quoi, et les méthodes D3D12 qui r
   [AGENTS.md](../../../AGENTS.md). Avec `python -I`, ils échouent à l'import ou ne lancent rien.
 - Tests du runtime : `cmake -S runtime -B runtime/build`, `cmake --build runtime/build --config RelWithDebInfo`,
   puis `ctest --test-dir runtime/build -C RelWithDebInfo --output-on-failure`. Les tests CPU qui ne demandent aucune
-  donnée du jeu sont configurés sous Windows ; Linux et macOS configurent le sous-ensemble portable (`gta6rt` et les
+  donnée du jeu sont configurés sous Windows ; Linux et macOS configurent le sous-ensemble portable (`palmetto` et les
   shims n'existent que pour Windows). Les tests qui ont besoin du paquet commercial le lisent sur place via
-  `LEONIDA_GAME_DIR` (et `LEONIDA_MOVIE` pour le test de décodage Bink), et affichent `SKIP` quand la variable n'est
+  `PALMETTO_GAME_DIR` (et `PALMETTO_MOVIE` pour le test de décodage Bink), et affichent `SKIP` quand la variable n'est
   pas définie. Ne copiez et ne commitez jamais ces fichiers.
 - Tests du streaming du viewer : `node --test tests/test_viewer_streaming.cjs` (Node.js 22+, la CI teste la 24 LTS ;
   ni paquets, ni navigateur, ni réseau, ni données du jeu). Ils exécutent le code de streaming du viewer avec un
   chargeur et une horloge synthétiques.
-- `loader_test` écrit de petites images PE dans un dossier `leonida_loader_test` de `%TEMP%`. Si un antivirus bloque
+- `loader_test` écrit de petites images PE dans un dossier `palmetto_loader_test` de `%TEMP%`. Si un antivirus bloque
   les exécutables tout juste écrits, le test s'arrête en donnant cette raison. Excluez le dossier, ou faites pointer
-  `LEONIDA_TEST_DIR` vers un dossier que l'antivirus ignore.
+  `PALMETTO_TEST_DIR` vers un dossier que l'antivirus ignore.
 - Vérification des outils : `python -m compileall -q make_game.py tools tests`. L'outil facultatif
   `vk_pipeline_check <spirv dir> [cache.bin] [--jobs N]` crée un module (et, pour les shaders compute, un pipeline)
   pour chaque shader traduit, puis signale les échecs et le chemin du cache enregistré.

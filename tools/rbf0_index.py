@@ -1,6 +1,6 @@
-"""Index RBF0 resources in an RPF9 data area or a folder of carved streams.
+"""Index RBF0 resources in an ARC9 data area or a folder of carved streams.
 
-RBF0 is RAGE's binary form of an XML data file. This tool walks the same zlib streams as rpf9_carve.py, joins the
+RBF0 is RAGE's binary form of an XML data file. This tool walks the same zlib streams as arc9_carve.py, joins the
 64 KiB continuation chunks of one logical resource, and parses the record stream far enough to report the root
 schema name, the inline descriptor table, element/value/text counts, scalar counts and readable strings. It never
 decrypts, never writes payloads, and does not turn RBF0 back into XML.
@@ -13,7 +13,7 @@ descriptor-index byte and one type byte; a new descriptor adds a u16 name length
 The stream must end where the root closes. No section table or name-hash table is present.
 
 Usage:
-    python -I rbf0_index.py <archive.rpf> <out.csv|out.json> [--start N] [--limit BYTES] [--strings N]
+    python -I rbf0_index.py <archive.arc> <out.csv|out.json> [--start N] [--limit BYTES] [--strings N]
     python -I rbf0_index.py <carved-dir> <out.csv|out.json> [--strings N]
 
 The output contains names taken from the archive, so treat it as game data: keep it out of git and do not attach
@@ -41,7 +41,7 @@ from zero_span import gap_split  # noqa: E402
 
 MAGIC = b"RBF0"
 PROLOGUE = b"\xfb\xff\x01\x00"
-# zlib stream start, or a Bink 2 video ('KB2' + revision letter). Kept in step with rpf9_carve.py.
+# zlib stream start, or a Bink 2 video ('KB2' + revision letter). Kept in step with arc9_carve.py.
 ZHDR = re.compile(rb"\x78[\x01\x5e\x9c\xda]|KB2[a-z]")
 MAX_CHUNK = 65536
 MAX_CHUNKS = 256
@@ -212,7 +212,7 @@ def parse_rbf0(data, string_limit=None):
 
 
 class ArchiveReader:
-    """Inflate a carved row of an RPF9 data area on demand."""
+    """Inflate a carved row of an ARC9 data area on demand."""
 
     def __init__(self, path):
         self.fh = open(path, "rb")
@@ -357,8 +357,8 @@ def summarise(rows, records, span, zero, unread, mode):
     }
 
 
-def scan_rpf(path, start=None, limit=None, progress=None, string_limit=16):
-    """Walk an RPF9 data area and return (rows, records, summary). No table of contents is read or decrypted."""
+def scan_arc(path, start=None, limit=None, progress=None, string_limit=16):
+    """Walk an ARC9 data area and return (rows, records, summary). No table of contents is read or decrypted."""
     rows = []
     if os.path.getsize(path) == 0:
         raise ValueError("empty file")
@@ -418,7 +418,7 @@ def scan_rpf(path, start=None, limit=None, progress=None, string_limit=16):
         mspan = end - span_start
     with ArchiveReader(path) as reader:
         records = resources_from_rows(rows, reader.read, check_gap=True, string_limit=string_limit)
-    summary = summarise(rows, records, mspan, zero, unread, "rpf9")
+    summary = summarise(rows, records, mspan, zero, unread, "arc9")
     summary["archive"] = path
     return rows, records, summary
 
@@ -426,7 +426,7 @@ def scan_rpf(path, start=None, limit=None, progress=None, string_limit=16):
 def carved_streams(path):
     for name in sorted(os.listdir(path)):
         full = os.path.join(path, name)
-        # rpf9_carve.py's index.json and any .csv report sit next to the streams; they are not payloads.
+        # arc9_carve.py's index.json and any .csv report sit next to the streams; they are not payloads.
         if not name.lower().endswith((".json", ".csv")) and os.path.isfile(full):
             yield name, full
 
@@ -551,9 +551,9 @@ def same_output_path(first, second):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("source", help="an .rpf archive or a directory of carved streams")
+    ap.add_argument("source", help="an .arc archive or a directory of carved streams")
     ap.add_argument("out", help="output path ending in .csv or .json")
-    ap.add_argument("--start", type=offset, help="first byte to scan (default: the RPF data start)")
+    ap.add_argument("--start", type=offset, help="first byte to scan (default: the ARC data start)")
     ap.add_argument("--limit", type=byte_count, help="number of bytes to scan")
     ap.add_argument("--strings", type=int, default=16, help="readable strings kept per resource (default 16)")
     ap.add_argument("--all-strings", action="store_true", help="write every readable string to JSON (game data)")
@@ -582,7 +582,7 @@ def main():
             def progress(n, pos, end):
                 if not a.quiet:
                     print(f"[{pos / max(1, end):6.1%}] {n} streams", flush=True)
-            rows, records, summary = scan_rpf(a.source, a.start, a.limit, progress, string_limit=limit)
+            rows, records, summary = scan_arc(a.source, a.start, a.limit, progress, string_limit=limit)
     except ValueError as e:
         sys.exit(f"{a.source}: {e}")
     except OSError as e:

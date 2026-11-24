@@ -2,8 +2,8 @@
 
 story_index (#712) and navmesh_index (#766) already inflate only inside the scan window; anim_index, rbf0_index,
 restofworld_index and bvh_index inflated up to the end of the archive, so a stream that started in the window but
-ended after it was counted as readable and readable + zero + unread exceeded the span. rpf9_carve.py has its own
-test in test_rpf9_carve.py.
+ended after it was counted as readable and readable + zero + unread exceeded the span. arc9_carve.py has its own
+test in test_arc9_carve.py.
 """
 import hashlib
 import os
@@ -52,7 +52,7 @@ class LimitWindowTest(unittest.TestCase):
         data = bytearray(0x40 + GAP) + self.first + zlib.compress(noisy(4000, 2))
         data[0:4] = b"9FPR"
         struct.pack_into("<I", data, 4, 0x40)
-        self.path = os.path.join(self.tmp.name, "window.rpf")
+        self.path = os.path.join(self.tmp.name, "window.arc")
         with open(self.path, "wb") as f:
             f.write(data)
         self.limit = GAP + len(self.first) // 2   # ends inside the first stream
@@ -63,7 +63,7 @@ class LimitWindowTest(unittest.TestCase):
     def test_a_stream_crossing_the_limit_is_left_out(self):
         for tool in (anim_index, rbf0_index, restofworld_index, bvh_index):
             with self.subTest(tool=tool.__name__):
-                summary = summary_of(tool.scan_rpf(self.path, limit=self.limit))
+                summary = summary_of(tool.scan_arc(self.path, limit=self.limit))
                 stored = first_of(summary, "compressed_bytes", "stored")
                 unread = first_of(summary, "unread_bytes", "unread")
                 self.assertEqual(summary["span"], self.limit)

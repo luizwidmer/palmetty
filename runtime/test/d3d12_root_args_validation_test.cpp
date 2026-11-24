@@ -5,7 +5,7 @@
 //     lists and BUNDLEs) plus non-zero null-pointer rejection on the Vulkan layer without crashing.
 //   - Root CBV / SRV / UAV alignment parity (Close() accepts unaligned/zero GPU VAs, matching WARP and HW D3D12).
 //   - Foreign root signature rejection on open DIRECT lists and BUNDLEs without retaining references.
-// Compares Leonida Vulkan against live Windows WARP and live hardware D3D12 (0 disagreements, 0 VUIDs). No game data.
+// Compares Palmetto Vulkan against live Windows WARP and live hardware D3D12 (0 disagreements, 0 VUIDs). No game data.
 #include "vk_test_device.h"
 #include "d3d12_test_shaders.h"
 #include "host_wine.h"
@@ -32,7 +32,7 @@ using namespace d3d12test;
 
 namespace {
 
-// Minimal foreign ID3D12RootSignature not created by Leonida's device, tracking refcount.
+// Minimal foreign ID3D12RootSignature not created by Palmetto's device, tracking refcount.
 class ForeignRootSignature final : public ID3D12RootSignature {
   public:
     ULONG refcount() const { return refs_.load(std::memory_order_relaxed); }

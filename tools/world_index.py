@@ -1,8 +1,8 @@
-"""Index world metadata and map-placement resources in an RPF9 archive or a folder of carved files.
+"""Index world metadata and map-placement resources in an ARC9 archive or a folder of carved files.
 
-The table of contents of an RPF9 archive is encrypted, but entry payloads are plain zlib streams. A world
+The table of contents of an ARC9 archive is encrypted, but entry payloads are plain zlib streams. A world
 metadata resource is a stream whose first system page starts with 8 zero bytes, a ``0x5...`` pointer at +0x08,
-and ``0DRP`` + the version byte ``0x7a`` at offset 0x10. Map-placement resources (the GTA V ``.ymap``
+and ``0DRP`` + the version byte ``0x7a`` at offset 0x10. Map-placement resources (the TARGET V ``.ymap``
 equivalent) are a subset of those: their schema contains the ``CMapData`` root (``d3593fa6``) and
 ``CEntityDef`` (``ce501483``) structs.
 
@@ -10,7 +10,7 @@ The tool only reads headers, the resource's own schema, and the scalar placement
 It does not decrypt the archive table and does not extract models or textures.
 
 Usage:
-    python -I world_index.py <archive.rpf|folder> [--out FILE] [--csv FILE]
+    python -I world_index.py <archive.arc|folder> [--out FILE] [--csv FILE]
                              [--start N] [--limit BYTES] [--max-inflate BYTES]
                              [--archetypes-out FILE] [--entities-out FILE]
 
@@ -471,8 +471,8 @@ def _inflate_stream(m, s, end, max_inflate, keep=False):
     return b"".join(chunks), p - s - len(d.unused_data), True, is_meta
 
 
-def scan_rpf(path, start=None, limit=None, max_inflate=CAP, collect=None):
-    """Yield rows for every 0x7a resource in an RPF9 data area, plus scan statistics.
+def scan_arc(path, start=None, limit=None, max_inflate=CAP, collect=None):
+    """Yield rows for every 0x7a resource in an ARC9 data area, plus scan statistics.
 
     ``collect`` is passed to ``parse_resource`` once per accepted resource (after any continuation join)."""
     rows = []
@@ -550,7 +550,7 @@ def _directory_files(path):
 
 
 def _carve_successors(folder):
-    """{file: next file} for streams that were contiguous in the archive, from rpf9_carve.py's index.json in
+    """{file: next file} for streams that were contiguous in the archive, from arc9_carve.py's index.json in
     `folder` (each file is <offset>.bin; the next stream starts at the 16-byte boundary after `stored`). Empty
     when there is no readable index, so files are then parsed one by one."""
     try:
@@ -573,7 +573,7 @@ def _read_carved(path, max_inflate):
 
 
 def scan_path(path, start=None, limit=None, max_inflate=CAP, collect=None, *, directory_files=None):
-    """Scan an RPF9 archive, or every carved file in a directory."""
+    """Scan an ARC9 archive, or every carved file in a directory."""
     if directory_files is not None or os.path.isdir(path):
         rows, stats = [], {"path": os.path.abspath(path), "files": 0, "scanned_bytes": 0}
         if directory_files is None:
@@ -588,7 +588,7 @@ def scan_path(path, start=None, limit=None, max_inflate=CAP, collect=None, *, di
             with open(p, "rb") as f:
                 head = f.read(4)
             if head == b"9FPR":
-                more, sub = scan_rpf(p, start, limit, max_inflate, collect)
+                more, sub = scan_arc(p, start, limit, max_inflate, collect)
                 rows.extend(more)
                 stats["files"] += 1
                 stats["scanned_bytes"] += sub["scanned_bytes"]
@@ -598,7 +598,7 @@ def scan_path(path, start=None, limit=None, max_inflate=CAP, collect=None, *, di
                 continue
             stats["files"] += 1
             stats["scanned_bytes"] += len(b)
-            # As in scan_rpf: a 0DRPz resource that needs a continuation takes the next stream, when the
+            # As in scan_arc: a 0DRPz resource that needs a continuation takes the next stream, when the
             # carve's index.json shows that stream started right after this one.
             root = os.path.dirname(p)
             if root not in successors:
@@ -633,7 +633,7 @@ def scan_path(path, start=None, limit=None, max_inflate=CAP, collect=None, *, di
     with open(path, "rb") as f:
         magic = f.read(4)
     if magic == b"9FPR":
-        return scan_rpf(path, start, limit, max_inflate, collect)
+        return scan_arc(path, start, limit, max_inflate, collect)
     b = _read_carved(path, max_inflate)
     if b is None:
         return [], {"path": os.path.abspath(path), "files": 0, "scanned_bytes": 0}
@@ -801,11 +801,11 @@ def _staged_entity_report(path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("path", help="RPF9 archive, one carved file, or a directory of carved files")
+    ap.add_argument("path", help="ARC9 archive, one carved file, or a directory of carved files")
     ap.add_argument("--out", default=os.path.join("reports", "world_index.json"),
                     help="JSON output (default: reports/world_index.json)")
     ap.add_argument("--csv", help="optional CSV output")
-    ap.add_argument("--start", type=_count(0), help="first byte of an RPF9 data-area window")
+    ap.add_argument("--start", type=_count(0), help="first byte of an ARC9 data-area window")
     ap.add_argument("--limit", type=_count(1), help="window size in bytes (default: to end of archive)")
     ap.add_argument("--max-inflate", type=_count(1), default=CAP,
                     help="stop keeping bytes above this per resource, default 64 MiB")

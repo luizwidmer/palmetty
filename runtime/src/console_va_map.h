@@ -31,7 +31,7 @@
 #include <shared_mutex>
 #include <vector>
 
-namespace leonida {
+namespace palmetto {
 
 // What a title VA range names. A placed buffer's V# bases are rebased; a descriptor heap's table VAs are rebased too,
 // but the descriptors it holds are scanned by patch_descriptor_bases as descriptor slots, not as one base field.
@@ -196,4 +196,4 @@ private:
     std::atomic<std::uint64_t> pulled_bytes_{0};
 };
 
-}  // namespace leonida
+}  // namespace palmetto

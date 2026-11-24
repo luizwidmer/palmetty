@@ -1,6 +1,6 @@
 # Mods
 
-**Status: the mod format, loader and hook are in place; only the lookup's address in the executable is missing.** `gta6rt` reads every
+**Status: the mod format, loader and hook are in place; only the lookup's address in the executable is missing.** `palmetto` reads every
 `mods/<folder>/mod.json`, checks it and logs what it would change. A swap takes effect once the game's
 archetype lookup is hooked, and that needs the executable (RT-5): its address differs per version.
 
@@ -9,13 +9,13 @@ the game uses, and says what to swap. Everything stays on your own PC, like the 
 
 ## Where mods go
 
-`gta6rt` looks in a `mods` folder next to `gta6rt.exe` (the port's folder, `Documents\Leonida` by
+`palmetto` looks in a `mods` folder next to `palmetto.exe` (the port's folder, `Documents\Palmetto` by
 default), or in the folder `--mods DIR` names. Each mod is a folder with a `mod.json`; a folder without
 one is ignored. Folders load in name order, and a later one wins when two swap the same model.
 
 ```text
-Documents\Leonida\
-  gta6rt.exe
+Documents\Palmetto\
+  palmetto.exe
   mods\
     mandy_prison_intro\
       mod.json
@@ -29,35 +29,35 @@ At start the runtime prints what it loaded, for example:
 [rt] mods: 1 archetype swap(s) loaded; not applied yet: the archetype lookup hook for this executable is not known
 ```
 
-## Managing them (`tools/leonida_mods.py`)
+## Managing them (`tools/palmetto_mods.py`)
 
-`tools/leonida_mods.py` is the small mod manager. It writes only in the port's `mods` folder: it can create,
-install, list, check, enable, disable, pack and remove mods. A package is a normal ZIP file (the `.leonidamod`
+`tools/palmetto_mods.py` is the small mod manager. It writes only in the port's `mods` folder: it can create,
+install, list, check, enable, disable, pack and remove mods. A package is a normal ZIP file (the `.palmettomod`
 extension is only a name) with `mod.json` at its top level or inside one top-level folder. The installer refuses
 paths that climb out of the package, links and manifests the runtime would reject; it never goes online and never
 copies game data.
 
 On Windows, double-click **`Mods.bat`** for the Tkinter window: choose the port folder, install a ZIP or folder,
-toggle a mod, create a swap, pack or remove one, and launch `gta6rt` normally or as a dry run. The GUI uses the same
+toggle a mod, create a swap, pack or remove one, and launch `palmetto` normally or as a dry run. The GUI uses the same
 standard-library code as the CLI below.
 
-Point `--port` at the built port (the folder with `gta6rt.exe` and `game_path.txt`), or `--dir` at a mods folder:
+Point `--port` at the built port (the folder with `palmetto.exe` and `game_path.txt`), or `--dir` at a mods folder:
 
 ```powershell
-python -I tools/leonida_mods.py gui
-python -I tools/leonida_mods.py --port "D:\Games\Leonida" list
-python -I tools/leonida_mods.py --port "D:\Games\Leonida" install .\mandy.zip
-python -I tools/leonida_mods.py --port "D:\Games\Leonida" new lucia_to_mandy `
+python -I tools/palmetto_mods.py gui
+python -I tools/palmetto_mods.py --port "D:\Games\Palmetto" list
+python -I tools/palmetto_mods.py --port "D:\Games\Palmetto" install .\mandy.zip
+python -I tools/palmetto_mods.py --port "D:\Games\Palmetto" new lucia_to_mandy `
     --name "Mandy" --game-version 1.0.2.1 --swap player_story000_00=cs_mandy
-python -I tools/leonida_mods.py --port "D:\Games\Leonida" disable mandy_prison_intro
-python -I tools/leonida_mods.py --dir "D:\Games\Leonida\mods" check
+python -I tools/palmetto_mods.py --port "D:\Games\Palmetto" disable mandy_prison_intro
+python -I tools/palmetto_mods.py --dir "D:\Games\Palmetto\mods" check
 ```
 
 `pack` writes an installed folder back to a ZIP for sharing; `uninstall` removes it. `run` is a convenience
-launcher for the same options `gta6rt` already takes:
+launcher for the same options `palmetto` already takes:
 
 ```powershell
-python -I tools/leonida_mods.py --port "D:\Games\Leonida" run --archetype-lookup 1A2B3C0
+python -I tools/palmetto_mods.py --port "D:\Games\Palmetto" run --archetype-lookup 1A2B3C0
 ```
 
 Without the measured `--archetype-lookup` RVA the runtime still loads and reports the manifests but the swaps are
@@ -134,19 +134,19 @@ whole image has. Run it alone with `python -I tools/find_hash_lookup.py <exe>`. 
 2. **Shape.** The lookup takes a 32-bit hash (and an optional out-index), hashes into a bucket table
    and walks a chain comparing a 32-bit key; it is called from hundreds of sites.
 3. **Cross-check.** Called with `0xD7C0CDFF` it must return a valid archetype too (`cs_mandy` is a live
-   model id: a `story000.rpf` cutscene table uses it).
+   model id: a `story000.arc` cutscene table uses it).
 
 Then pass it to the runtime:
 
 ```powershell
-gta6rt.exe --dry-run game_scarlett_master.exe --archetype-lookup 1A2B3C0
+palmetto.exe --dry-run game.exe --archetype-lookup 1A2B3C0
 ```
 
 `--archetype-lookup RVA[,ARG]` (hex RVA; `ARG` 0 when the hash is the first argument, 1 when it is the
 second, as in a member function) hooks the function right after the image is mapped, before any of its
 code runs (`runtime/src/code_hooks.h`). It does not patch the function: every direct `call` and `jmp`
 to it in the image's code is pointed at a thunk that passes the hash through
-`leonida::mods::active().remap()` and continues into the original with every other argument as it was.
+`palmetto::mods::active().remap()` and continues into the original with every other argument as it was.
 The log line reports how many call sites were redirected, so a `--dry-run` with a candidate RVA shows at
 once whether it is the lookup (hundreds of callers) or not (a handful, or none). ctest `code_hooks` runs
 the thunk on small x64 functions in memory.
@@ -165,7 +165,7 @@ camera context (on foot, in a vehicle, ...) with a getter that takes the context
 mod answers `first_person_value` for the listed `contexts` (every context when the list is left out) and
 the game's own answer otherwise. When several enabled mods have a `camera` section, the last folder wins.
 
-**Evidence that the engine has a first-person view.** The camera metadata classes GTA V uses
+**Evidence that the engine has a first-person view.** The camera metadata classes TARGET V uses
 (`camFirstPersonShooterCameraMetadata`, `camFollowPedCameraMetadata`, ...) do not appear by `joaat` in the
 carved `common`, `data` or `script` streams, but the game's own tuning data refers to a first-person view
 in several systems: a ladder/mount tunable `FirstPersonDirectionDot`, a `UseFirstPersonCameraMatrix` flag on
@@ -175,12 +175,12 @@ and a `firstpersonshooter_hud` UI texture. So the mod switches on a mode the eng
 a camera. Whether the game exposes it to the player is not known.
 
 **ASSUMPTION:** three things to confirm in the executable: that the view mode is chosen through one getter of the form
-`mode = get(context)`, that context 0 is on foot, and that first person is enum value 4 (GTA V's
+`mode = get(context)`, that context 0 is on foot, and that first person is enum value 4 (TARGET V's
 `camViewModeSettings` order: third person near, medium, far, cinematic, first person). All three are
 settings in `mod.json`, so a different answer changes the manifest, not the runtime.
 
-**Day one:** find the getter, then run `gta6rt --dry-run <exe> --view-mode-getter RVA` and check the log
-line's count of redirected calls. Leads: the code that reads the view-mode input (GTA V's
+**Day one:** find the getter, then run `palmetto --dry-run <exe> --view-mode-getter RVA` and check the log
+line's count of redirected calls. Leads: the code that reads the view-mode input (TARGET V's
 `INPUT_NEXT_CAMERA`, an action hash), the switch over the five view-mode values that selects a camera
 metadata per mode, and the callers of the `UseFirstPersonCameraMatrix` check in the cloth code (they ask
 whether the active view is first person). The hook (`hook_image_results` in `runtime/src/code_hooks.h`) runs

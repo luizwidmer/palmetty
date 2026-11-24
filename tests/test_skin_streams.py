@@ -3,7 +3,7 @@
     python -I tests/test_skin_streams.py
 
 Every byte here is built by the test: a synthetic drawable system page, a synthetic graphics page and a
-synthetic RPF9-style archive made of page-aligned zlib streams. No game file, value or name is used.
+synthetic ARC9-style archive made of page-aligned zlib streams. No game file, value or name is used.
 """
 import contextlib
 import io
@@ -207,7 +207,7 @@ class TestClassify(unittest.TestCase):
 
 
 class TestResourceKindDictionary(unittest.TestCase):
-    """Dictionary headers follow the pinned rpf9-explorer's DrawableDictionaryCheckBytes.
+    """Dictionary headers follow the pinned arc9-explorer's DrawableDictionaryCheckBytes.
 
     Every byte here is built by the test; no package bytes are used.
     """
@@ -233,7 +233,7 @@ class TestResourceKindDictionary(unittest.TestCase):
 
 
 class TestResourceKindDictionaryChild(unittest.TestCase):
-    """The dictionary signature follows the pinned rpf9-explorer's DrawableDictionaryCheckBytes.
+    """The dictionary signature follows the pinned arc9-explorer's DrawableDictionaryCheckBytes.
 
     When the child-pointer array named by +48 is inside the supplied prefix, its first entry must also
     be a system pointer. Every byte here is built by the test; no package bytes are used.
@@ -369,7 +369,7 @@ class TestValidate(unittest.TestCase):
 
 
 def build_archive(system, gfx, unaligned_copy=None):
-    """A synthetic RPF9-style file: page-aligned zlib streams, each preceded by 16 zero bytes."""
+    """A synthetic ARC9-style file: page-aligned zlib streams, each preceded by 16 zero bytes."""
     out = bytearray(0x2000)
     def place(data, page):
         at = page + 16
@@ -390,7 +390,7 @@ def build_archive(system, gfx, unaligned_copy=None):
 class TestScanArchive(unittest.TestCase):
     def run_scan(self, system, gfx, extra=b""):
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "synthetic.rpf")
+            path = os.path.join(tmp, "synthetic.arc")
             with open(path, "wb") as fh:
                 fh.write(build_archive(system, gfx, unaligned_copy=extra or None))
             stats = ss.scan_archive(path, 64, lambda _text: None)
@@ -427,7 +427,7 @@ class TestScanArchive(unittest.TestCase):
 
     def test_empty_archive_is_zero_resources_not_a_traceback(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "empty.rpf")
+            path = os.path.join(tmp, "empty.arc")
             open(path, "wb").close()
             stats = ss.scan_archive(path, 64, lambda _text: None)
             self.assertEqual((stats["resources"], stats["meshes"], stats["candidates"]), (0, 0, 0))
@@ -454,7 +454,7 @@ class TestScanArchive(unittest.TestCase):
 
 
 class TestResourceKind(unittest.TestCase):
-    """Fragment headers follow the pinned rpf9-explorer decoder (breadbbbb/rpf9-explorer#8).
+    """Fragment headers follow the pinned arc9-explorer decoder (breadbbbb/arc9-explorer#8).
 
     Every header byte here is built by the test; no package bytes are used.
     """
@@ -509,7 +509,7 @@ class TestFormatTable(unittest.TestCase):
 
 class TestCli(unittest.TestCase):
     @staticmethod
-    def _archive(tmp, name="synthetic.rpf"):
+    def _archive(tmp, name="synthetic.arc"):
         system, gfx, _mesh = weighted_mesh("weighted-8inf-8bit", vertices=12, bones=7)
         data = build_archive(system, gfx)
         path = os.path.join(tmp, name)
@@ -520,7 +520,7 @@ class TestCli(unittest.TestCase):
     def test_json_over_an_input_archive_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             path, data = self._archive(tmp)
-            other = os.path.join(tmp, ".", "synthetic.rpf")
+            other = os.path.join(tmp, ".", "synthetic.arc")
             r = subprocess.run([sys.executable, "-I", TOOL, path, "--json", other],
                                capture_output=True, text=True, errors="replace")
             self.assertEqual(r.returncode, 2, r.stderr)
@@ -564,7 +564,7 @@ class TestCli(unittest.TestCase):
             self.assertEqual(r.returncode, 2, r.stderr)
             self.assertIn("cannot write", r.stderr)
             self.assertNotIn("Traceback", r.stderr)
-            self.assertIn("synthetic.rpf: 1 resources", r.stdout)
+            self.assertIn("synthetic.arc: 1 resources", r.stdout)
 
     def test_invalid_sample_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -592,7 +592,7 @@ class TestCli(unittest.TestCase):
 
     def test_missing_or_directory_input_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
-            missing = os.path.join(tmp, "missing.rpf")
+            missing = os.path.join(tmp, "missing.arc")
             r = subprocess.run([sys.executable, "-I", TOOL, missing],
                                capture_output=True, text=True, errors="replace")
             self.assertEqual(r.returncode, 2, r.stderr)

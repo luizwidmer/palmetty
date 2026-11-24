@@ -1,10 +1,10 @@
-# Weather XML in `common.rpf`
+# Weather XML in `common.arc`
 
 This note measures the one `CContentsOfWeatherXmlFile` document that drives weather (106,816 bytes inflated at
-stream offset 0x207000 in `common.rpf`). `gamedata.md` has the element tree and the link checks; this page adds
+stream offset 0x207000 in `common.arc`). `gamedata.md` has the element tree and the link checks; this page adds
 what the `Mod*` axes correlate with, the exact vocabulary mismatches, and the measured behavior of the numeric
 fields. Counts, schema names and small constants only, no values dump. Everything is reproducible from any
-copy of the Xbox 1.0.2.1 package with the tooling in `gamedata.md`: carve with `tools/rpf9_carve.py`, then
+copy of the Xbox 1.0.2.1 package with the tooling in `gamedata.md`: carve with `tools/arc9_carve.py`, then
 `python -I tools/gamedata_reader.py <work>/carve/common --out <scratch>` and read
 `CContentsOfWeatherXmlFile_207000.json` (game data, stays local).
 

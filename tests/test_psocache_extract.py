@@ -1,4 +1,4 @@
-"""CPU test for tools/psocache_extract.py on synthetic RPF9 archives built by this test.
+"""CPU test for tools/psocache_extract.py on synthetic ARC9 archives built by this test.
 
 The cache inside is a tiny file that satisfies the layout `psocache_inspect` checks: a 0x80 header, one 0x70
 record, one 0x18 record, two 8-byte index entries, a 32-byte meta entry and a 0x100-byte code entry. The cache
@@ -88,7 +88,7 @@ class PsocacheExtractTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.cache = build_cache()
-        self.archive = os.path.join(self.tmp.name, "input.rpf")
+        self.archive = os.path.join(self.tmp.name, "input.arc")
         with open(self.archive, "wb") as f:
             f.write(build_archive(self.cache))
         self.out = os.path.join(self.tmp.name, "cache.bin")
@@ -115,9 +115,9 @@ class PsocacheExtractTest(unittest.TestCase):
         empty = bytearray(0x40)
         empty[0:4] = b"9FPR"
         struct.pack_into("<I", empty, 4, 0x40)
-        with open(os.path.join(folder, "02.rpf"), "wb") as f:
+        with open(os.path.join(folder, "02.arc"), "wb") as f:
             f.write(empty)
-        with open(os.path.join(folder, "03.rpf"), "wb") as f:
+        with open(os.path.join(folder, "03.arc"), "wb") as f:
             f.write(build_archive(self.cache))
         p = run(folder, self.out)
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -151,7 +151,7 @@ class PsocacheExtractTest(unittest.TestCase):
         self.assertFalse(os.path.exists(outside))
 
     def test_missing_input_exits_two(self):
-        p = run(os.path.join(self.tmp.name, "absent.rpf"), self.out)
+        p = run(os.path.join(self.tmp.name, "absent.arc"), self.out)
         self.assertEqual(p.returncode, 2)
         self.assertNotIn("Traceback", p.stderr)
 

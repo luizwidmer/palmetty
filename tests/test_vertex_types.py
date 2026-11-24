@@ -354,10 +354,10 @@ class SkinTests(unittest.TestCase):
 class ArchiveTests(unittest.TestCase):
     def test_end_to_end_on_a_fake_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "fake.rpf")
+            path = os.path.join(tmp, "fake.arc")
             body = zlib.compress(block())
             with open(path, "wb") as fh:
-                fh.write(b"RPF9" + struct.pack("<I", 16) + b"\0" * 8 + body + zlib.compress(b"\x63\x30\x00\x00" * 8))
+                fh.write(b"ARC9" + struct.pack("<I", 16) + b"\0" * 8 + body + zlib.compress(b"\x63\x30\x00\x00" * 8))
             out_json = os.path.join(tmp, "out.json")
             r = subprocess.run([sys.executable, "-I", TOOL, path, "--json", out_json], capture_output=True, text=True, errors="replace")
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -368,10 +368,10 @@ class ArchiveTests(unittest.TestCase):
 
     def test_block_run_on_a_fake_archive(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "fake.rpf")
+            path = os.path.join(tmp, "fake.arc")
             run = block(with_group=False) + block(grid=8, with_group=False) + padded_group() + padded_group(8)
             with open(path, "wb") as fh:
-                fh.write(b"RPF9" + struct.pack("<I", 16) + b"\0" * 8 + zlib.compress(run))
+                fh.write(b"ARC9" + struct.pack("<I", 16) + b"\0" * 8 + zlib.compress(run))
             out_json = os.path.join(tmp, "out.json")
             r = subprocess.run([sys.executable, "-I", TOOL, path, "--json", out_json], capture_output=True, text=True, errors="replace")
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -385,7 +385,7 @@ class ArchiveTests(unittest.TestCase):
                 directories = ["z", "a"]
                 yield path, directories, []
                 for directory in directories:
-                    yield os.path.join(path, directory), [], ["one.rpf"]
+                    yield os.path.join(path, directory), [], ["one.arc"]
 
             with (mock.patch.object(vt.os, "walk", side_effect=walk),
                   mock.patch.object(vt, "iter_blocks", return_value=()) as blocks,
@@ -394,8 +394,8 @@ class ArchiveTests(unittest.TestCase):
                 self.assertEqual(vt.main([root]), 0)
 
             self.assertEqual(blocks.call_args_list, [
-                mock.call(os.path.join(root, "a", "one.rpf"), 0),
-                mock.call(os.path.join(root, "z", "one.rpf"), 0),
+                mock.call(os.path.join(root, "a", "one.arc"), 0),
+                mock.call(os.path.join(root, "z", "one.arc"), 0),
             ])
 
     def test_negative_limit_is_an_error(self):
@@ -404,8 +404,8 @@ class ArchiveTests(unittest.TestCase):
 
     @staticmethod
     def _archive(folder):
-        path = os.path.join(folder, "fake.rpf")
-        data = b"RPF9" + struct.pack("<I", 16) + b"\0" * 8 + zlib.compress(block())
+        path = os.path.join(folder, "fake.arc")
+        data = b"ARC9" + struct.pack("<I", 16) + b"\0" * 8 + zlib.compress(block())
         with open(path, "wb") as fh:
             fh.write(data)
         return path, data
@@ -416,7 +416,7 @@ class ArchiveTests(unittest.TestCase):
             os.mkdir(sub)
             path, _ = self._archive(sub)
             self._archive(tmp)  # Same basename and bytes, different archive path.
-            r = subprocess.run([sys.executable, "-I", TOOL, path, tmp, sub, os.path.join(sub, ".", "fake.rpf")],
+            r = subprocess.run([sys.executable, "-I", TOOL, path, tmp, sub, os.path.join(sub, ".", "fake.arc")],
                                capture_output=True, text=True, errors="replace")
             self.assertEqual(r.returncode, 0, r.stderr)
             out = json.loads(r.stdout)
@@ -531,8 +531,8 @@ class Tag27Tests(unittest.TestCase):
         self.assertEqual(out["tag27"], {})
 
 
-class Rpf9ValidationTests(unittest.TestCase):
-    """RPF9 archive header validation in iter_blocks (contract shared with rpf9_names.scan_archive)."""
+class Arc9ValidationTests(unittest.TestCase):
+    """ARC9 archive header validation in iter_blocks (contract shared with arc9_names.scan_archive)."""
 
     @staticmethod
     def _run(args):
@@ -541,17 +541,17 @@ class Rpf9ValidationTests(unittest.TestCase):
     def test_invalid_headers_are_errors(self):
         cases = [
             ("empty", b""),
-            ("short header", b"RPF9"),
+            ("short header", b"ARC9"),
             ("wrong magic", b"XRP9" + struct.pack("<I", 16) + b"\0" * 8),
-            ("data start before the header", b"RPF9" + struct.pack("<I", 0) + b"\0" * 8),
-            ("data start inside the header", b"RPF9" + struct.pack("<I", 4) + b"\0" * 8),
-            ("data start past the end", b"RPF9" + struct.pack("<I", 0x7FFFFFFF) + b"\0" * 8),
+            ("data start before the header", b"ARC9" + struct.pack("<I", 0) + b"\0" * 8),
+            ("data start inside the header", b"ARC9" + struct.pack("<I", 4) + b"\0" * 8),
+            ("data start past the end", b"ARC9" + struct.pack("<I", 0x7FFFFFFF) + b"\0" * 8),
         ]
         for name, data in cases:
             with self.subTest(name=name):
                 with tempfile.TemporaryDirectory() as tmp:
                     root = pathlib.Path(tmp)
-                    path = root / "bad.rpf"
+                    path = root / "bad.arc"
                     path.write_bytes(data)
                     out = root / "out.json"
                     out.write_text('{"sentinel": true}', encoding="utf-8")
@@ -559,19 +559,19 @@ class Rpf9ValidationTests(unittest.TestCase):
                     self.assertEqual(r.returncode, 2, r.stderr)
                     self.assertEqual(r.stdout, "")
                     self.assertIn(path.name, r.stderr)
-                    self.assertIn("RPF9", r.stderr)
+                    self.assertIn("ARC9", r.stderr)
                     self.assertNotIn("Traceback", r.stderr)
                     self.assertEqual(out.read_text(encoding="utf-8"), '{"sentinel": true}')
 
     def test_valid_header_only_and_reversed_magic(self):
         cases = [
-            ("header only", b"RPF9" + struct.pack("<I", 8), 0),
+            ("header only", b"ARC9" + struct.pack("<I", 8), 0),
             ("reversed magic", b"9FPR" + struct.pack("<I", 16) + b"\0" * 8 + zlib.compress(block()), 1),
         ]
         for name, data, streams in cases:
             with self.subTest(name=name):
                 with tempfile.TemporaryDirectory() as tmp:
-                    path = pathlib.Path(tmp) / "ok.rpf"
+                    path = pathlib.Path(tmp) / "ok.arc"
                     path.write_bytes(data)
                     r = self._run([str(path)])
                     self.assertEqual(r.returncode, 0, r.stderr)
@@ -584,7 +584,7 @@ class Rpf9ValidationTests(unittest.TestCase):
             root = pathlib.Path(tmp)
             sub = root / "sub"
             sub.mkdir()
-            (sub / "x.rpf").write_bytes(b"RPF9" + struct.pack("<I", 8))
+            (sub / "x.arc").write_bytes(b"ARC9" + struct.pack("<I", 8))
             os.chmod(sub, 0o000)
             try:
                 try:
@@ -607,7 +607,7 @@ class Rpf9ValidationTests(unittest.TestCase):
             root = pathlib.Path(tmp)
             sub = root / "sub"
             sub.mkdir()
-            (sub / "x.rpf").write_bytes(b"RPF9" + struct.pack("<I", 8))
+            (sub / "x.arc").write_bytes(b"ARC9" + struct.pack("<I", 8))
             real_scandir = os.scandir
             locked = os.path.normcase(os.path.abspath(str(sub)))
 

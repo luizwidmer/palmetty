@@ -1,4 +1,4 @@
-"""Decode the clip dictionaries in anim.rpf: clips, animations and their keyframe channels.
+"""Decode the clip dictionaries in anim.arc: clips, animations and their keyframe channels.
 
 The table of contents is encrypted, so this starts from the same stream walk as anim_index.py: every zlib stream
 that inflates cleanly to its end. A clip dictionary is a RAGE resource whose system pages are one or two of those
@@ -19,8 +19,8 @@ JSON adds one row per dictionary (offset, hash, counts, and its name, read from 
 payloads are written.
 
 Usage:
-    python -I anim_clips.py <anim.rpf> <out.json> [--start N] [--limit BYTES] [--jobs N] [--quiet]
-    python -I anim_clips.py <anim.rpf> --decode <dictionary offset> [--frames N]
+    python -I anim_clips.py <anim.arc> <out.json> [--start N] [--limit BYTES] [--jobs N] [--quiet]
+    python -I anim_clips.py <anim.arc> --decode <dictionary offset> [--frames N]
 
 `--decode` prints one dictionary's clips and the decoded track values (first N frames, default 4) as JSON on
 stdout, for local inspection. It writes no file.
@@ -1077,7 +1077,7 @@ def _next_to(prev, row):
 
 def _gap_page(m, row, first):
     """The page right after `row` when it is not a listed stream: a zlib stream that inflates to fewer than the
-    64 bytes anim_index lists, or a 16-byte raw tail (as rpf9-explorer reads). It is used only when the joined
+    64 bytes anim_index lists, or a 16-byte raw tail (as arc9-explorer reads). It is used only when the joined
     pages parse as a clip dictionary. -> segment dict or None."""
     d = zlib.decompressobj()
     d.decompress(m[row["offset"]:row["offset"] + row["stored"]])
@@ -1447,7 +1447,7 @@ def _decode_star(args):
 
 
 def scan(path, start=None, limit=None, jobs=1, progress=None, budget=None):
-    rows, walk = anim_index.scan_rpf(path, start, limit)
+    rows, walk = anim_index.scan_arc(path, start, limit)
     with open(path, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
         groups, unresolved, gaps = group(m, rows)
     work = [(path, [segment(rows, k) for k in parts], budget) for _i, parts in groups]
@@ -1489,7 +1489,7 @@ def scan(path, start=None, limit=None, jobs=1, progress=None, budget=None):
 
 
 def decode_one(path, offset, frames):
-    rows, _walk = anim_index.scan_rpf(path, offset, 64 << 20)
+    rows, _walk = anim_index.scan_arc(path, offset, 64 << 20)
     with open(path, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
         groups, _unresolved, _gaps = group(m, rows, first_row_only=True)
     if not groups or rows[groups[0][0]]["offset"] != offset:
@@ -1531,9 +1531,9 @@ def same_output_path(first, second):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("archive", help="anim.rpf")
+    ap.add_argument("archive", help="anim.arc")
     ap.add_argument("out", nargs="?", help="output .json (counts and one row per dictionary)")
-    ap.add_argument("--start", type=anim_index.offset, help="first byte to scan (default: the RPF data start)")
+    ap.add_argument("--start", type=anim_index.offset, help="first byte to scan (default: the ARC data start)")
     ap.add_argument("--limit", type=anim_index.byte_count, help="number of bytes to scan")
     ap.add_argument("--jobs", type=int, default=1, help="worker processes for decoding (default 1)")
     ap.add_argument("--budget", type=float, default=600.0,

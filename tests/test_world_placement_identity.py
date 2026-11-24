@@ -69,9 +69,9 @@ class PlacementIdentityTest(unittest.TestCase):
     def export(self, *maps, aggregate_count=None):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            archive, out, rows = root / "fixture.rpf", root / "maps.json", root / "entities.jsonl"
+            archive, out, rows = root / "fixture.arc", root / "maps.json", root / "entities.jsonl"
             parts = [part for blob in maps for part in (blob[:0x150], blob[0x150:])]
-            archive.write_bytes(twi.make_rpf_streams(parts))
+            archive.write_bytes(twi.make_arc_streams(parts))
             args = [str(archive), "--out", str(out), "--entities-out", str(rows)]
             aggregates = root / "archetypes.json"
             if aggregate_count is not None:

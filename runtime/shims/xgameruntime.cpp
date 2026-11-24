@@ -458,7 +458,7 @@ static_assert(std::size(kNetworkingVtable) == 21, "IUnknown + IXNetworkingImpl's
 // can ask where it may keep its cache. Slots 3-7 follow Microsoft's XPersistentLocalStorage reference and the ids and
 // layout in the public xgameruntime-docs and Wine IDL (facts only): GetPathSize, GetPath, GetSpaceInfo,
 // PromptUserForSpaceAsync and PromptUserForSpaceResult; IXPersistentLocalStorageImpl3 adds MountForPackage at slot 8.
-// The storage is <overlay>\.gta6rt-persistent, so the package stays read-only, --overlay moves it with everything
+// The storage is <overlay>\.palmetto-persistent, so the package stays read-only, --overlay moves it with everything
 // else a title writes, and GAME: does not see it. Offline there is nobody to ask for more room: a prompt for space the
 // quota can hold succeeds, one it cannot fails with ERROR_DISK_FULL.
 
@@ -666,22 +666,22 @@ void __stdcall XGameRuntimeUninitialize() {
 // ---- XSystem ----
 
 // XSystemDeviceType, in the order of the public documentation: Unknown, Pc, XboxOne, XboxOneS, XboxOneX,
-// XboxOneXDevkit, XboxScarlettLockhart, XboxScarlettAnaconda, XboxScarlettDevkit.
+// XboxOneXDevkit, XboxConsoleLockhart, XboxConsoleAnaconda, XboxConsoleDevkit.
 enum class XSystemDeviceType : uint32_t {
     Unknown = 0, Pc = 1, XboxOne = 2, XboxOneS = 3, XboxOneX = 4, XboxOneXDevkit = 5,
-    XboxScarlettLockhart = 6, XboxScarlettAnaconda = 7, XboxScarlettDevkit = 8,
+    XboxConsoleLockhart = 6, XboxConsoleAnaconda = 7, XboxConsoleDevkit = 8,
 };
 
-// XSystemDeviceType XSystemGetDeviceType(). The package is the Xbox Series build, so report Series X (Anaconda).
-// LEONIDA_DEVICE_TYPE=<0..8> overrides it, for trying other code paths on day one.
+// XSystemDeviceType XSystemGetDeviceType(). The package is the target console build, so report Series X (Anaconda).
+// PALMETTO_DEVICE_TYPE=<0..8> overrides it, for trying other code paths on day one.
 uint32_t __stdcall XSystemGetDeviceType() {
     char s[16];
-    const DWORD n = GetEnvironmentVariableA("LEONIDA_DEVICE_TYPE", s, sizeof(s));
+    const DWORD n = GetEnvironmentVariableA("PALMETTO_DEVICE_TYPE", s, sizeof(s));
     if (n > 0 && n < sizeof(s)) {
         int v = std::atoi(s);
         if (v >= 0 && v <= 8) return static_cast<uint32_t>(v);
     }
-    return static_cast<uint32_t>(XSystemDeviceType::XboxScarlettAnaconda);
+    return static_cast<uint32_t>(XSystemDeviceType::XboxConsoleAnaconda);
 }
 
 // HRESULT XSystemGetConsoleId(size_t consoleIdSize, char* consoleId, size_t* consoleIdUsed).
@@ -818,14 +818,14 @@ XSystemAnalyticsInfo __stdcall XSystemGetAnalyticsInfo() {
     copy_string_padded(info.family, sizeof(info.family), "Xbox");
 
     const uint32_t dt = XSystemGetDeviceType();
-    if (dt == static_cast<uint32_t>(XSystemDeviceType::XboxScarlettLockhart)) {
-        copy_string_padded(info.form, sizeof(info.form), "Xbox Series S");
+    if (dt == static_cast<uint32_t>(XSystemDeviceType::XboxConsoleLockhart)) {
+        copy_string_padded(info.form, sizeof(info.form), "target console");
     } else {
-        copy_string_padded(info.form, sizeof(info.form), "Xbox Series X");
+        copy_string_padded(info.form, sizeof(info.form), "target console");
     }
 
     char form_override[64];
-    const DWORD n = GetEnvironmentVariableA("LEONIDA_ANALYTICS_FORM", form_override, sizeof(form_override));
+    const DWORD n = GetEnvironmentVariableA("PALMETTO_ANALYTICS_FORM", form_override, sizeof(form_override));
     if (n > 0 && n < sizeof(form_override)) {
         copy_string_padded(info.form, sizeof(info.form), form_override);
     }
@@ -835,7 +835,7 @@ XSystemAnalyticsInfo __stdcall XSystemGetAnalyticsInfo() {
 // ---- XPackage ----
 
 constexpr size_t XPACKAGE_IDENTIFIER_MAX_LENGTH = 33;
-constexpr char kDefaultPackageIdentifier[XPACKAGE_IDENTIFIER_MAX_LENGTH] = "LeonidaPackageIdentifier00000000";
+constexpr char kDefaultPackageIdentifier[XPACKAGE_IDENTIFIER_MAX_LENGTH] = "PalmettoPackageIdentifier0000000";
 static_assert(sizeof(kDefaultPackageIdentifier) == XPACKAGE_IDENTIFIER_MAX_LENGTH,
               "default package identifier must match XPACKAGE_IDENTIFIER_MAX_LENGTH");
 
@@ -845,7 +845,7 @@ HRESULT __stdcall XPackageGetCurrentProcessPackageIdentifier(size_t bufferSize, 
     if (!buffer || bufferSize == 0) return E_INVALIDARG;
 
     char id[XPACKAGE_IDENTIFIER_MAX_LENGTH] = {};
-    const DWORD n = GetEnvironmentVariableA("LEONIDA_PACKAGE_ID", id, sizeof(id));
+    const DWORD n = GetEnvironmentVariableA("PALMETTO_PACKAGE_ID", id, sizeof(id));
     const char* selected = (n > 0 && n < sizeof(id)) ? id : kDefaultPackageIdentifier;
     const size_t len = std::strlen(selected);
 
@@ -870,7 +870,7 @@ static std::string resolve_package_path(const char* packageIdentifier, HRESULT& 
 
     // Check against configured process/game package identifier; mounting the game itself is denied
     char game_id[XPACKAGE_IDENTIFIER_MAX_LENGTH] = {};
-    const DWORD n = GetEnvironmentVariableA("LEONIDA_PACKAGE_ID", game_id, sizeof(game_id));
+    const DWORD n = GetEnvironmentVariableA("PALMETTO_PACKAGE_ID", game_id, sizeof(game_id));
     const char* process_id = (n > 0 && n < sizeof(game_id)) ? game_id : kDefaultPackageIdentifier;
 
     if (std::strcmp(packageIdentifier, process_id) == 0) {
@@ -879,12 +879,12 @@ static std::string resolve_package_path(const char* packageIdentifier, HRESULT& 
     }
 
     // Check optional installed content packages mapping: "id1=path1;id2=path2"
-    DWORD capacity = GetEnvironmentVariableW(L"LEONIDA_CONTENT_PACKAGES", nullptr, 0);
+    DWORD capacity = GetEnvironmentVariableW(L"PALMETTO_CONTENT_PACKAGES", nullptr, 0);
     std::wstring wide_mapping;
     DWORD map_len = 0;
     while (capacity > 0) {
         wide_mapping.resize(capacity);
-        map_len = GetEnvironmentVariableW(L"LEONIDA_CONTENT_PACKAGES", wide_mapping.data(), capacity);
+        map_len = GetEnvironmentVariableW(L"PALMETTO_CONTENT_PACKAGES", wide_mapping.data(), capacity);
         if (map_len < capacity) break;
         capacity = map_len;
     }
@@ -976,10 +976,10 @@ HRESULT __stdcall XPackageGetMountPath(XPackageMountHandle mount, size_t pathSiz
 }
 
 // bool XPackageIsPackagedProcess().
-// Returns true on Xbox Series console. LEONIDA_PACKAGED=0 overrides it.
+// Returns true on target console console. PALMETTO_PACKAGED=0 overrides it.
 bool __stdcall XPackageIsPackagedProcess() {
     char s[16];
-    const DWORD n = GetEnvironmentVariableA("LEONIDA_PACKAGED", s, sizeof(s));
+    const DWORD n = GetEnvironmentVariableA("PALMETTO_PACKAGED", s, sizeof(s));
     if (n > 0 && n < sizeof(s)) {
         if (std::atoi(s) == 0) return false;
     }
@@ -1012,12 +1012,12 @@ HRESULT STDMETHODCALLTYPE pkg_identifier(void*, size_t size, char* buffer) {
     return XPackageGetCurrentProcessPackageIdentifier(size, buffer);
 }
 bool STDMETHODCALLTYPE pkg_is_packaged(void*) { return XPackageIsPackagedProcess(); }
-// The package's MicrosoftGame.Config as text, from the game folder (LEONIDA_GAME_DIR, else --game-dir); empty when
+// The package's MicrosoftGame.Config as text, from the game folder (PALMETTO_GAME_DIR, else --game-dir); empty when
 // there is no folder or no config. Wide on purpose: a game folder named outside the ANSI code page must reach the file
 // intact.
 std::string package_config() {
     wchar_t env[MAX_PATH] = {};
-    const DWORD n = GetEnvironmentVariableW(L"LEONIDA_GAME_DIR", env, MAX_PATH);
+    const DWORD n = GetEnvironmentVariableW(L"PALMETTO_GAME_DIR", env, MAX_PATH);
     const std::filesystem::path dir = (n > 0 && n < MAX_PATH) ? std::filesystem::path(env) : rt::fs::game_dir();
     if (dir.empty()) return {};
     std::ifstream f(dir / L"MicrosoftGame.Config", std::ios::binary);
@@ -1026,7 +1026,7 @@ std::string package_config() {
 }
 
 // The locales the package declares: <Resources><Resource Language="xx-YY"/> in MicrosoftGame.Config, read from
-// the game folder (LEONIDA_GAME_DIR, else --game-dir). Empty when there is no config or it declares none.
+// the game folder (PALMETTO_GAME_DIR, else --game-dir). Empty when there is no config or it declares none.
 // A <Resource> inside an XML comment is not declared (Microsoft's config template ships commented-out entries), XML
 // allows whitespace around an attribute's '=', and only an attribute named exactly Language on an element named
 // exactly Resource counts.
@@ -1170,7 +1170,7 @@ RuntimeObject& package_object() {
 //
 // IXGameImpl3 : IXGameImpl2 : IXGameImpl (xgameruntime include/xgame.idl); the class id is IXGameImpl's. Three
 // methods after IUnknown: 3 XGameGetXboxTitleId (IXGameImpl), 4 XLaunchNewGame (IXGameImpl2), 5 XLaunchRestartOnCrash
-// (IXGameImpl3). A retail Gen9 title asks QueryApiImpl for this class (Freminet/ScarlettX's README, observed on
+// (IXGameImpl3). A retail Gen9 title asks QueryApiImpl for this class (Freminet/ConsoleX's README, observed on
 // Concept Destruction); the executable here is not available yet, so its own requests are unmeasured.
 
 constexpr GUID kGameClass = {0x973a344e, 0x24bf, 0x4d0f, {0x84, 0x57, 0x56, 0xc5, 0x34, 0x89, 0x2b, 0x29}};

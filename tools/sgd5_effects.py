@@ -1,10 +1,10 @@
-"""Look up a stored effect/technique pass in the Xbox 1.0.2.1 shaders.rpf.
+"""Look up a stored effect/technique pass in the Xbox 1.0.2.1 shaders.arc.
 
-python -I tools/sgd5_effects.py PATH/TO/shaders.rpf
-python -I tools/sgd5_effects.py PATH/TO/shaders.rpf --list-effects
-python -I tools/sgd5_effects.py PATH/TO/shaders.rpf --effect NAME
-python -I tools/sgd5_effects.py PATH/TO/shaders.rpf --effect NAME --technique NAME
-python -I tools/sgd5_effects.py PATH/TO/shaders.rpf --shader-hash HEX --technique NAME
+python -I tools/sgd5_effects.py PATH/TO/shaders.arc
+python -I tools/sgd5_effects.py PATH/TO/shaders.arc --list-effects
+python -I tools/sgd5_effects.py PATH/TO/shaders.arc --effect NAME
+python -I tools/sgd5_effects.py PATH/TO/shaders.arc --effect NAME --technique NAME
+python -I tools/sgd5_effects.py PATH/TO/shaders.arc --shader-hash HEX --technique NAME
 
 The default JSON contains only aggregate counts. A named query also returns
 the database, group, ordinal and archive offsets of the selected programs.
@@ -12,7 +12,7 @@ Group 0 contains vertex and mesh programs, 1 pixel, 2 geometry and 5 compute.
 Groups 3 and 4 are empty in this build. All returned offsets are absolute.
 Use carve_offset to join to shader_carve's index.json by offset. Repeated
 effect or technique names return every match with its offset and row index.
---shader-hash accepts the Materials[].Shader hex value from an rpf9dump model manifest.
+--shader-hash accepts the Materials[].Shader hex value from an arc9dump model manifest.
 This reads plain metadata in place. Runtime selection of a technique is unknown.
 Usage: `python -I tools/sgd5_effects.py --help` lists the options.
 """
@@ -246,7 +246,7 @@ def main(argv=None):
     query = parser.add_mutually_exclusive_group()
     query.add_argument("--list-effects", action="store_true", help="list effect names and archive offsets locally")
     query.add_argument("--effect", help="exact effect name, or list its techniques when --technique is omitted")
-    query.add_argument("--shader-hash", metavar="HEX", help="hexadecimal Materials[].Shader value from rpf9dump")
+    query.add_argument("--shader-hash", metavar="HEX", help="hexadecimal Materials[].Shader value from arc9dump")
     parser.add_argument("--technique", help="exact technique name from that effect")
     args = parser.parse_args(argv)
     shader_hash = None

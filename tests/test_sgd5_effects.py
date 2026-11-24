@@ -88,7 +88,7 @@ class EffectsTest(unittest.TestCase):
             effect("Bulb"), effect("Dark"),
         ])
         with tempfile.TemporaryDirectory() as folder, patch.object(sgd5_effects, "DATABASES", [layout]):
-            archive = Path(folder) / "mock.rpf"
+            archive = Path(folder) / "mock.arc"
             archive.write_bytes(data)
 
             def query(*args):
@@ -238,9 +238,9 @@ class EffectsTest(unittest.TestCase):
             with self.subTest(cut=cut), self.assertRaises(ValueError):
                 sgd5_effects.read_database(io.BytesIO(data[:cut]), layout)
 
-    @unittest.skipUnless(os.environ.get("LEONIDA_GAME_DIR"), "set LEONIDA_GAME_DIR to check package counts")
+    @unittest.skipUnless(os.environ.get("PALMETTO_GAME_DIR"), "set PALMETTO_GAME_DIR to check package counts")
     def test_xbox_package_counts(self):
-        archive = Path(os.environ["LEONIDA_GAME_DIR"]) / "shaders.rpf"
+        archive = Path(os.environ["PALMETTO_GAME_DIR"]) / "shaders.arc"
         fields = ("effects", "named_effects", "techniques", "passes")
         with archive.open("rb") as source:
             counts = []

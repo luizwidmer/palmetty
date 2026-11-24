@@ -56,35 +56,35 @@ const InputFormat* measured_input_format(std::uint32_t console_word) {
 }
 
 bool resolve_native_stage(std::span<const std::uint8_t> bytecode, const char* stage,
-                          const leonida::ShaderLibrary& library,
-                          const std::function<bool(const leonida::ShaderEntry&)>& fits, NativeStage* out,
+                          const palmetto::ShaderLibrary& library,
+                          const std::function<bool(const palmetto::ShaderEntry&)>& fits, NativeStage* out,
                           std::string* why) {
     if (out) *out = NativeStage{};
     if (why) why->clear();
     if (!out || !stage || !*stage || bytecode.empty()) return false;
 
     const std::string stage_name(stage);
-    leonida::ComputeProgram program = leonida::compute_program(bytecode);
-    if (program.kind == leonida::ComputeProgram::Kind::fssm) return false;  // the FSSM/DXBC path owns those bytes
+    palmetto::ComputeProgram program = palmetto::compute_program(bytecode);
+    if (program.kind == palmetto::ComputeProgram::Kind::fssm) return false;  // the FSSM/DXBC path owns those bytes
     bool raw_key = false;
-    if (program.kind == leonida::ComputeProgram::Kind::none) {
+    if (program.kind == palmetto::ComputeProgram::Kind::none) {
         // Not a program compute_program() recognises. Its identity is still the SHA-256 of the bytes as passed - the
         // key the library's graphics programs were published under (docs/pipeline_program_source.md), which is the
         // same value whether or not the program carries the 36-byte FSPX prologue. Look that key up before calling
         // the bytes unreadable: a miss means this path has nothing to do with them.
-        const std::string raw_hash = leonida::sha256_hex(bytecode);
+        const std::string raw_hash = palmetto::sha256_hex(bytecode);
         if (library.fspx_candidates(stage_name, raw_hash).empty()) return false;
-        program.kind = leonida::ComputeProgram::Kind::fspx;
+        program.kind = palmetto::ComputeProgram::Kind::fspx;
         program.bytes.assign(bytecode.begin(), bytecode.end());
         program.state.clear();
         raw_key = true;
     }
 
     bool ambiguous = false;
-    const std::vector<const leonida::ShaderEntry*> candidates =
+    const std::vector<const palmetto::ShaderEntry*> candidates =
         library.program_candidates(stage_name, program, &ambiguous);
-    const leonida::ShaderEntry* entry = pick_entry(candidates, fits);
-    const std::string hash = leonida::sha256_hex(program.bytes);
+    const palmetto::ShaderEntry* entry = pick_entry(candidates, fits);
+    const std::string hash = palmetto::sha256_hex(program.bytes);
     out->program = std::move(program);
     out->entry = entry;
     out->raw_key = raw_key;

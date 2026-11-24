@@ -55,7 +55,7 @@
 #include <utility>
 #include <vector>
 
-namespace leonida {
+namespace palmetto {
 
 // What the resolver knows about a resource. image == VK_NULL_HANDLE means a buffer in the shared GPU address
 // space: its transitions become global memory barriers.
@@ -820,7 +820,7 @@ enum class ReplayResult {
 // A submission was refused because a binding did not resolve to a resource the replay layer knows. The whole list is
 // dropped (d3d12_com.cpp, "nothing was submitted"), so which check refused and which id it could not resolve is what
 // a boot has to report: the id is the D3D12 object pointer (pipeline) or the console VA (buffer) the command named.
-// The first few per site print, then a count; LEONIDA_REPLAY_MISS=0 silences them. Diagnostic only: no call changes.
+// The first few per site print, then a count; PALMETTO_REPLAY_MISS=0 silences them. Diagnostic only: no call changes.
 inline ReplayResult unresolved_at(const char* site, std::uint64_t id = 0, std::uint64_t extra = 0) {
     struct Note {
         const char* site;
@@ -830,7 +830,7 @@ inline ReplayResult unresolved_at(const char* site, std::uint64_t id = 0, std::u
     static unsigned sites = 0;
     static std::mutex mutex;
     static const bool enabled = [] {
-        const char* value = std::getenv("LEONIDA_REPLAY_MISS");
+        const char* value = std::getenv("PALMETTO_REPLAY_MISS");
         return !value || value[0] == '\0' || (value[0] != '0' && value[0] != 'n');
     }();
     if (enabled) {
@@ -2303,13 +2303,13 @@ ReplayResult prepare_draw(const Draw& draw, Resolve&& resolve, const ReplayFunct
 
     // Bounded diagnostic (docs/page_content.md): what the first draws render into, so a frame that stays black can be
     // told apart from a draw that writes the presented resource. Ids, formats, extents and counts only. The one-shot
-    // readback can be armed at a later draw (LEONIDA_READBACK_AT_DRAW) so a long boot can measure the frame after the
+    // readback can be armed at a later draw (PALMETTO_READBACK_AT_DRAW) so a long boot can measure the frame after the
     // title has been running, not only its first frame.
     {
         static std::atomic<unsigned> logged{0};
         static std::atomic<unsigned long long> draws_seen{0};
         static const unsigned long long readback_at = [] {
-            const char* value = std::getenv("LEONIDA_READBACK_AT_DRAW");
+            const char* value = std::getenv("PALMETTO_READBACK_AT_DRAW");
             return value && *value ? std::strtoull(value, nullptr, 0) : 0ull;
         }();
         const unsigned long long seen = draws_seen.fetch_add(1, std::memory_order_relaxed);
@@ -2338,7 +2338,7 @@ ReplayResult prepare_draw(const Draw& draw, Resolve&& resolve, const ReplayFunct
                          draw.indexed ? "indexed" : "vertices", draw.count, draw.instances, draw.first,
                          pipeline->has_pixel_stage ? "present" : "absent", pipeline->ps_images, pipeline->vs_loads);
         }
-        // Once (or at the draw LEONIDA_READBACK_AT_DRAW names): this draw's colour target is read back after its
+        // Once (or at the draw PALMETTO_READBACK_AT_DRAW names): this draw's colour target is read back after its
         // submission (docs/page_content.md), so the frame's own bytes can be compared with what the present blits.
         if (seen == readback_at && vk.capture_attachment && !p.colors.empty() && p.colors[0].id &&
             p.colors[0].binding.image) {
@@ -4489,4 +4489,4 @@ ReplayResult replay(const CommandList& list, VkCommandBuffer command_buffer, Res
     return ReplayResult::success;
 }
 
-} // namespace leonida
+} // namespace palmetto

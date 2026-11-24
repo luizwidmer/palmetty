@@ -3,7 +3,7 @@
     cargo build --release --locked --offline --manifest-path tools/world_atlas_native/Cargo.toml
     python -I tests/test_world_grid_atlas_native.py
 
-Set LEONIDA_WORLD_ATLAS_BENCHMARK=1 to also time a synthetic workload.
+Set PALMETTO_WORLD_ATLAS_BENCHMARK=1 to also time a synthetic workload.
 """
 
 import json
@@ -34,7 +34,7 @@ def images(tiles, cells, scale=1):
 
 
 def run(inputs, enabled):
-    with mock.patch.dict(os.environ, {"LEONIDA_WORLD_ATLAS_NATIVE": "1" if enabled else "0"}):
+    with mock.patch.dict(os.environ, {"PALMETTO_WORLD_ATLAS_NATIVE": "1" if enabled else "0"}):
         return json.dumps(atlas.match_mask(*inputs)).encode("utf-8")
 
 
@@ -102,7 +102,7 @@ class NativeTest(unittest.TestCase):
             if case % 5 == 0:
                 cells[1] = cells[0]
             order = atlas.text_order(slots)
-            with self.subTest(case=case), mock.patch.dict(os.environ, {"LEONIDA_WORLD_ATLAS_NATIVE": "1"}):
+            with self.subTest(case=case), mock.patch.dict(os.environ, {"PALMETTO_WORLD_ATLAS_NATIVE": "1"}):
                 self.assertEqual(accel.match(np, tiles, cells, order, atlas.CLEAR_MARGIN),
                                  reference(tiles, cells, order))
                 inputs = images(tiles, cells, scale=2 if case % 4 == 0 else 1)
@@ -114,7 +114,7 @@ class NativeTest(unittest.TestCase):
         cells = np.zeros((12, 3, 3), np.int32)
         cells[2, 0, 0] = 1
         self.assertEqual(run(images(tiles, cells), True), run(images(tiles, cells), False))
-        with mock.patch.dict(os.environ, {"LEONIDA_WORLD_ATLAS_NATIVE": "1"}):
+        with mock.patch.dict(os.environ, {"PALMETTO_WORLD_ATLAS_NATIVE": "1"}):
             order = atlas.text_order(len(cells))
             self.assertEqual(accel.match(np, tiles, cells, order, atlas.CLEAR_MARGIN), ({}, {0: 2}, [0.2]))
             cells[10] = cells[2]
@@ -131,7 +131,7 @@ class NativeTest(unittest.TestCase):
                     run(inputs, True)
                 self.assertEqual(str(fast.exception), str(slow.exception))
 
-    @unittest.skipUnless(os.environ.get("LEONIDA_WORLD_ATLAS_BENCHMARK") == "1", "opt-in benchmark")
+    @unittest.skipUnless(os.environ.get("PALMETTO_WORLD_ATLAS_BENCHMARK") == "1", "opt-in benchmark")
     def test_synthetic_benchmark(self):
         rng = np.random.default_rng(154)
         slots, count, size = 2112, 268, 32
@@ -140,7 +140,7 @@ class NativeTest(unittest.TestCase):
         tiles = cells[np.array(order)[np.sort(rng.choice(slots, count, replace=False))]].copy()
         tiles ^= rng.random(tiles.shape) < 0.02
         inputs = images(tiles, cells)
-        with mock.patch.dict(os.environ, {"LEONIDA_WORLD_ATLAS_NATIVE": "1"}):
+        with mock.patch.dict(os.environ, {"PALMETTO_WORLD_ATLAS_NATIVE": "1"}):
             for label, slow, fast in [
                 ("overlap + alignment", lambda: reference(tiles, cells, order),
                  lambda: accel.match(np, tiles, cells, order, atlas.CLEAR_MARGIN)),

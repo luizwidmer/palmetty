@@ -1,4 +1,4 @@
-using RpfPreview.Core;
+using ArcPreview.Core;
 
 internal readonly record struct ModelDecodeFailure(string Code, string Detail)
 {

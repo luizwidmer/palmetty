@@ -811,13 +811,13 @@ class CliTests(unittest.TestCase):
             # a page that starts with a 42 40 block is read from a directory too, not only from an archive
             self.assertEqual((totals["block_4240_led_pages"], totals["blocks_4240"]), (1, 1))
 
-            # A minimal RPF9-like file: data offset at +4, then zlib streams (one is not a mesh page).
-            rpf = os.path.join(tmp, "a.rpf")
+            # A minimal ARC9-like file: data offset at +4, then zlib streams (one is not a mesh page).
+            arc = os.path.join(tmp, "a.arc")
             body = b"".join(zlib.compress(p) for p in pages + [b"\x11" * 128])
-            with open(rpf, "wb") as fh:
+            with open(arc, "wb") as fh:
                 fh.write(b"9FPR" + struct.pack("<I", 16) + b"\0" * 8 + body)
-            out2 = os.path.join(tmp, "rpf.json")
-            r = self.run_tool(rpf, "--json", out2, "--quiet")
+            out2 = os.path.join(tmp, "arc.json")
+            r = self.run_tool(arc, "--json", out2, "--quiet")
             self.assertEqual(r.returncode, 0, r.stderr)
             with open(out2, encoding="utf-8") as fh:
                 self.assertEqual(json.load(fh)["totals"]["pages"], 3)
@@ -883,16 +883,16 @@ class CliTests(unittest.TestCase):
 
     def test_json_over_input_archive_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
-            rpf = os.path.join(tmp, "test.rpf")
+            arc = os.path.join(tmp, "test.arc")
             data = b"9FPR" + struct.pack("<I", 16) + b"\0" * 8 + zlib.compress(page(block(4)))
-            with open(rpf, "wb") as fh:
+            with open(arc, "wb") as fh:
                 fh.write(data)
-            alias = os.path.join(tmp, ".", "test.rpf")
-            r = self.run_tool(rpf, "--json", alias, "--quiet")
+            alias = os.path.join(tmp, ".", "test.arc")
+            r = self.run_tool(arc, "--json", alias, "--quiet")
             self.assertEqual(r.returncode, 2, r.stderr)
             self.assertIn("would overwrite the input", r.stderr)
             self.assertNotIn("Traceback", r.stderr)
-            with open(rpf, "rb") as fh:
+            with open(arc, "rb") as fh:
                 self.assertEqual(fh.read(), data)
 
     def test_json_over_input_file_is_refused(self):

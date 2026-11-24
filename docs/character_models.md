@@ -1,6 +1,6 @@
 # Character models and ped parts
 
-Measured from the pinned `e293917` export of `packs.rpf` (`tools/rpf9dump models`): **26,585
+Measured from the pinned `e293917` export of `packs.arc` (`tools/arc9dump models`): **26,585
 manifest rows**, **11,335 unique names**, **23,720 `.#dr` drawable rows** and **2,865 `.#ft`
 fragment rows**. One row is one LOD or variant, so these are row counts, not character counts.
 
@@ -59,7 +59,7 @@ sibling; compare distinct positions, not the manifest total.
 Two caveats that matter for any render:
 
 - **`body` is the shared player/cutscene body.** The only `lucia`-named full-body record in
-  `packs.rpf` is `cs_lucia_legacypedcs_fr1_000_fullbody_ws00_full`. Its LOD0 is **874 vertices /
+  `packs.arc` is `cs_lucia_legacypedcs_fr1_000_fullbody_ws00_full`. Its LOD0 is **874 vertices /
   908 triangles** (468 distinct positions); the 1,748 / 1,816 figure is LOD0 + LOD1 counted
   twice, and the 640-vertex row is LOD2. Its `FragName` is byte-identical to `cs_monalisa` and
   `cs_mandy`, so it is the shared player/cutscene body, not a unique high-detail mesh. Do not
@@ -95,7 +95,7 @@ component table.
 | `jacket` | 327 | `jacketbiker`, `jacketdenim`, `jacketblazer`, `jackettrack`, … |
 | `uppr` | 17 | 14 are `slod_uppr_*`; 3 are `char_bipedbounds_female_armor…_uppr_l/r.#ft` |
 | `lowr` | 21 | 17 are `slod_lowr_*`; 4 are `char_bipedbounds_female_armor…_lowr_l/r.#ft` |
-| `jbib` | 0 | the GTA V slot code is not a name token here |
+| `jbib` | 0 | the TARGET V slot code is not a name token here |
 | `hands` | 8 | the singular `hand_` appears in 35 names |
 | `feet` | 26 | bare feet plus creature variants |
 | `bikini` | 45 | `brabikini_*` and related |
@@ -151,13 +151,13 @@ the four maps on the same two shaders (`210FBC6A`, `8D69EDAB`); for the two exam
 | feet (`feet_fr1_000_*`) | `0xA54D9F8B51CA6034` — none | `0x752EA8A7A086558F` — none | `0x5091E86DE6196BC3` — `ttdb_peds_3_3`, 512×1024 BC7 | `0xD5C8D2A180326DE7` — none |
 
 Each material has ten slots; the other six bind `0x5D7A3A87CC19967D` on both shaders, with no
-exact pool hit. The [independent indexed-record check](https://github.com/ItsNotRexed/Leonida/pull/3256#pullrequestreview-6014627459)
+exact pool hit. The [independent indexed-record check](https://github.com/the original project/pull/3256#pullrequestreview-6014627459)
 found this same reference in all 176 material
 rows, including the 12 positive-control rows whose four named maps all resolve. An engine-supplied
 default is a hypothesis: the repeated unresolved reference alone does not establish its runtime use.
 
 **Shared static material references.** The hands and feet have bindings in common with body skin
-pieces in `pack/core_restofworld/core_restofworld.rpf`; these references do not establish runtime
+pieces in `pack/core_restofworld/core_restofworld.arc`; these references do not establish runtime
 sheet selection:
 
 - `bodynipplesgen_fr1_000_regular_ws00_full`, the female upper body, binds **the same four keys**
@@ -170,14 +170,14 @@ sheet selection:
   (`diffusetex` `0xBCE4D91DA23689C7`).
 
 The unresolved female-body albedo, specular and ORM references above also have no exact hit in
-these pools. The recorded search found none of these keys in another resource of `data.rpf`,
-`common.rpf`, `script.rpf`, `packs.rpf`,
-`anim.rpf`, `core_restofworld.rpf` or `core_restofworld001.rpf` (`story000.rpf` and
-`story000_restofworld.rpf` recover no entries with this reader). These are static lookup results;
+these pools. The recorded search found none of these keys in another resource of `data.arc`,
+`common.arc`, `script.arc`, `packs.arc`,
+`anim.arc`, `core_restofworld.arc` or `core_restofworld001.arc` (`story000.arc` and
+`story000_restofworld.arc` recover no entries with this reader). These are static lookup results;
 the source of skin colour and the runtime's sheet selection remain open.
 
 Across 162 indexed records (176 material rows, 56 distinct `hand_`/`feet_` drawable names), all
-176 rows carry the four named references. Of the 56 names in `packs.rpf`, 52 have no exact
+176 rows carry the four named references. Of the 56 names in `packs.arc`, 52 have no exact
 diffuse-key hit in the scanned pools; the four exceptions with all four maps resolved are
 `hand_fsk1_000_nude_cull`, `feet_fsk1_000_nude_cull` and the first-person hands
 `hand_mb1_000_nude_cull_fp` and `hand_mo1_000_nude_cull_fp`. The male hands and feet
@@ -207,15 +207,15 @@ parts have **no albedo**, so a preview must render them as clay rather than inve
 
 ## Bodies
 
-A geometry-first census — every `packs.rpf` drawable and fragment, all 50,802 `levels.rpf`
-fragments, 178,073 of 184,778 `levels.rpf` drawables (96.4%; the 6,705 above 3 MB were not
-decoded), all 4,195 `story000.rpf` drawables, and the `anim.rpf` rig dictionaries — found no
-Lucia or Mandy body. `story000.rpf` is mission map cells, not ped actors: its full read finds
+A geometry-first census — every `packs.arc` drawable and fragment, all 50,802 `levels.arc`
+fragments, 178,073 of 184,778 `levels.arc` drawables (96.4%; the 6,705 above 3 MB were not
+decoded), all 4,195 `story000.arc` drawables, and the `anim.arc` rig dictionaries — found no
+Lucia or Mandy body. `story000.arc` is mission map cells, not ped actors: its full read finds
 4,195 drawables, 177,811 meshes, **0 skeletons, 0 fragments and 0 body-like names**, 28.5 M
-vertices of unrigged 64 m cells. `anim.rpf`'s `LOD0_Body_Shapes_Female` is a rig program with no
+vertices of unrigged 64 m cells. `anim.arc`'s `LOD0_Body_Shapes_Female` is a rig program with no
 mesh.
 
-A raw RSC8 scan of **862,555** resources across all 13 indexed RPF9 archives (every `rageobj`
+A raw RSC8 scan of **862,555** resources across all 13 indexed ARC9 archives (every `rageobj`
 entry, unnamed pages and the >3 MiB band included; 25.6 GB compressed / 56.3 GB inflated) found
 2,631 ped-skeleton resources: 342 animal bounds, 2,212 `char_bipedbounds_*` fragments,
 4 mannequins and 73 anim clips. **0** combined a ped skeleton with the skin/flesh shader, and
@@ -223,7 +223,7 @@ entry, unnamed pages and the >3 MiB band included; 25.6 GB compressed / 56.3 GB 
 The unnamed-resource route therefore does not add a body.
 
 The only **nude** continuous human-skeleton meshes are a **generic female mannequin** in
-`levels.rpf`: `gmt_mannequin_proxy_f_01a` (15,488 vertices / 27,725 triangles, 95 bones,
+`levels.arc`: `gmt_mannequin_proxy_f_01a` (15,488 vertices / 27,725 triangles, 95 bones,
 1.72 m, A-pose) and `gmt_mannequin_f_01b` (the same body posed mid-stride). It has no Lucia or
 Mandy name or texture link, and its rig is a clothing form, not the 596-bone ped skeleton. 78 of
 95 bone names are shared, and all 71 weighted bones match; its pivots are a rigid 180° yaw plus a
@@ -231,7 +231,7 @@ Mandy name or texture link, and its rig is a clothing form, not the 596-bone ped
 the hand on the ped pivot. It has no skin albedo — only a flat tint swatch atlas — so it is an
 untextured base proxy for a reconstruction, not Lucia's body.
 
-A separate bare female mesh exists only as a **scene monster** in `packs.rpf`:
+A separate bare female mesh exists only as a **scene monster** in `packs.arc`:
 `sc_fast_demon_bodyuppergen_fr1_000_m_full` (10,048 v / 13,124 t) and
 `sc_fast_demon_bodylowergen_fr1_000_m_full` (3,717 v / 4,082 t), shader `0x210FBC6A`, with no
 garment parts. It is a monster asset, not a player or ped body. The `bodyupper`/`bodylower`
@@ -249,13 +249,13 @@ silhouette is geometry, not a painted-on atlas.
 ## Modular ped construction pipeline and body assembly
 
 RAGE 9 constructs human peds from modular streamed slots rather than monolithic rigged meshes.
-Spawning a character resolves a five-stage data graph across `packs.rpf`, `data.rpf`, `common.rpf`,
-`anim.rpf` and `data/ttdb/peds/*.ttpf`:
+Spawning a character resolves a five-stage data graph across `packs.arc`, `data.arc`, `common.arc`,
+`anim.arc` and `data/ttdb/peds/*.ttpf`:
 
-1. **Identity and archetype table.** `packs.rpf` archetype PSO (`00011d1ff000.pso`, root
+1. **Identity and archetype table.** `packs.arc` archetype PSO (`00011d1ff000.pso`, root
    `0xdd77771e`, 2,714 records, 384 B/record) holds each archetype's `joaat32` hash (`+0x08`) and
    voice/short name (`+0x174`).
-2. **Outfit slot resolution.** `packs.rpf` outfit-slot PSO (`00011cfbf000.pso`, root `0x890aca98`,
+2. **Outfit slot resolution.** `packs.arc` outfit-slot PSO (`00011cfbf000.pso`, root `0x890aca98`,
    2,713 archetypes -> 33,621 outfit hashes) maps each archetype to valid outfit slot hashes with a
    1:1 link to compiled `0DRP` appearance catalogues.
 3. **Compiled appearance catalogues (`0DRP`) and variation pools.** 2,709 resource-packed `0DRP`
@@ -267,7 +267,7 @@ Spawning a character resolves a five-stage data graph across `packs.rpf`, `data.
    [character_skeleton.md](character_skeleton.md#master-skeletons-and-standing-space)),
    `char_bipedbounds_*` collision rigs, 6,756 quantized blend-shape delta buffers, 449 ML Deformer
    weight models and 5,751 `smh` GPU strand grooms (20,046 LOD resources; hair drawables in
-   `packs.rpf` are 3-vertex / 1-triangle stubs).
+   `packs.arc` are 3-vertex / 1-triangle stubs).
 5. **GPU compute skinning, morphing and deferred/RT shading.** `ped_morphable_model_cs` ->
    `ped_standard_head_cs` (blendshapes, sticky lips, per-meshlet stretch/wrinkles) ->
    `ped_skinning_cs` -> `ped_skin_processing` / `ped_standard_skin_tattoo_bake` -> `bvh_skinning`
@@ -357,7 +357,7 @@ the material importer's supported texture-coordinate bindings.
 
 ### 3-tier LOD budgets and thresholds
 
-Modular ped drawables in `packs.rpf` stream three separate dictionary tiers per item name plus a
+Modular ped drawables in `packs.arc` stream three separate dictionary tiers per item name plus a
 fourth `slod_human` crowd proxy. Body skin, eyes, teeth, genitals, nipples and garments encode
 `rmcDrawable` `m_LodDist[4]` (`root + 0x70..0x7f`) as **`15.0 m` (LOD 0 -> 1), `30.0 m` (LOD 1 -> 2),
 `60.0 m` (LOD 2 -> 3/SLOD), `9998.0 m`**; heads and `slod_human` store `(9998.0, 9998.0, 9998.0,
@@ -383,48 +383,48 @@ typically span ~**35,000–55,000 t** at Tier 0 excluding GPU hair strands.
 ## What is not decoded
 
 - **Fragment children.** A raw child-array walk (`tools/fragment_children.py`) covers every fragment
-  of `packs.rpf` and `levels.rpf`. The fragment header's u16 at `+0x30` is the number of drawables;
+  of `packs.arc` and `levels.arc`. The fragment header's u16 at `+0x30` is the number of drawables;
   the records are 0x110 bytes apart, starting at the main drawable that `+0x18` points at, so
-  records 1 and up are the child drawables. All 2,865 `packs.rpf` fragments have a single drawable
+  records 1 and up are the child drawables. All 2,865 `packs.arc` fragments have a single drawable
   and the flat 25-vertex / 32-triangle bounds grid, with **no child arrays**. The four
   `gmt_mannequin*` fragments have no child arrays either; `ambient_femalebody` is a 596-bone
   skeleton plus the same grid, with no skin mesh. The path is alive on world fragments
   (`bus2_frag_hi`: 14 model structs, 11 children, a 650 KB `model_parts.glb`), so the negative is
   a property of the character files; those figures come from a different walk and were not
-  re-derived by this one. In `levels.rpf` the walk finds **50,802 fragments** (the exporter's
+  re-derived by this one. In `levels.arc` the walk finds **50,802 fragments** (the exporter's
   manifest counts 50,798): 50,068 have a single drawable and **734 have a child array**, 733 of
   one child and 1 of two, **735 child drawables** in all. Every declared child record passes the
   drawable-body test, and a scan of all other 16-byte offsets of those fragments' system pages
   finds 0 further drawables. 10,097 of the 50,802 have a null `+0x10`, `+0x20` or `+0x28`, and 6
-  have a main drawable that fails the embedded-drawable header test. For comparison `data.rpf` has
+  have a main drawable that fails the embedded-drawable header test. For comparison `data.arc` has
   1,758 fragments, all single-drawable. The other header counts are unrelated to children: the
   `+0x28` array of 0x50-byte part records (the u16 at `+0x34`) has 153,028 records over
-  `levels.rpf` (13,871 fragments with more than one) and 27,778 over `packs.rpf` (2,605). The gap
+  `levels.arc` (13,871 fragments with more than one) and 27,778 over `packs.arc` (2,605). The gap
   is closed: every fragment in both archives was walked, and the only ones with child drawables
-  are 734 of the `levels.rpf` ones.
-- **A ped-variation table.** `common.rpf` contains `CPedVariationBodyTypeManager`
+  are 734 of the `levels.arc` ones.
+- **A ped-variation table.** `common.arc` contains `CPedVariationBodyTypeManager`
   (`0x226000`) and `CPedComponentSetManager` (`0x228000`), but neither maps a component variation
   index to a drawable plus texture. The first is height and body-shape presets
   (`SCALE_PLAYER_STORY000_00` is 1.62 m); the second lists gameplay components. Slot selection
   from names is a heuristic, not the game's rule.
-- **Lucia's hair.** The `packs.rpf` manifest has three `player_story000_00` hair rows
+- **Lucia's hair.** The `packs.arc` manifest has three `player_story000_00` hair rows
   (`hairbob`, `hairpixie`, `hairponytail`), each **3 vertices / 1 triangle**; `hairbuzzcut`
   appears only in male `_mr1` rows. All 54 non-SLOD rows of those four styles are 3 v / 1 t.
-  Across `packs.rpf`, 219 of the 267 measurable hair rows are <=3 v / 1 t. The 48 larger rows
+  Across `packs.arc`, 219 of the 267 measurable hair rows are <=3 v / 1 t. The 48 larger rows
   are 29 accessories (`hairaccsband`, `hairaccsclip`, `hairaccessoriescuff`; up to 7,251 v), 10
   SLOD proxies (71-147 v), 3 fused `cs_wyman_head_mr1_cau_000_o_hair_alt0` rows (up to 13,529 v),
   3 `hairbun` and 1 `hairlob` unit-box stubs (24 v / 12 t), and 2 blowfly
   `cri_fly_blow_m_00_hair_00` rows (1,436 / 2,040 v); no stand-alone full-resolution female hair
-  mesh exists. `levels.rpf` and `story000.rpf` have zero character hair rows. A static Lucia
+  mesh exists. `levels.arc` and `story000.arc` have zero character hair rows. A static Lucia
   export is bald by design; a render needs a clearly labelled placeholder, not a missing decode.
-- **`levels.rpf`.** The full archive was name-enumerated: 1,116,073 streams, 98.32% inflated,
+- **`levels.arc`.** The full archive was name-enumerated: 1,116,073 streams, 98.32% inflated,
   235,814 named streams, 318,266 unique names. It contains no Lucia, Mandy, `player_story` or
   `ambient_female` drawable; the Lucia and Mandy hits are props (photos, frames, luggage, a
-  curtain). The only human-skeleton meshes in `levels.rpf` are the generic mannequin pair in
+  curtain). The only human-skeleton meshes in `levels.arc` are the generic mannequin pair in
   **Bodies**.
-- **Bind pose and skinning in static exports.** The static preview and `rpf9dump` GLBs do not apply
+- **Bind pose and skinning in static exports.** The static preview and `arc9dump` GLBs do not apply
   the 8-influence bone-palette skinning (preview GLBs carry 0 skins, 0 `JOINTS_0` and 0 `WEIGHTS_0`;
-  `rpf9dump` emits identity inverse-bind matrices). The real inverse bind matrices are at skeleton
+  `arc9dump` emits identity inverse-bind matrices). The real inverse bind matrices are at skeleton
   header `+0x30` (drawable `+0x18` points at the header) and agree with the default bone transforms;
   `tools/anim_glb.py`, `tools/skinned_glb.py` and `tools/ped_assemble.py` export glTF skins with
   those matrices (see [character_skeleton.md](character_skeleton.md#animated-gltf-export)).
@@ -432,12 +432,12 @@ typically span ~**35,000–55,000 t** at Tier 0 excluding GPU hair strands.
 ## Reproduce
 
 ```powershell
-rpf9dump models <packs.rpf> <outdir>
-python -I tools/fragment_children.py <package>\levels.rpf --jobs 12 --json <work>\levels_fragments.json
+arc9dump models <packs.arc> <outdir>
+python -I tools/fragment_children.py <package>\levels.arc --jobs 12 --json <work>\levels_fragments.json
 ```
 
 The second command prints the fragment and child-drawable totals quoted under "Fragment children"; it
-reads the archive in place (about 22 minutes for `levels.rpf` with 12 workers over a WSL mount of
+reads the archive in place (about 22 minutes for `levels.arc` with 12 workers over a WSL mount of
 the dump) and writes nothing else.
 
 The material rows are in the same manifest, one per shader of a record, each with the texture
@@ -454,12 +454,12 @@ for item in items:
 ```
 
 A key's size and format come from the pool that holds it: the `AssetKey`, `Width`, `Height`,
-`DxgiFormat` and `Mips` fields of the manifest `rpf9dump ttpf <pool.ttpf> <outdir>` writes.
+`DxgiFormat` and `Mips` fields of the manifest `arc9dump ttpf <pool.ttpf> <outdir>` writes.
 
-The [Hands and feet](#hands-and-feet) tables also need `core_restofworld.rpf` and the 57 pool
+The [Hands and feet](#hands-and-feet) tables also need `core_restofworld.arc` and the 57 pool
 catalogs (`AssetKey` in each pool's `manifest.json`).
 
-`rpf9dump ttpf` writes a pool's catalog to `<output root>\<pool basename>\manifest.json`, and pool
+`arc9dump ttpf` writes a pool's catalog to `<output root>\<pool basename>\manifest.json`, and pool
 basenames repeat: the 57 pools in [`game/xbox-1.0.2.1.json`](../game/xbox-1.0.2.1.json) have 51
 distinct basenames (`ttdb_maps` and `ttdb_terrain_image_based` twice, `ttdb_ui` and `ttdb_vfx` three
 times). With one output root for all of them, later pools overwrite earlier catalogs. Give each pool
@@ -467,9 +467,9 @@ its package-relative parent folder under `<outdir>\ttpf` as its output root:
 
 ```powershell
 $game = (Resolve-Path "<game root>").Path.TrimEnd("\")
-rpf9dump models "$game\pack\core_restofworld\core_restofworld.rpf" <outdir>
+arc9dump models "$game\pack\core_restofworld\core_restofworld.arc" <outdir>
 Get-Item "$game\data\ttdb", "$game\pack\*\data\ttdb" | Get-ChildItem -Recurse -File -Filter *.ttpf | ForEach-Object {
-    rpf9dump ttpf $_.FullName "<outdir>\ttpf\$($_.DirectoryName.Substring($game.Length + 1))"
+    arc9dump ttpf $_.FullName "<outdir>\ttpf\$($_.DirectoryName.Substring($game.Length + 1))"
 }
 ```
 

@@ -1,4 +1,4 @@
-"""Integration check for a built rpf9dump. Set RPF9DUMP_DLL to its Release DLL to run it."""
+"""Integration check for a built arc9dump. Set ARC9DUMP_DLL to its Release DLL to run it."""
 
 import json
 import os
@@ -21,7 +21,7 @@ def write_pool(pool):
 
 
 def export(pool, out):
-    return subprocess.run(["dotnet", os.environ["RPF9DUMP_DLL"], "ttpf", pool, out],
+    return subprocess.run(["dotnet", os.environ["ARC9DUMP_DLL"], "ttpf", pool, out],
                           capture_output=True, text=True)
 
 
@@ -29,7 +29,7 @@ def textures(folder):
     return json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["Textures"]
 
 
-@unittest.skipUnless(os.environ.get("RPF9DUMP_DLL"), "requires a built rpf9dump")
+@unittest.skipUnless(os.environ.get("ARC9DUMP_DLL"), "requires a built arc9dump")
 class TtpfExportResumeTest(unittest.TestCase):
     def test_manifest_preserves_volume_shape(self):
         with tempfile.TemporaryDirectory() as tmp:

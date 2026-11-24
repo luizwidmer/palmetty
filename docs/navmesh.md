@@ -1,23 +1,23 @@
-# Navmesh archive (`navmeshes.rpf`)
+# Navmesh archive (`navmeshes.arc`)
 
 **Status: decoded at container, header, schema and spatial-table level; stdlib decoder in `tools/navmesh_decode.py`.**
-All 90,295 carved streams in `navmeshes.rpf` are classified with **0 unclassified streams** into four top-level
+All 90,295 carved streams in `navmeshes.arc` are classified with **0 unclassified streams** into four top-level
 resource classes (`0DRP` cover-point resources, `0x00010015` navmesh tiles, Band-3 `grid` sparse-table resources and
 `PSIN` metadata containers) plus their single continuation streams. Every number below is aggregate metadata from a
-full read-only scan of one Xbox Series 1.0.2.1 package (`6,707,512,496` bytes). No payload, key, name or carved file
+full read-only scan of one target console 1.0.2.1 package (`6,707,512,496` bytes). No payload, key, name or carved file
 is in this document or the repository.
 
 ## Method
 
-- The package archive is **6,707,512,496 bytes**; its RPF9 data area starts at `0x780`, leaving a span of
+- The package archive is **6,707,512,496 bytes**; its ARC9 data area starts at `0x780`, leaving a span of
   `6,707,510,576` bytes.
 - Walked sequentially with the fixed zlib carver rule (`ZHDR = \x78[\x01\x5e\x9c\xda]`, advance by bytes actually
-  consumed). The encrypted RPF9 table of contents and encrypted sub-RPF headers were never touched.
+  consumed). The encrypted ARC9 table of contents and encrypted sub-ARC headers were never touched.
 - Stream totals match the carver threshold (`inflated >= 64` bytes) for exact parity with `tools/navmesh_index.py`.
   `tools/navmesh_decode.py` also accepts `< 64`-byte zlib streams strictly as continuations when a resource's block
   map declares a second stream, recovering **10** tiny continuations (`3` `0DRP`, `7` `0x00010015`) that the carver's
   64-byte cutoff skipped.
-- Full-archive `--deep` verification (`tools/navmesh_decode.py navmeshes.rpf --deep`) ran in 236 s on Windows x64
+- Full-archive `--deep` verification (`tools/navmesh_decode.py navmeshes.arc --deep`) ran in 236 s on Windows x64
   (Python 3.13, stdlib only) with **0 check failures** across all `64,729` `pgBase` resources (`9,603` `0DRP`,
   `27,644` `0x00010015` navmesh tiles, `27,482` Band-3 `grid` resources).
 
@@ -51,7 +51,7 @@ Every stream in the earlier 53,026 "other" bucket is now classified into continu
 | **Total** | **0 unclassified streams** | **90,295** | **6,540,238,392** | **20,551,068,624** | |
 
 The archive is strictly partitioned into three contiguous, non-overlapping offset bands separated by 29 encrypted
-sub-RPF header/TOC gaps (`5,947,550` bytes total) plus `117,745` non-zero bytes at EOF:
+sub-ARC header/TOC gaps (`5,947,550` bytes total) plus `117,745` non-zero bytes at EOF:
 
 | Band | Archive offset range | Contents |
 |---|---|---|
@@ -59,7 +59,7 @@ sub-RPF header/TOC gaps (`5,947,550` bytes total) plus `117,745` non-zero bytes 
 | **Band 2** (`0x00010015`) | `0x002ed87000` – `0x0174b93f8f` | All `27,644` navmesh tiles (`4,598` 1-stream, `23,046` 2-stream) + `11` `PSIN` (`10` regional + `1` non-grid) |
 | **Band 3** (`grid`) | `0x0174bbc000` – `0x018fcab8bf` | All `27,482` `grid` resources (`27,476` 1-stream, `6` 2-stream) + `11` `PSIN` (`10` identical regional pairs + `1` EOF v79) |
 
-Within Bands 2 and 3, static tiles are packed into 10 regional sub-RPF partitions (`2,448` unique tiles each, headed by
+Within Bands 2 and 3, static tiles are packed into 10 regional sub-ARC partitions (`2,448` unique tiles each, headed by
 10 byte-for-byte identical `PSIN` version-256 pairs), plus an overlay partition of `3,002` variant tiles (`940` unique
 sector IDs, subset of the base grid) and (in Band 2 only) a non-grid partition of `161` dynamic local-space navmeshes
 plus `1` whole-world coarse navmesh.
@@ -80,7 +80,7 @@ pointer base (`offset = u64_ptr - 0x50000000` when the upper 32 bits are zero an
 
 ## `0DRP` directory pages (`9,603` pages — `0x7a` cover-point resources)
 
-`0DRP` pages in `navmeshes.rpf` are **self-describing `0x7a` resources** (the same container format documented in
+`0DRP` pages in `navmeshes.arc` are **self-describing `0x7a` resources** (the same container format documented in
 [world.md](world.md) and [page_directory.md](page_directory.md)). Reconciling the full `9,603`-page corpus settles the
 fields previously marked "not decoded" (`+0x48` eight `u16` values, `+0x60` "key" and `+0x70` repeating records).
 
@@ -229,7 +229,7 @@ the first four fields of C's `struct tm` in their order. No month or year is sto
   placed at random with the same frequencies. Taking the first tile instead gives 99.95% against 99.95%, which says
   nothing, because almost every first tile is day 9.
 
-Method: `tools/navmesh_decode.py`'s own scan of `navmeshes.rpf`, with each tile's `u32@0xE8`, `u32@0xC8`, flags,
+Method: `tools/navmesh_decode.py`'s own scan of `navmeshes.arc`, with each tile's `u32@0xE8`, `u32@0xC8`, flags,
 counts and archive offset recorded per tile. No geometry was kept.
 
 The `+4` word of a polygon packs `(index start << 4) | count`; the runs tile the index pool in order
@@ -325,7 +325,7 @@ shares the identical 20-byte prefix `+0x00..+0x13` (`3,123,445 / 3,123,445`):
 | `+0x5A` | 6 | `u8[6]` | Trailing zero padding (`0` on `6,246,890 / 6,246,890`) |
 ### Polygon flags under the lane graph
 
-`tools/navmesh_nodes.py` puts the lane graph of `levels.rpf` ([world_lights_paths.md](world_lights_paths.md)) on
+`tools/navmesh_nodes.py` puts the lane graph of `levels.arc` ([world_lights_paths.md](world_lights_paths.md)) on
 the navmesh: for each node it takes the polygon of the node's tile that contains the node in plan view and is
 closest in height, and counts that polygon's flag bits. A polygon's height is the mean of its vertex heights, not
 the surface height under the node, so on a slope the two differ (the 3 m cutoff below absorbs that). For comparison
@@ -373,7 +373,7 @@ formula above is stated in the same file and is confirmed by the heights.
 
 ## Band-3 `grid` resources (`27,482` resources)
 
-The final 433 MiB of `navmeshes.rpf` holds `27,482` `pgBase` resources (`+6` continuations) paired **1-to-1** with all
+The final 433 MiB of `navmeshes.arc` holds `27,482` `pgBase` resources (`+6` continuations) paired **1-to-1** with all
 `27,482` static navmesh tiles (`24,480` unique sectors, **0 symmetric difference** against Band 2).
 
 | Offset | Size | Type | Verified meaning (`27,482 / 27,482`) |
@@ -408,7 +408,7 @@ counts.
 
 ## Remaining unknowns
 
-1. **RPF9 TOC and sub-RPF headers.** The outer TOC and the 29 internal sub-RPF boundary gaps are encrypted and were not
+1. **ARC9 TOC and sub-ARC headers.** The outer TOC and the 29 internal sub-ARC boundary gaps are encrypted and were not
    touched; asset paths and official resource type IDs require the TOC or executable.
 2. **`0DRP` `u16@0x4e` boundary tie-breaker.** On the `307` two-stream pages where `data_end <= len(stream0)` and
    `ceil(data_end / 4096) * 4096 == len(stream0)`, `93` store `pg` and `214` store `0`; what selects between them is
@@ -425,10 +425,10 @@ counts.
    (the key encoding and the inner-node word are decoded above), as is why the final `PSIN` (version `79`)
    terminates before `LSNS` ends.
 
-## Vehicle navmesh settings (`CVehiclePoints`, `common.rpf`)
+## Vehicle navmesh settings (`CVehiclePoints`, `common.arc`)
 
 The settings for navmeshes on vehicles that peds walk around on are outside this archive, in 32 `CVehiclePoints`
-XML documents in `common.rpf` (see [gamedata.md](gamedata.md)); the meshes themselves are stored here (below).
+XML documents in `common.arc` (see [gamedata.md](gamedata.md)); the meshes themselves are stored here (below).
 One document per vehicle; counts only, no names.
 
 | Field | Documents | Values |
@@ -486,7 +486,7 @@ only these documents set. Measured over all 161 on 1.0.2.1 with `tools/navmesh_c
 - **No name hash.** None of the 161 meshes (nor the whole-world coarse mesh) contains the `joaat` of any of
   the 31 model names, as written, lower-cased, or with `.yft` appended, at any byte offset. So a mesh is not tied
   to its model by a stored name hash. Where the link is is not measured; the encrypted table of contents is one
-  candidate (see [rpf.md](rpf.md)).
+  candidate (see [arc.md](arc.md)).
 
 Not measured (hypothesis): which mesh belongs to which model, and so which vehicles they are. 161 meshes for 31
 models means either several meshes per model (states or variants) or meshes for vehicles without a
@@ -494,25 +494,25 @@ models means either several meshes per model (states or variants) or meshes for 
 same grid, would fit 0.0625 being the default cell size when the override is 0 or absent (5 documents: 4 with 0,
 1 without the field).
 **Stored vs runtime-generated and vehicle classes (ASSET-332).** Cross-checking the 31 distinct `CVehiclePoints`
-models (and 55 `ModDefs/Item` part names) against `navmeshes.rpf`, `common.rpf` metadata, and other package
-archives resolves the earlier hypothesis: **vehicle navmeshes are pre-baked and stored in `navmeshes.rpf` Band 2**,
+models (and 55 `ModDefs/Item` part names) against `navmeshes.arc`, `common.arc` metadata, and other package
+archives resolves the earlier hypothesis: **vehicle navmeshes are pre-baked and stored in `navmeshes.arc` Band 2**,
 so the port does not need a runtime Recast navmesh generator for these vehicles. The `CVehiclePoints` Recast fields
 are authoring/build-time inputs to that partition:
 
-- **Stored in `navmeshes.rpf` Band 2 (`flags = 7` dynamic partition):** the non-grid `PSIN` container at
+- **Stored in `navmeshes.arc` Band 2 (`flags = 7` dynamic partition):** the non-grid `PSIN` container at
   `0x1749fe000` (`37,120` B, version `256`, `493` `LSNS` records) heading the `161` local-space dynamic navmeshes
   (`0x174a02010..0x174b91010`) contains the lowercase `joaat` hash of **25 of the 31** `CVehiclePoints` model names
   (100% of the 25 present in the `.yft` catalog) and **20 of the 55** `ModDefs/Item` part names. The remaining 6
   models appear in neither the `.yft` catalog, `CVehiclePerformanceMaps`, `CTrainConfigs`, nor `PSIN 0x1749fe000`.
-- **Absent from other archives:** scanning `packs.rpf`, `data.rpf`, `common.rpf`, and `story000.rpf` finds **0**
-  `0x00010015` navmesh streams outside `navmeshes.rpf`.
+- **Absent from other archives:** scanning `packs.arc`, `data.arc`, `common.arc`, and `story000.arc` finds **0**
+  `0x00010015` navmesh streams outside `navmeshes.arc`.
 - **Dynamic partition dimensions (`161` `flags = 7` meshes):** extents `dx` `1.31..63.0` m, `dy` `2.94..69.38` m,
   `dz` `0.0..13.2` m (`max(dx, dy)`: `81` `<= 10` m, `67` `10..25` m, `11` `25..60` m, `2` `> 60` m); `4..1,058`
   vertices, `1..631` polygons, `2..1,694` special links, and `0` `+0xB8` volume records on all `161`.
 - **Vehicle class breakdown of the 31 `CVehiclePoints` models** (via `CVehiclePerformanceMaps` and `CTrainConfigs`
-  in `common.rpf`):
+  in `common.arc`):
 
-| Class (`common.rpf` metadata) | `CVehiclePoints` models | Matched in `PSIN 0x1749fe000` | Broader `common.rpf` set in `PSIN 0x1749fe000` |
+| Class (`common.arc` metadata) | `CVehiclePoints` models | Matched in `PSIN 0x1749fe000` | Broader `common.arc` set in `PSIN 0x1749fe000` |
 |---|---:|---:|---:|
 | Watercraft (`CVehiclePerformanceMaps` Doc 1, `buoyancyOffsetZ != 0`) | 20 | 20 / 20 | 31 / 34 |
 | Ground/land (`CVehiclePerformanceMaps` Doc 0, `takeOffSpeed == 0`) | 4 | 4 / 4 | 12 / 251 |
@@ -607,18 +607,18 @@ are authoring/build-time inputs to that partition:
   have at least one undefined ring. These counts describe polygon geometry only.
 
 - `tools/navmesh_nodes.py` (stdlib-only) counts the polygon flag bits under the lane-graph nodes
-  ([above](#polygon-flags-under-the-lane-graph)). It reads `navmeshes.rpf` and `levels.rpf` and writes counts only.
+  ([above](#polygon-flags-under-the-lane-graph)). It reads `navmeshes.arc` and `levels.arc` and writes counts only.
   An `--out` this run cannot write (a folder that cannot be created or written, a read-only existing summary, or
   one of the two archives) is one `ERROR` line and exit 2 before either archive is read.
 
 ```powershell
-python -I tools/navmesh_decode.py <package>\navmeshes.rpf --out <temp>/navmesh-decode.json --csv <temp>/navmesh-decode.csv
-python -I tools/navmesh_decode.py <package>\navmeshes.rpf --deep --out <temp>/navmesh-decode-deep.json
+python -I tools/navmesh_decode.py <package>\navmeshes.arc --out <temp>/navmesh-decode.json --csv <temp>/navmesh-decode.csv
+python -I tools/navmesh_decode.py <package>\navmeshes.arc --deep --out <temp>/navmesh-decode-deep.json
 python -I tools/navmesh_decode.py <carve-dir> --out <temp>/carved-decode.json
-python -I tools/navmesh_links.py <package>\navmeshes.rpf --out <temp>/navmesh-links.json
+python -I tools/navmesh_links.py <package>\navmeshes.arc --out <temp>/navmesh-links.json
 python -I -W error::ResourceWarning tests/test_navmesh_decode.py -v
 python -I tests/test_navmesh_links.py -v
-python -I tools/navmesh_nodes.py <package>\navmeshes.rpf <package>\levels.rpf --jobs 8 --out <temp>/navmesh-nodes.json
+python -I tools/navmesh_nodes.py <package>\navmeshes.arc <package>\levels.arc --jobs 8 --out <temp>/navmesh-nodes.json
 python -I -W error::ResourceWarning tests/test_navmesh_decode.py -v
 python -I tests/test_navmesh_nodes.py
 python -I tests/test_navmesh_index.py
@@ -626,7 +626,7 @@ python -I tests/test_navmesh_index.py
 
 For both tools, `--start` must be 0 or more and `--limit` at least 1; anything else is refused with exit code 2 before the scan.
 
-Validation on the full real archive (`navmeshes.rpf`, `6,707,512,496` bytes) with `--deep`: `90,295` carver streams +
+Validation on the full real archive (`navmeshes.arc`, `6,707,512,496` bytes) with `--deep`: `90,295` carver streams +
 `10` tiny continuations; `9,603` `0DRP` (`15,629,979` cover nodes), `27,644` `0x00010015` navmesh tiles (`138,041,746`
 vertices, `124,768,148` polygons, `2,337,904` quadtree nodes), `27,482` `grid` resources (`53,835,068` entries, `0`
 sector mismatches, `keys_octree` and `inner_payload_ff00` pass on all), `22` `PSIN` (`21` complete), **0 check
@@ -640,7 +640,7 @@ this repository.
 
 ## Inspect one tile locally
 
-Run `python -I tools/navmesh_tile_obj.py navmeshes.rpf --tile 0 --out <private-folder>/tile.obj`
+Run `python -I tools/navmesh_tile_obj.py navmeshes.arc --tile 0 --out <private-folder>/tile.obj`
 with a zero-based tile ordinal. The reader walks complete navmesh resources in archive order and stops at the
 selection. Dynamic tiles count toward the ordinal and lack the static world-space placement required for export.
 

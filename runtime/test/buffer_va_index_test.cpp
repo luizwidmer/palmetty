@@ -17,7 +17,7 @@
 #include <unordered_map>
 #include <vector>
 
-using leonida::BufferVaIndex;
+using palmetto::BufferVaIndex;
 using Index = BufferVaIndex<std::uintptr_t>;
 
 // Single-threaded test: arm only around insert(), after constructing the index and its existing ranges.
@@ -56,19 +56,19 @@ std::uintptr_t at(const Index& index, std::uint64_t va, std::uint64_t bytes = 1)
 // ConsoleVaMap (runtime/src/console_va_map.h): the title-VA -> arena-VA translation and the V# base rewrite behind
 // design B (docs/page_address_space.md). CPU only.
 void console_va_map_cases() {
-    leonida::ConsoleVaMap map;
+    palmetto::ConsoleVaMap map;
     constexpr std::uint64_t title = 0x25780b00000ull;  // a placed buffer's two-terabyte title VA
     constexpr std::uint64_t arena = 0x400000ull;       // the arena range that stands in for it
     constexpr std::uint64_t bytes = 0x100000ull;
-    check(map.add(title, bytes, arena, leonida::ConsoleVaKind::buffer), "a title range is added");
-    check(!map.add(title + 0x80000, 0x80000, arena, leonida::ConsoleVaKind::buffer),
+    check(map.add(title, bytes, arena, palmetto::ConsoleVaKind::buffer), "a title range is added");
+    check(!map.add(title + 0x80000, 0x80000, arena, palmetto::ConsoleVaKind::buffer),
           "an overlapping title range is refused");
     std::uint64_t rebased = 0;
-    check(map.rebase(title + 0x3df10, rebased, leonida::ConsoleVaKind::buffer) && rebased == arena + 0x3df10,
+    check(map.rebase(title + 0x3df10, rebased, palmetto::ConsoleVaKind::buffer) && rebased == arena + 0x3df10,
           "a VA inside the range rebases to the arena range");
-    check(!map.rebase(title - 1, rebased, leonida::ConsoleVaKind::buffer) && !map.rebase(title + bytes, rebased, leonida::ConsoleVaKind::buffer),
+    check(!map.rebase(title - 1, rebased, palmetto::ConsoleVaKind::buffer) && !map.rebase(title + bytes, rebased, palmetto::ConsoleVaKind::buffer),
           "a VA outside the range does not rebase");
-    check(!map.rebase(0, rebased, leonida::ConsoleVaKind::buffer), "VA 0 never rebases");
+    check(!map.rebase(0, rebased, palmetto::ConsoleVaKind::buffer), "VA 0 never rebases");
     // A V# the title wrote into its own heap: dword 0 = base bits 31:0, dword 1 = bits 47:32 below its format and
     // stride bits. Only the base changes; a descriptor that names an image key is untouched.
     std::uint32_t slots[8] = {};
@@ -87,13 +87,13 @@ void console_va_map_cases() {
     // A descriptor-heap range rebases table VAs through the same lookup.
     constexpr std::uint64_t heap_title = 0x25660000000ull;
     constexpr std::uint64_t heap_arena = 0x800000ull;
-    check(map.add(heap_title, 0x4000, heap_arena, leonida::ConsoleVaKind::descriptors),
+    check(map.add(heap_title, 0x4000, heap_arena, palmetto::ConsoleVaKind::descriptors),
           "a descriptor-heap range is added");
-    check(map.rebase(heap_title + 0x20, rebased, leonida::ConsoleVaKind::descriptors) && rebased == heap_arena + 0x20,
+    check(map.rebase(heap_title + 0x20, rebased, palmetto::ConsoleVaKind::descriptors) && rebased == heap_arena + 0x20,
           "a table VA in a descriptor-heap range rebases");
     check(map.size() == 2, "both ranges are registered");
     map.remove(title);
-    check(!map.rebase(named, rebased, leonida::ConsoleVaKind::buffer) && map.size() == 1,
+    check(!map.rebase(named, rebased, palmetto::ConsoleVaKind::buffer) && map.size() == 1,
           "a removed range no longer rebases");
     // Measured (docs/page_address_space.md): a console descriptor-heap range and a placed buffer's range may overlap in
     // the title's address space, so the site decides which one a VA means.
@@ -101,14 +101,14 @@ void console_va_map_cases() {
     constexpr std::uint64_t buffer2_arena = 0x900000ull;
     constexpr std::uint64_t heap2 = buffer2 - 0x100000ull;
     constexpr std::uint64_t heap2_arena = 0x980000ull;
-    check(map.add(buffer2, 0x100000, buffer2_arena, leonida::ConsoleVaKind::buffer),
+    check(map.add(buffer2, 0x100000, buffer2_arena, palmetto::ConsoleVaKind::buffer),
           "a second title buffer range is added");
-    check(map.add(heap2, 0x200000, heap2_arena, leonida::ConsoleVaKind::descriptors),
+    check(map.add(heap2, 0x200000, heap2_arena, palmetto::ConsoleVaKind::descriptors),
           "a descriptor-heap range may overlap a buffer range");
     const std::uint64_t both = buffer2 + 0x400;
-    check(map.rebase(both, rebased, leonida::ConsoleVaKind::buffer) && rebased == buffer2_arena + 0x400,
+    check(map.rebase(both, rebased, palmetto::ConsoleVaKind::buffer) && rebased == buffer2_arena + 0x400,
           "a site that means a buffer rebases to the buffer range");
-    check(map.rebase(both, rebased, leonida::ConsoleVaKind::descriptors) &&
+    check(map.rebase(both, rebased, palmetto::ConsoleVaKind::descriptors) &&
               rebased == heap2_arena + (both - heap2),
           "a site that means a table rebases to the descriptor-heap range");
     // Incomplete means "a title VA the title can name has no stand-in": the replay then refuses every draw.

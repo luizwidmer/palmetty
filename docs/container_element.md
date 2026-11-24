@@ -1,7 +1,7 @@
 # The null container element at the current stop
 
-**Status: measured on one machine, 2026-11-24**, against the 1.0.2.1 Xbox Series executable, one `--run` of the
-Vulkan backend with `LEONIDA_D3D12=vulkan` and the shader corpus. This page answers the tracker's O7: what should
+**Status: measured on one machine, 2026-11-24**, against the 1.0.2.1 target console executable, one `--run` of the
+Vulkan backend with `PALMETTO_D3D12=vulkan` and the shader corpus. This page answers the tracker's O7: what should
 populate the null element at `game+0xcc2861`, and why it is empty. Nothing here quotes executable bytes, game data,
 package paths or extracted tables: only RVAs, structure field offsets, register and stack values, counts, and the
 project's own wording.
@@ -76,7 +76,7 @@ Inside `0x186170`, for each of the `count` records, in order:
 
 Step 2 is the write that is missing its value: the factory returns 0, the method records that as failure, but the
 failure path still falls into step 3, and `0xCC2840` begins with `mov rdi, rcx; test rcx, rcx; je 0xCC2936` - its own
-null assert. `LEONIDA_SKIP_INT3` steps over the `int3` at `0xCC2936`, so the very next instruction,
+null assert. `PALMETTO_SKIP_INT3` steps over the `int3` at `0xCC2936`, so the very next instruction,
 `test byte ptr [rdi+0x10], 4` at `0xCC2861`, reads `0x10` and faults. So the title is not misreading an empty
 container as a valid object: it is calling the view registration with the *known-null* resource, i.e. this stop is a
 downstream null-assert, and the question is only why the factory returned null.
@@ -146,8 +146,8 @@ creation reaches the device. Nothing about unified memory or a GPU-written range
 One boot with the repo's own harness:
 
 ```
-LEONIDA_D3D12=vulkan LEONIDA_SHADERS=... LEONIDA_SKIP_INT3=1 LEONIDA_SEED_GLOBAL=75DF268:D8
-LEONIDA_POKE_LOG=5BC2A56,1862E3,1862E8,18631F
+PALMETTO_D3D12=vulkan PALMETTO_SHADERS=... PALMETTO_SKIP_INT3=1 PALMETTO_SEED_GLOBAL=75DF268:D8
+PALMETTO_POKE_LOG=5BC2A56,1862E3,1862E8,18631F
 ```
 
 Baseline and result, all three runs:
@@ -191,10 +191,10 @@ array at `+0x98`/`+0xA0`. Nothing on the measured stop reads it, so it should no
 
 ## 7. What was changed
 
-`runtime/shims/startup_trace.h` - the `LEONIDA_POKE_LOG` memory dump was extended from "four qwords at `rax` and at
+`runtime/shims/startup_trace.h` - the `PALMETTO_POKE_LOG` memory dump was extended from "four qwords at `rax` and at
 `rsi`" to a small table (`rax`/`rbx`/`rdx`/`r8`/`rdi` four qwords each, `rsi` twelve) because the container's fields
 live in the second half of a 0x60-byte object and the descriptor travels in `rdx`. The diagnostic stays behind
-`LEONIDA_POKE_LOG`, so an unset boot is unchanged; the baseline table in section 5 is the measurement that it is.
+`PALMETTO_POKE_LOG`, so an unset boot is unchanged; the baseline table in section 5 is the measurement that it is.
 Nothing else in the repository was touched.
 
 ## 8. The smallest next change

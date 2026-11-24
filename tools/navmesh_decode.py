@@ -1,4 +1,4 @@
-"""Decode the resource classes in a navmesh archive (``navmeshes.rpf``) without the encrypted TOC.
+"""Decode the resource classes in a navmesh archive (``navmeshes.arc``) without the encrypted TOC.
 
 The archive's data area is a run of plain zlib streams. Three resource classes start a stream there. All three
 begin with the same 16 bytes: eight zero bytes and a ``0x50000000``-based pointer to a block map whose u64 at +8
@@ -6,7 +6,7 @@ is the number of zlib streams the resource occupies (1 or 2 on the measured arch
 
 ``0DRP``
     A self-describing ``0x7a`` resource (``0DRP`` at +0x10, version 122): struct, enum and instance-block tables
-    as decoded for ``levels.rpf`` in ``docs/world.md``. In this archive the schemas are cover-point data, not
+    as decoded for ``levels.arc`` in ``docs/world.md``. In this archive the schemas are cover-point data, not
     navmesh geometry. The eight u16 words at +0x48 are the struct, enum and block counts, a 4 KiB page count
     (0 or ``ceil(data_end / 4096)``), and four zero words. +0x60 is the start of the first instance block, not a
     header field.
@@ -28,7 +28,7 @@ The tool reads headers, tables and counts. It writes aggregate metadata only: no
 It never touches the encrypted table of contents.
 
 Usage:
-    python -I navmesh_decode.py <archive.rpf|dir> [--out FILE] [--csv FILE]
+    python -I navmesh_decode.py <archive.arc|dir> [--out FILE] [--csv FILE]
                                 [--start N] [--limit BYTES] [--deep] [--quiet]
 
     --out     JSON summary (default: <input name>.navmesh-decode.json in the current directory)
@@ -785,10 +785,10 @@ def new_stats():
 
 
 def scan(path, start=None, limit=None, deep=False, rows=None):
-    """Decode every resource in an RPF9 archive or carved directory. Returns the summary dict."""
+    """Decode every resource in an ARC9 archive or carved directory. Returns the summary dict."""
     if os.path.isdir(path):
         return _scan_dir(path, deep, rows)
-    return _scan_rpf(path, start, limit, deep, rows)
+    return _scan_arc(path, start, limit, deep, rows)
 
 
 def _scan_dir(path, deep, rows):
@@ -832,17 +832,17 @@ def _scan_dir(path, deep, rows):
     return _summary(path, "directory", None, None, carver, classes, checks, stats, time.time() - t0)
 
 
-def _scan_rpf(path, start, limit, deep, rows):
+def _scan_arc(path, start, limit, deep, rows):
     t0 = time.time()
     stats = new_stats()
     classes, checks, carver = {}, {}, Counter()
     with open(path, "rb") as fh:
         size = os.fstat(fh.fileno()).st_size
         if size < 8:
-            raise ValueError("%s is %d bytes, too small for an RPF header" % (path, size))
+            raise ValueError("%s is %d bytes, too small for an ARC header" % (path, size))
         with mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
             if m[1:4] != b"FPR" or m[0:1] not in (b"7", b"8", b"9"):
-                raise ValueError("%s: not an RPF7/8/9 archive" % path)
+                raise ValueError("%s: not an ARC7/8/9 archive" % path)
             data_start = struct.unpack_from("<I", m, 4)[0]
             if start is None:
                 start = data_start
@@ -885,7 +885,7 @@ def _scan_rpf(path, start, limit, deep, rows):
             if last < end:
                 gap_zero, gap_unread = gap_split(m, last, end)
                 carver["zero_padding" if not gap_unread else "unread"] += gap_zero + gap_unread
-    return _summary(path, "rpf", start, end, carver, classes, checks, stats, time.time() - t0)
+    return _summary(path, "arc", start, end, carver, classes, checks, stats, time.time() - t0)
 
 
 def _account(m, carver, last, s, used, inflated, end):
@@ -1084,7 +1084,7 @@ def same_report_path(first, second):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("input", help="RPF9 archive (navmeshes.rpf) or directory of carved streams")
+    ap.add_argument("input", help="ARC9 archive (navmeshes.arc) or directory of carved streams")
     ap.add_argument("--out", help="JSON summary (default: <input name>.navmesh-decode.json)")
     ap.add_argument("--csv", help="optional CSV, one row per resource")
     ap.add_argument("--start", type=_offset, help="first byte to scan in an archive")

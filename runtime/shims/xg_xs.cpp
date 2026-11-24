@@ -12,24 +12,24 @@
 //     stack structure (2 sites), slot 8 with six arguments in a loop over subresources (1 site) and slot 10 with
 //     seven arguments (1 site). No site reads the return value of slots 2, 8 or 10.
 //
-// Measured at run time (docs/texture_layout.md; LEONIDA_XG_TRACE=1 counts every call, the E_NOTIMPL lines are
+// Measured at run time (docs/texture_layout.md; PALMETTO_XG_TRACE=1 counts every call, the E_NOTIMPL lines are
 // warn_once lines and are not a count): a 150 s boot reaches XGSuggestSwizzleMode 15 times, XGCreateTextureComputer 8
 // times and slot 8 8 times (slot 2 and slot 10 not at all), all from the title's placed-resource fill path
 // (game+0x193DE10 -> game+0x16F7100). Slot 8's measured arguments are (destination resource address, 0, subresource,
 // linear source for that subresource, bytes per row, subresource bytes); it is a CPU copy into the title's own pages,
-// not a D3D12 copy (the measured window has no copy commands).  With the family answering (LEONIDA_XG_LAYOUT=linear)
+// not a D3D12 copy (the measured window has no copy commands).  With the family answering (PALMETTO_XG_LAYOUT=linear)
 // the same window reaches 44 suggest calls, 24 computer creations, 2 slot-2 calls and 65 slot-8 copies writing
 // 34,044 B - so the refusal does gate this title-side upload, and the frame still does not change because the
 // runtime's placed-texture stand-in is an ordinary committed image that does not read the title's pages.
 //
 // The runtime has no model of the console's resource layout (runtime/src/gfx10_tiling.h covers two swizzle modes of
 // one 2D level, without mips or the layout structure slot 2 fills), so nothing here computes a console layout:
-// - Default (LEONIDA_XG_LAYOUT unset or "refuse"): both exports refuse with E_NOTIMPL.
+// - Default (PALMETTO_XG_LAYOUT unset or "refuse"): both exports refuse with E_NOTIMPL.
 //   XGSuggestSwizzleMode writes nothing, so the field keeps the 0 the caller put there; XGCreateTextureComputer still
 //   stores a computer in *out (the two callers that do not check would otherwise call through a null pointer, so this
 //   deliberately breaks COM's rule that *out is null on failure); every computer slot prints its index and caller
 //   once and returns E_NOTIMPL without writing its arguments.
-// - LEONIDA_XG_LAYOUT=linear: the honest linear answer for a backend whose textures are ordinary row-major committed
+// - PALMETTO_XG_LAYOUT=linear: the honest linear answer for a backend whose textures are ordinary row-major committed
 //   images. XGSuggestSwizzleMode returns S_OK and writes 0x100 - the value the title's own helper writes for a known
 //   texture whose mode byte is 0; XGCreateTextureComputer returns S_OK and a computer that copies slot 8's linear
 //   subresource into the linear destination at the offset the title's own source layout names (the destination
@@ -37,7 +37,7 @@
 //   structures) still refuse by name: the structures they fill are not modelled, and fabricating tiling is forbidden.
 //   The layout-cache caller does not check slot 2's HRESULT, so the S_OK create makes it consume an uninitialised
 //   record; that is why this mode is an opt-in measurement switch and the default keeps the cache path closed.
-// - LEONIDA_XG_TRACE=1 logs the first calls with their desc words and arguments, and a count line every 1024 calls,
+// - PALMETTO_XG_TRACE=1 logs the first calls with their desc words and arguments, and a count line every 1024 calls,
 //   in either mode.  The counters are also printed on the first 8 calls of each entry, so a boot killed at its
 //   timeout still shows how often the title reached the API.
 //
@@ -68,7 +68,7 @@ enum class Layout { kRefuse, kLinear };
 
 Layout read_layout() {
     char value[16] = {};
-    const DWORD n = GetEnvironmentVariableA("LEONIDA_XG_LAYOUT", value, sizeof(value));
+    const DWORD n = GetEnvironmentVariableA("PALMETTO_XG_LAYOUT", value, sizeof(value));
     return (n > 0 && _stricmp(value, "linear") == 0) ? Layout::kLinear : Layout::kRefuse;
 }
 
@@ -85,7 +85,7 @@ Layout layout() {
     return cached;
 }
 
-const bool kTrace = read_flag("LEONIDA_XG_TRACE");
+const bool kTrace = read_flag("PALMETTO_XG_TRACE");
 
 std::atomic<uint64_t> g_calls{0};
 std::atomic<uint64_t> g_suggest{0};
@@ -135,7 +135,7 @@ void note_call(std::atomic<uint64_t>& entry, const char* name) {
             if ((n & (n - 1)) == 0 || (n % 1024) == 0) print_counters(name);
         }
     } else if (n == 1) {
-        std::fprintf(stderr, "[rt] xg_xs trace: %s first call (set LEONIDA_XG_TRACE=1 for details)\n", name);
+        std::fprintf(stderr, "[rt] xg_xs trace: %s first call (set PALMETTO_XG_TRACE=1 for details)\n", name);
     }
 }
 

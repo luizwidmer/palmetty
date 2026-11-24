@@ -1,8 +1,8 @@
-"""runtime/test/shaders/build.py under the PerVertexKHR fallbacks (LEONIDA_BARY_FALLBACK=1, LEONIDA_F16_INTERP_FALLBACK=1).
+"""runtime/test/shaders/build.py under the PerVertexKHR fallbacks (PALMETTO_BARY_FALLBACK=1, PALMETTO_F16_INTERP_FALLBACK=1).
 
 The translator refuses a computed I/J pair (ps_ij_computed) without PerVertexKHR inputs, which both fallbacks take
 away. build.py used to treat that as a failed batch: it exited before publishing anything, so check.py then reported
-every test missing (0 of 147 on a Mac, where check.py needs LEONIDA_F16_INTERP_FALLBACK=1). check.py and
+every test missing (0 of 147 on a Mac, where check.py needs PALMETTO_F16_INTERP_FALLBACK=1). check.py and
 run_gpu_tests.py report ps_ij_computed as SKIP there; build.py now leaves it out and builds the rest.
 
 Standard library only; the translator is replaced by a stand-in that writes the index and modules and, like the real
@@ -25,7 +25,7 @@ from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(ROOT, "runtime", "test", "shaders", "build.py")
-FALLBACKS = ("LEONIDA_BARY_FALLBACK", "LEONIDA_F16_INTERP_FALLBACK")
+FALLBACKS = ("PALMETTO_BARY_FALLBACK", "PALMETTO_F16_INTERP_FALLBACK")
 
 
 def load_build():
@@ -93,7 +93,7 @@ class BuildUnderFallbackTest(unittest.TestCase):
 
     def test_the_whole_list_builds_under_a_fallback(self):
         # Before: "Translation did not produce validated SPIR-V for: ps_ij_computed", and an empty <out>/spirv.
-        status, printed = self.run_build([], {"LEONIDA_F16_INTERP_FALLBACK": "1"})
+        status, printed = self.run_build([], {"PALMETTO_F16_INTERP_FALLBACK": "1"})
         self.assertEqual(status, 0, printed)
         self.assertNotIn("ps_ij_computed", self.asked[0])
         published = {p.stem for p in (self.out / "spirv").glob("*.spv")}
@@ -101,7 +101,7 @@ class BuildUnderFallbackTest(unittest.TestCase):
         self.assertIn("ps_interp_f16_high", published)   # the f16 halves still translate under this fallback
 
     def test_without_a_fallback_ps_ij_computed_is_still_built(self):
-        status, printed = self.run_build(["cs_store", "ps_ij_computed"], {"LEONIDA_BARY_FALLBACK": "0"})
+        status, printed = self.run_build(["cs_store", "ps_ij_computed"], {"PALMETTO_BARY_FALLBACK": "0"})
         self.assertEqual(status, 0, printed)
         self.assertEqual(self.asked, [["cs_store", "ps_ij_computed"]])
         self.assertTrue((self.out / "spirv" / "ps_ij_computed.spv").is_file())
@@ -110,7 +110,7 @@ class BuildUnderFallbackTest(unittest.TestCase):
         for value, probe, want in (("1", False, True), ("0", True, False),
                                    ("", True, True), ("", False, False)):
             with self.subTest(value=value, probe=probe), \
-                    mock.patch.dict(os.environ, {"LEONIDA_BARY_FALLBACK": value}, clear=False):
+                    mock.patch.dict(os.environ, {"PALMETTO_BARY_FALLBACK": value}, clear=False):
                 proc = SimpleNamespace(stdout=json.dumps({"barycentric_fallback": probe}) + "\n")
                 with mock.patch.object(self.build.subprocess, "run", return_value=proc):
                     self.assertIs(self.build.barycentric_fallback(), want)

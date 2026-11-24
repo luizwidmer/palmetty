@@ -1,8 +1,8 @@
 {
- "title": "Xbox Series package",
+ "title": "target console package",
  "version": "1.0.2.1",
  "files": {
-  "Bink2Scarlett.dll": {
+  "Bink2Console.dll": {
    "size": 255488,
    "sha256": "9eaf045d004cd7d6a8382aaff0c6ea23a29fec4ef8bfacd726b54f5bc26fafd0"
   },
@@ -34,11 +34,11 @@
    "size": 786432,
    "sha256": "faff02f294a7e9149ce079dffe3dedbcabe99b1f180ab14222aa8689e00a75fa"
   },
-  "anim.rpf": {
+  "anim.arc": {
    "size": 4407626384,
    "sha256": "7f5c53162ab66a8915dfc95ddf22aad9055635b6ddd3cffc40f431e24ea1c189"
   },
-  "appdata0.rpf": {
+  "appdata0.arc": {
    "size": 8880,
    "sha256": "d9d4d2ddcd23e73a8862fbb5d5b53ca259e454f90319910d88f3a5c8da212535"
   },
@@ -46,11 +46,11 @@
    "size": 3394,
    "sha256": "662a05d05f8449b94b2ffc052f2a9ad2c090b3708d5a274fc9b2db0e14b03a34"
   },
-  "audio.rpf": {
+  "audio.arc": {
    "size": 28543454672,
    "sha256": "883581135f2fb0ba7ec5068da6f89363951400d4d3f9c0b99c06ac7eef24134a"
   },
-  "common.rpf": {
+  "common.arc": {
    "size": 6642192,
    "sha256": "31dc6aa5394dd8cd3c83b90c9661f37325f22851cc6d5d7150e11041c7618ced"
   },
@@ -58,7 +58,7 @@
    "size": 298992,
    "sha256": "554168b99726cbe982b542ec97c493f48483b20a4ea4e54e102ba3a0d098e75f"
   },
-  "data.rpf": {
+  "data.arc": {
    "size": 481544304,
    "sha256": "e5af629ef458bb7be55cae3dc890c69613c8028060ac765d54a4ccd73991640c"
   },
@@ -254,7 +254,7 @@
    "size": 13698,
    "sha256": "2eeb9b05047f83c8bc82fcee7646e7d675266f4545f940593a6b56e92358663d"
   },
-  "levels.rpf": {
+  "levels.arc": {
    "size": 76155065056,
    "sha256": "9d1b1bd70659a32dc6259fc890dbc3e167dd3f9253f41000a3c9aa7c17539c47"
   },
@@ -266,7 +266,7 @@
    "size": 8192,
    "sha256": "27735d6ca90ff4eb8f432e3d3e701fd85f75303f1adade2cdbc4bef165159a0a"
   },
-  "movies.rpf": {
+  "movies.arc": {
    "size": 8832481776,
    "sha256": "a0647c0325333dd42b25b00d85ee9b3915a55ce99127b97ef00662ef4866cba4"
   },
@@ -290,19 +290,19 @@
    "size": 22008,
    "sha256": "89cf5b07b98709277e8511d9a402ce72279e8df3ae24a8dd641ab0265c799a0c"
   },
-  "navmeshes.rpf": {
+  "navmeshes.arc": {
    "size": 6707512496,
    "sha256": "30f8d4ebc0fd1d9f786cd50627a7bd3bd537288707606a18815a6440da8e3109"
   },
-  "pack/core_bvh4/core_bvh4.rpf": {
+  "pack/core_bvh4/core_bvh4.arc": {
    "size": 8297921520,
    "sha256": "a316887568569127e4ebb0053de11b9cefa4305ce6199fb85b5acc62bfa2ff5a"
   },
-  "pack/core_licenses/core_licenses_data.rpf": {
+  "pack/core_licenses/core_licenses_data.arc": {
    "size": 13536,
    "sha256": "6ca2574aa699b4583f110c6b3e3ae605a6a0ca8c36d65769f76e3beb58e93751"
   },
-  "pack/core_restofworld/core_restofworld.rpf": {
+  "pack/core_restofworld/core_restofworld.arc": {
    "size": 1295760752,
    "sha256": "a28e53eee58e0b7541bee699ca0136d7a8402934984fe1d12d573905a24da5f0"
   },
@@ -326,7 +326,7 @@
    "size": 3129600,
    "sha256": "6434287056329e60a4ca7ae26fabf91dc3ccf3b738130033400fb88ab42da8cf"
   },
-  "pack/core_restofworld001/core_restofworld001.rpf": {
+  "pack/core_restofworld001/core_restofworld001.arc": {
    "size": 791984,
    "sha256": "6eb47c010bb6bf69f50d69675e50415d345468f3a1193fdf7ab4e54a4d7d6c56"
   },
@@ -342,11 +342,11 @@
    "size": 1427712,
    "sha256": "0354565963b8472bf2f606dc1a4089c14f45cb5ecd416984f5e4212009eb7e74"
   },
-  "pack/shared_minigame000/shared_minigame000.rpf": {
+  "pack/shared_minigame000/shared_minigame000.arc": {
    "size": 810581008,
    "sha256": "badd8f4b3a4e65bc492d2933d0c82239653467317c606c483e616979a5ec5967"
   },
-  "pack/shared_minigame000_bvh4/shared_minigame000_bvh4.rpf": {
+  "pack/shared_minigame000_bvh4/shared_minigame000_bvh4.arc": {
    "size": 61987040,
    "sha256": "9525a81d18b922ba5859643883d466f08442f779b7c92a7eaaefde3766292a96"
   },
@@ -362,23 +362,23 @@
    "size": 3357184,
    "sha256": "79612738f51faa724cb6d30ad5465419f3038d4b3498115ec1306b0ad7d71f1c"
   },
-  "pack/story000/story000.rpf": {
+  "pack/story000/story000.arc": {
    "size": 20022508672,
    "sha256": "4d7f87158a1be7e5e4f15ef195ddaa804be94d2ecaafaa9172150f7b6b8abf94"
   },
-  "pack/story000/story000_script.rpf": {
+  "pack/story000/story000_script.arc": {
    "size": 78023728,
    "sha256": "fb30232fd94ccfdb2b85bb8deae860b7c449348f2b4a8c38d9395de1ad00b8fb"
   },
-  "pack/story000_bvh4/story000_bvh4.rpf": {
+  "pack/story000_bvh4/story000_bvh4.arc": {
    "size": 5632,
    "sha256": "b9f86219f835c769ca86274f933ab35423af45dad33f130d5c5e4727450ffd24"
   },
-  "pack/story000_restofworld/story000_restofworld.rpf": {
+  "pack/story000_restofworld/story000_restofworld.arc": {
    "size": 198354992,
    "sha256": "f972251e4369d634419e33d2b2b6196f310e70af521dd0c9f00025d0c1c0e6ca"
   },
-  "packs.rpf": {
+  "packs.arc": {
    "size": 4798213264,
    "sha256": "ed6c55c60112704f7e551cfbb2446f7f069bfd7caa1c257bc427595cf7434651"
   },
@@ -386,15 +386,15 @@
    "size": 1152,
    "sha256": "1a91d1a8de2fa9bffafcfbdb0f4c1a8a02294647eec71385baa70b8d1e4a165e"
   },
-  "script.rpf": {
+  "script.arc": {
    "size": 4358960,
    "sha256": "c4d7e75f867c8527eee75135cd400e22f7c770c159c6bc2c3f80ec0f6e6a8dbb"
   },
-  "shaders.rpf": {
+  "shaders.arc": {
    "size": 411695600,
    "sha256": "0bc1634594e51ca8e7ef5f2bc6f5b32b081ce779ac094d686de08ecb75dc24a8"
   },
-  "textures.rpf": {
+  "textures.arc": {
    "size": 192585024,
    "sha256": "dc1957ec85d89b1b55cd1fdc5c3997f48d1e0bff9020ec2842120ab34e71c83e"
   },
@@ -435,5 +435,5 @@
    "sha256": "0fa110ecac0a5fac8294921132cc8322440bdf93e74e723eb63eae0143d58e58"
   }
  },
- "expected_exe": "game_scarlett_master.exe"
+ "expected_exe": "game.exe"
 }

@@ -4,7 +4,7 @@
 //   2) Hardware Ray Tracing / BVH (ID3D12Device5::GetRaytracingAccelerationStructurePrebuildInfo +
 //      ID3D12GraphicsCommandList4::BuildRaytracingAccelerationStructure BLAS + TLAS + RayQueryKHR
 //      hit vs. miss; clean SKIP on GPUs without VK_KHR_acceleration_structure / VK_KHR_ray_query).
-// Set LEONIDA_VK_VALIDATION=1 to run under VK_LAYER_KHRONOS_validation (Core + Synchronization Validation).
+// Set PALMETTO_VK_VALIDATION=1 to run under VK_LAYER_KHRONOS_validation (Core + Synchronization Validation).
 
 #include "../shims/d3d12_com.h"
 #include "vulkan_loader.h"
@@ -92,7 +92,7 @@ int main() {
 #pragma warning(push)
 #pragma warning(disable : 4996)
 #endif
-    const char* env_val = std::getenv("LEONIDA_VK_VALIDATION");
+    const char* env_val = std::getenv("PALMETTO_VK_VALIDATION");
 #ifdef _MSC_VER
 #pragma warning(pop)
 #endif
@@ -108,7 +108,7 @@ int main() {
         for (const auto& l : layers) {
             if (!std::strcmp(l.layerName, val_layer)) val_active = true;
         }
-        if (!val_active) return fail("LEONIDA_VK_VALIDATION is set but VK_LAYER_KHRONOS_validation is not installed");
+        if (!val_active) return fail("PALMETTO_VK_VALIDATION is set but VK_LAYER_KHRONOS_validation is not installed");
     }
 
     VkDebugUtilsMessengerCreateInfoEXT dbg{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
@@ -176,7 +176,7 @@ int main() {
     for (auto cand : physicals) {
         VkPhysicalDeviceProperties props{};
         get_props(cand, &props);
-        if (props.apiVersion < VK_API_VERSION_1_3 || !leonida::vulkan_device_wanted(props.deviceName)) continue;
+        if (props.apiVersion < VK_API_VERSION_1_3 || !palmetto::vulkan_device_wanted(props.deviceName)) continue;
         VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
         VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &f13};
         VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f12};
@@ -191,7 +191,7 @@ int main() {
         for (std::uint32_t i = 0; i < fcnt; ++i) {
             if (!(fams[i].queueFlags & VK_QUEUE_GRAPHICS_BIT)) continue;
             // the runtime's pick: the first usable device of the highest rank (native driver over Dozen, #915)
-            if (const int rank = leonida::vulkan_device_rank(static_cast<int>(props.deviceType), props.vendorID);
+            if (const int rank = palmetto::vulkan_device_rank(static_cast<int>(props.deviceType), props.vendorID);
                 rank > best_rank) {
                 best_rank = rank;
                 physical = cand;
@@ -203,9 +203,9 @@ int main() {
         }
     }
     if (!physical) {
-        const std::string filter = leonida::vulkan_device_filter();
+        const std::string filter = palmetto::vulkan_device_filter();
         if (filter.empty()) std::printf("SKIP: no Vulkan 1.3 GPU found\n");
-        else std::fprintf(stderr, "LEONIDA_VK_DEVICE=%s: no Vulkan 1.3 GPU matches\n", filter.c_str());
+        else std::fprintf(stderr, "PALMETTO_VK_DEVICE=%s: no Vulkan 1.3 GPU matches\n", filter.c_str());
         if (messenger && destroy_dbg) destroy_dbg(instance, messenger, nullptr);
         destroy_inst(instance, nullptr);
         if (!filter.empty()) return 1;  // a filter matching nothing fails, never skips
@@ -384,10 +384,10 @@ int main() {
         cl->ExecuteIndirect(cmd_sig, 2, arg_buf, argument_base, count_buf, count_base + sizeof(std::uint32_t));
         if (FAILED(cl->Close())) return fail("ExecuteIndirect COM record Close");
 
-#if defined(LEONIDA_TEST_VS_TRI_SPV) && defined(LEONIDA_TEST_FS_SOLID_SPV)
+#if defined(PALMETTO_TEST_VS_TRI_SPV) && defined(PALMETTO_TEST_FS_SOLID_SPV)
         if (chosen12.drawIndirectCount) {
             std::vector<std::uint32_t> vs_words, fs_words;
-            if (!read_spv(LEONIDA_TEST_VS_TRI_SPV, vs_words) || !read_spv(LEONIDA_TEST_FS_SOLID_SPV, fs_words))
+            if (!read_spv(PALMETTO_TEST_VS_TRI_SPV, vs_words) || !read_spv(PALMETTO_TEST_FS_SOLID_SPV, fs_words))
                 return fail("read vs_tri/fs_solid spv");
 
             constexpr UINT kW = 16, kH = 16;
@@ -500,12 +500,12 @@ int main() {
             cbai.commandBufferCount = 1;
             vkAllocateCommandBuffers(vk_dev, &cbai, &cb);
 
-            leonida::ReplayFunctions rf{};
+            palmetto::ReplayFunctions rf{};
             rf.draw_indirect_count = vkCmdDrawIndirectCount;
             auto run_indirect_count = [&](std::uint64_t count_offset, std::uint8_t exp_r, std::uint8_t exp_g,
                                           std::uint8_t exp_b) -> int {
-                leonida::CommandList ir;
-                ir.execute_indirect({leonida::IndirectKind::draw, sizeof(D3D12_DRAW_ARGUMENTS), 2u,
+                palmetto::CommandList ir;
+                ir.execute_indirect({palmetto::IndirectKind::draw, sizeof(D3D12_DRAW_ARGUMENTS), 2u,
                                      rt::d3d12::resource_id(arg_buf), 0, rt::d3d12::resource_id(count_buf),
                                      count_offset});
                 ir.close();
@@ -543,9 +543,9 @@ int main() {
                 vkCmdSetScissor(cb, 0, 1, &sc);
                 vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pso);
 
-                const auto resolver = [&](leonida::ResourceId id) -> const leonida::ResourceBinding* {
+                const auto resolver = [&](palmetto::ResourceId id) -> const palmetto::ResourceBinding* {
                     // Treat the two upload buffers as backing stores for slices that start after a prefix.
-                    static leonida::ResourceBinding arg_b{}, cnt_b{};
+                    static palmetto::ResourceBinding arg_b{}, cnt_b{};
                     arg_b.buffer = rt::d3d12::vulkan_buffer(arg_buf);
                     arg_b.buffer_offset = argument_base;
                     arg_b.size = buffer_size - argument_base;
@@ -556,8 +556,8 @@ int main() {
                     if (id == rt::d3d12::resource_id(count_buf)) return &cnt_b;
                     return nullptr;
                 };
-                if (leonida::replay(ir, cb, resolver, rf) != leonida::ReplayResult::success)
-                    return fail("leonida::replay(ExecuteIndirect CountBuffer)");
+                if (palmetto::replay(ir, cb, resolver, rf) != palmetto::ReplayResult::success)
+                    return fail("palmetto::replay(ExecuteIndirect CountBuffer)");
 
                 vkCmdEndRendering(cb);
 
@@ -895,7 +895,7 @@ int main() {
         cl->CopyBufferRegion(post_rb, 0, post_uav, 0, 3 * sizeof(UINT64));
         if (FAILED(cl->Close())) return fail("compact postbuild Close");
         queue->ExecuteCommandLists(1, lists);
-        if (rt::d3d12::last_execute_result(queue) != leonida::ReplayResult::success)
+        if (rt::d3d12::last_execute_result(queue) != palmetto::ReplayResult::success)
             return fail("ExecuteCommandLists(compact postbuild)");
         queue->Signal(copy_fence, 1);
         if (!wait_fence(copy_fence, 1)) return fail("wait_fence(compact postbuild)");
@@ -974,7 +974,7 @@ int main() {
         cl->ResourceBarrier(1, &uav_b);
         if (FAILED(cl->Close())) return fail("CLONE/COMPACT build Close");
         queue->ExecuteCommandLists(1, lists);
-        if (rt::d3d12::last_execute_result(queue) != leonida::ReplayResult::success)
+        if (rt::d3d12::last_execute_result(queue) != palmetto::ReplayResult::success)
             return fail("ExecuteCommandLists(CLONE/COMPACT)");
         queue->Signal(copy_fence, 2);
         if (!wait_fence(copy_fence, 2)) return fail("wait_fence(CLONE/COMPACT)");
@@ -985,9 +985,9 @@ int main() {
             rt::d3d12::vulkan_acceleration_structure(dev, tlas_compacted->GetGPUVirtualAddress());
         if (!tlas_cloned_vk || !tlas_compacted_vk) return fail("vulkan_acceleration_structure(cloned/compacted TLAS)");
 
-#if defined(LEONIDA_TEST_CS_RAYQUERY_SPV)
+#if defined(PALMETTO_TEST_CS_RAYQUERY_SPV)
         std::vector<std::uint32_t> rq_words;
-        if (!read_spv(LEONIDA_TEST_CS_RAYQUERY_SPV, rq_words)) return fail("read cs_rayquery.spv");
+        if (!read_spv(PALMETTO_TEST_CS_RAYQUERY_SPV, rq_words)) return fail("read cs_rayquery.spv");
 
         auto out_desc = make_buf_desc(64);
         ID3D12Resource* out_buf = nullptr;
@@ -1179,7 +1179,7 @@ int main() {
         // Negative KHR CopyRaytracingAccelerationStructure and EmitPostbuild rejections before submission.
         const auto expect_copy_refusal = [&](D3D12_GPU_VIRTUAL_ADDRESS dst_va, D3D12_GPU_VIRTUAL_ADDRESS src_va,
                                              D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE mode,
-                                             leonida::ReplayResult want, const char* what) -> bool {
+                                             palmetto::ReplayResult want, const char* what) -> bool {
             alloc->Reset();
             cl->Reset(alloc, nullptr);
             cl->CopyRaytracingAccelerationStructure(dst_va, src_va, mode);
@@ -1194,18 +1194,18 @@ int main() {
         };
         if (!expect_copy_refusal(blas_cloned->GetGPUVirtualAddress(), blas_cloned->GetGPUVirtualAddress(),
                                  D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_CLONE,
-                                 leonida::ReplayResult::invalid_copy, "KHR CLONE with src==dst must fail invalid_copy") ||
+                                 palmetto::ReplayResult::invalid_copy, "KHR CLONE with src==dst must fail invalid_copy") ||
             !expect_copy_refusal(blas_cloned->GetGPUVirtualAddress(), blas_cloned->GetGPUVirtualAddress(),
                                  D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_COMPACT,
-                                 leonida::ReplayResult::invalid_copy,
+                                 palmetto::ReplayResult::invalid_copy,
                                  "KHR COMPACT with src==dst must fail invalid_copy") ||
             !expect_copy_refusal(compact_scratch->GetGPUVirtualAddress(), blas_compact_src->GetGPUVirtualAddress(),
                                  D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_CLONE,
-                                 leonida::ReplayResult::unresolved_resource,
+                                 palmetto::ReplayResult::unresolved_resource,
                                  "KHR CLONE to non-AS dst must fail unresolved_resource") ||
             !expect_copy_refusal(blas_cloned->GetGPUVirtualAddress(), blas_compact_src->GetGPUVirtualAddress(),
                                  D3D12_RAYTRACING_ACCELERATION_STRUCTURE_COPY_MODE_SERIALIZE,
-                                 leonida::ReplayResult::unsupported, "KHR SERIALIZE mode must fail unsupported"))
+                                 palmetto::ReplayResult::unsupported, "KHR SERIALIZE mode must fail unsupported"))
             return 1;
 
         {
@@ -1217,7 +1217,7 @@ int main() {
             cl->EmitRaytracingAccelerationStructurePostbuildInfo(&short_pb, 2, emit_sources);
             if (FAILED(cl->Close())) return fail("short postbuild Close");
             queue->ExecuteCommandLists(1, lists);
-            if (rt::d3d12::last_execute_result(queue) != leonida::ReplayResult::invalid_copy)
+            if (rt::d3d12::last_execute_result(queue) != palmetto::ReplayResult::invalid_copy)
                 return fail("KHR COMPACTED_SIZE short destination buffer must fail invalid_copy");
         }
         std::printf("  [PASS] KHR copy (src==dst, non-AS, SERIALIZE) and short postbuild refused before submission\n");
@@ -1251,7 +1251,7 @@ int main() {
         cl->BuildRaytracingAccelerationStructure(&bad_build, 0, nullptr);
         if (FAILED(cl->Close())) return fail("null pointer build Close");
         queue->ExecuteCommandLists(1, lists);
-        if (rt::d3d12::last_execute_result(queue) != leonida::ReplayResult::invalid_copy)
+        if (rt::d3d12::last_execute_result(queue) != palmetto::ReplayResult::invalid_copy)
             return fail("null instance pointer must be refused before submission");
         std::printf("  [PASS] ARRAY_OF_POINTERS null entry refused before submission\n");
         bad_ptr_buf->Release();
@@ -1299,7 +1299,7 @@ int main() {
         cl->BuildRaytracingAccelerationStructure(&stale_build, 0, nullptr);
         if (FAILED(cl->Close())) return fail("stale placed pointer build Close");
         queue->ExecuteCommandLists(1, lists);
-        if (rt::d3d12::last_execute_result(queue) != leonida::ReplayResult::unsupported)
+        if (rt::d3d12::last_execute_result(queue) != palmetto::ReplayResult::unsupported)
             return fail("GPU-written placed pointer list must be refused as unsupported before submission");
         std::printf("  [PASS] ARRAY_OF_POINTERS GPU-written placed pointer list unsupported before submission\n");
         zero_ptr_buf->Release();

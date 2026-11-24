@@ -40,14 +40,14 @@ class FirstLookPathTests(unittest.TestCase):
                 "FIRST_LOOK_PACKAGE": str(game),
             }
             ps = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"]
-            # Stand-in for gta6rt: record the actual arguments in the normal dry-run report.
+            # Stand-in for palmetto: record the actual arguments in the normal dry-run report.
             subprocess.run([*ps, """$ErrorActionPreference = 'Stop'
-Add-Type -OutputAssembly gta6rt.exe -OutputType ConsoleApplication -TypeDefinition '
+Add-Type -OutputAssembly palmetto.exe -OutputType ConsoleApplication -TypeDefinition '
 public class Loader { public static void Main(string[] args) { System.Console.WriteLine(string.Join("\\n", args)); } }'
 """], cwd=tmp, env=env, check=True, timeout=30)
-            loader = repo / "runtime/build/Release/gta6rt.exe"
-            shutil.move(Path(tmp, "gta6rt.exe"), loader)
-            loader.with_name("gta6rt_tls_host.dll").touch()
+            loader = repo / "runtime/build/Release/palmetto.exe"
+            shutil.move(Path(tmp, "palmetto.exe"), loader)
+            loader.with_name("palmetto_tls_host.dll").touch()
             command = [*ps, "Set-Location -LiteralPath $env:FIRST_LOOK_PACKAGE; "
                             "& $env:FIRST_LOOK_SCRIPT -Exe 'fixture[1].exe'"]
             result = subprocess.run(command, cwd=tmp, env=env, capture_output=True, timeout=30)
@@ -68,10 +68,10 @@ public class Loader { public static void Main(string[] args) { System.Console.Wr
             older = (source_dir / "main.cpp").stat().st_mtime - 3600
             os.utime(loader, (older, older))
             (repo / "scripts/build_runtime.ps1").write_text(
-                'Copy-Item -LiteralPath "$PSScriptRoot/../runtime/build/Release/gta6rt.exe" '
-                '-Destination "$PSScriptRoot/../runtime/build/gta6rt.exe"\n'
-                'Copy-Item -LiteralPath "$PSScriptRoot/../runtime/build/Release/gta6rt_tls_host.dll" '
-                '-Destination "$PSScriptRoot/../runtime/build/gta6rt_tls_host.dll"\n'
+                'Copy-Item -LiteralPath "$PSScriptRoot/../runtime/build/Release/palmetto.exe" '
+                '-Destination "$PSScriptRoot/../runtime/build/palmetto.exe"\n'
+                'Copy-Item -LiteralPath "$PSScriptRoot/../runtime/build/Release/palmetto_tls_host.dll" '
+                '-Destination "$PSScriptRoot/../runtime/build/palmetto_tls_host.dll"\n'
                 'Set-Content -LiteralPath (Join-Path $PSScriptRoot "built.txt") -Value built\n',
                 encoding="utf-8", newline="\n",
             )

@@ -1,7 +1,7 @@
-# RBF0 resources in `data.rpf`
+# RBF0 resources in `data.arc`
 
 `RBF0` is RAGE's binary form of an XML data file. It is a single record stream with an inline descriptor table, not
-a section container. This note measures the 1,263 `RBF0` resources carved from `data.rpf` of the Xbox Series
+a section container. This note measures the 1,263 `RBF0` resources carved from `data.arc` of the target console
 1.0.2.1 package, using the fixed zlib walk from PR #90. It records format facts and aggregate counts only: no
 payload, carved stream, path list or string dump is committed here.
 
@@ -14,13 +14,13 @@ payload, carved stream, path list or string dump is committed here.
 | Is there a section directory? | **No.** No section count, offset table or size table exists. All 1,263 resources parse to their exact last byte; the only structure is the record sequence. |
 | Is there a name or hash table? | **No.** Schema names are inline UTF-8 with a u16 length. There is no hash table and no readable hash string. The 64-bit integers are mostly small codes; none is identified as a name hash. |
 | What do the streams carry? | UI framework and UI data schemas, movie-subtitle containers, and three tuning/config schemas. No animation, mesh or audio payload. |
-| Is it the same format as the `anim.rpf` rig blob? | **Yes, same container and grammar.** That blob is one `rage__crRigSetManager` resource; its 9 descriptors and 28,962 elements parse with the same rules. |
+| Is it the same format as the `anim.arc` rig blob? | **Yes, same container and grammar.** That blob is one `rage__crRigSetManager` resource; its 9 descriptors and 28,962 elements parse with the same rules. |
 | Can it be decoded to a tree? | **Yes.** `tools/rbf0_tree.py` decodes all 1,263 resources to element/value/text trees. Unknown descriptors and record types fail closed. |
-| Compression inside `RBF0`? | **None observed.** The only compression is the outer RPF9 zlib framing. |
+| Compression inside `RBF0`? | **None observed.** The only compression is the outer ARC9 zlib framing. |
 
 ## 1. Method and coverage
 
-The corrected `rpf9_carve.py` walks the 481,544,304-byte `data.rpf` data area and inflates 28,509 zlib streams:
+The corrected `arc9_carve.py` walks the 481,544,304-byte `data.arc` data area and inflates 28,509 zlib streams:
 423,279,355 stored bytes and 1,403,250,069 inflated bytes. Of those streams, **1,263 start with `RBF0`** and 96
 more are 64 KiB continuations of the 20 chunked resources, so 1,359 streams belong to `RBF0` resources.
 
@@ -54,7 +54,7 @@ the unit test builds only synthetic headers.
 | 64 KiB-1 MiB | 18 |
 | >= 1 MiB | 2 |
 
-A single RPF9 zlib stream in this package tops out at 65,536 inflated bytes. When a resource is larger, the
+A single ARC9 zlib stream in this package tops out at 65,536 inflated bytes. When a resource is larger, the
 archive stores another zlib stream whose first bytes continue the previous record, not a new `RBF0` magic or a
 continuation header. The split can fall inside any field: the 20 multi-chunk resources use 2, 3, 4, 8, 10, 17 and
 37 chunks, with 96 continuation streams in total. The record stream carries no length field and no self-size, so a decoder
@@ -104,13 +104,13 @@ Every record is a 1-byte descriptor index and a 1-byte type:
 The three u16 element words are `0, 0, attribute_count` in every stream. Across **475,461 elements**, word 0 and
 word 1 are always zero and word 2 is 0 (389,525), 1 (84,541) or 2 (1,395). The declared attribute count matches
 the number of leading value records after the open in **475,461 of 475,461** elements, with zero mismatches. This
-is the same rule the public `rage_engine_formats` RBF reader describes for the GTA V form; the measurements here
+is the same rule the public `rage_engine_formats` RBF reader describes for the TARGET V form; the measurements here
 are independent.
 
-One difference from the GTA V reader matters: this corpus **reuses a descriptor with more than one value type**.
-The GTA V reader rejects a record whose type differs from the descriptor's first type; this corpus does that in
+One difference from the TARGET V reader matters: this corpus **reuses a descriptor with more than one value type**.
+The TARGET V reader rejects a record whose type differs from the descriptor's first type; this corpus does that in
 **6,131 of 591,064 reused-descriptor records (1.0%), spread over 536 of the 1,263 resources**. The descriptor is a
-name index, not a type declaration, and the index tool does not enforce the GTA V rule.
+name index, not a type declaration, and the index tool does not enforce the TARGET V rule.
 
 ### Aggregate record counts
 
@@ -141,7 +141,7 @@ fields needs the schema, which the format does not carry.
 - **No hash table.** Descriptor names are literal. There are no 8- or 16-hex-digit strings in the corpus, and no
   hash field adjacent to a name.
 - **No nested compression.** No byte-blob value type exists and every record payload is consumed by the parser.
-- **No file name or path.** A resource does not store its own archive path; that would come from the RPF9 TOC.
+- **No file name or path.** A resource does not store its own archive path; that would come from the ARC9 TOC.
 
 ## 4. Readable and opaque
 
@@ -179,7 +179,7 @@ scan over all strings gives:
 | `fwui` | 26,783 | 155 | engine UI schema names |
 
 The counts for `nav`, `map`, `ipl`, `handling` and `meta` are substring matches in identifiers, not evidence of
-navigation, map, IPL or handling files. No `RBF0` stream in `data.rpf` carries archive paths, animation paths,
+navigation, map, IPL or handling files. No `RBF0` stream in `data.arc` carries archive paths, animation paths,
 bone names or XML text. There is no readable hash string; whether any integer value is a hash is not established.
 
 ## 5. Composition by root schema
@@ -201,16 +201,16 @@ schemas at the large end of the size range.
 The most frequent descriptor names are `type`, `Item`, `Name`, `Children`, `Path`, `LayoutParams`, `Style`,
 `Id` and `key`. These are schema vocabulary, not asset names.
 
-## 6. Cross-check with the `anim.rpf` rig blob
+## 6. Cross-check with the `anim.arc` rig blob
 
-`anim.rpf` ends in one large `RBF0` resource. The 21 zlib chunks (58,391 stored, 1,348,436 inflated) join to a
+`anim.arc` ends in one large `RBF0` resource. The 21 zlib chunks (58,391 stored, 1,348,436 inflated) join to a
 1,348,436-byte blob that parses to the exact last byte with the same grammar:
 
 ```
 52 42 46 30  fb ff 01 00  00 00 15 00  "rage__crRigSetManager" ...
 ```
 
-| Measure | `data.rpf` (1,263 resources) | `anim.rpf` tail (1 resource) |
+| Measure | `data.arc` (1,263 resources) | `anim.arc` tail (1 resource) |
 |---|---:|---:|
 | Inflated bytes | 14,476,545 | 1,348,436 |
 | Stored bytes | 2,040,469 | 58,391 |
@@ -237,18 +237,18 @@ one `RigSet`, whose 1,126 `Item` elements each carry one `key` string attribute 
 rig-to-skeleton link.
 
 So the container, prologue, record grammar and element header are shared. The difference is the root schema:
-`anim.rpf` carries a rig-set manager, while `data.rpf` carries UI and config schemas. No `data.rpf` resource has
-the rig-set root, an `anim/` string or a `SKEL_` string. The `data.rpf` RBF0s are not animation data.
+`anim.arc` carries a rig-set manager, while `data.arc` carries UI and config schemas. No `data.arc` resource has
+the rig-set root, an `anim/` string or a `SKEL_` string. The `data.arc` RBF0s are not animation data.
 
 ## 7. Relationship to PSIN and the model set
 
-- **PSIN.** `data.rpf` also contains 1,045 complete PSIN metadata records. PSIN is a different container with its
+- **PSIN.** `data.arc` also contains 1,045 complete PSIN metadata records. PSIN is a different container with its
   own section tags; an `RBF0` stream is not a PSIN section. The two classes are disjoint at stream start.
 - **Models.** The package's model recovery found 2,313 model entries. `RBF0` carries no mesh, vertex, index or
   texture payload: it has zero vector records and no binary blob value type, and every byte belongs to the record
   grammar. The two sets do not overlap in content.
-- **Animation.** See section 6: same format, different root schema. The `RBF0` in `anim.rpf` is the rig-set
-  manager; the `data.rpf` set is UI/config.
+- **Animation.** See section 6: same format, different root schema. The `RBF0` in `anim.arc` is the rig-set
+  manager; the `data.arc` set is UI/config.
 
 ## 8. What a future decoder needs
 
@@ -256,18 +256,18 @@ the rig-set root, an `anim/` string or a `SKEL_` string. The `data.rpf` RBF0s ar
    continuation starts mid-record. Stop when the root close consumes the buffer exactly, or at the next known
    signature. There is no length field to trust.
 2. **Parse the descriptor table and the type byte together.** A new descriptor is introduced when the index
-   equals the current descriptor count. Do not enforce the GTA V "type must match the declaration" rule; this
+   equals the current descriptor count. Do not enforce the TARGET V "type must match the declaration" rule; this
    corpus reuses names with different value types.
 3. **Select the value width from the prologue.** `FB FF 01 00` means 8-byte integers and floats; its absence means
    4-byte. Do not guess from the root schema.
 4. **Use the attribute count.** The third u16 of an element header is the number of leading value records that
    are attributes; the rest are children. The measured range is 0-2, and the rule holds for every element.
 5. **Build the element tree, then map to XML.** Text records attach to the open element. The public
-   `rage_engine_formats` RBF reader documents the same mapping for the GTA V form; the `data.rpf` corpus follows
+   `rage_engine_formats` RBF reader documents the same mapping for the TARGET V form; the `data.arc` corpus follows
    its record grammar with the wider scalar values.
 6. **Do not look for a section directory or a hash table.** There is none. Names are literal; integers are
    values. Mapping a value to a field requires a schema, not a hash lookup.
-7. **Keep the compression boundary explicit.** The RBF0 bytes are uncompressed after the outer RPF9 zlib inflate.
+7. **Keep the compression boundary explicit.** The RBF0 bytes are uncompressed after the outer ARC9 zlib inflate.
    There is no byte-blob value type and the parse consumes every byte, so there is no place for a nested frame.
 
 The chunk join, descriptor/type pairing, width selection, attribute count and tree build are implemented in
@@ -279,7 +279,7 @@ The chunk join, descriptor/type pairing, width selection, attribute count and tr
 joins the 64 KiB continuations, and writes one JSON file with one object per resource, plus optional per-resource
 generic XML files. It is stdlib-only and uses no schema file.
 
-The full `data.rpf` carve decodes **1,263 of 1,263 resources with status `ok`**, and the totals are identical to the
+The full `data.arc` carve decodes **1,263 of 1,263 resources with status `ok`**, and the totals are identical to the
 index counts in section 3: 475,461 elements, 254,935 text records, 85,924 string values, 160,490 value records,
 44,887 descriptors (698 distinct names) and maximum element depth 36. No unknown record type occurs in the corpus.
 
@@ -466,7 +466,7 @@ value the record cannot hold: an integer out of range for the layout, a float th
 an element with more attribute records than its attribute count. An element short of its attribute count with a
 value in its content is refused as an attribute after content, because that value would decode as an attribute.
 
-Measured on the same 1,263 `data.rpf` resources:
+Measured on the same 1,263 `data.arc` resources:
 
 | Result | Resources |
 |---|---:|
@@ -488,8 +488,8 @@ An export with no refusals exits 0.
 
 ```powershell
 # Index the archive: CSV or JSON, root/counts/strings; no payload is written
-python -I tools/rbf0_index.py <package>\data.rpf <work>\rbf0.json
-python -I tools/rbf0_index.py <package>\data.rpf <work>\rbf0.csv --quiet
+python -I tools/rbf0_index.py <package>\data.arc <work>\rbf0.json
+python -I tools/rbf0_index.py <package>\data.arc <work>\rbf0.csv --quiet
 
 # Index a directory of already-carved streams (offsets from leading hex file names)
 python -I tools/rbf0_index.py <work>\data-carve <work>\rbf0.json
@@ -517,7 +517,7 @@ To look at one resource in a hex editor, open the inflated and joined resource (
 the grammar in section 3, picks the 8- or 4-byte value width from the prologue, and stops where the root element
 closes. `tests/test_imhex_patterns.py` builds wide and narrow streams with every record type, checks them with
 `rbf0_index.parse_rbf0`, and when ImHex is installed (on `PATH`, in its default Windows folder, or named by
-`LEONIDA_IMHEX`) compares the pattern's output with the parser's.
+`PALMETTO_IMHEX`) compares the pattern's output with the parser's.
 
 `--start` must be 0 or more and `--limit` at least 1 (decimal or `0x` hex); an out-of-range value stops with a
 one-line error and exit code 2 before an index is written.

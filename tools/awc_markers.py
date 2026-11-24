@@ -1,6 +1,6 @@
 """Count the marker events (tag 0xBD) of AWC banks: layout checks, type hashes and counts, never audio or names.
 
-    python -I awc_markers.py <archive.rpf | bank.awc | dir of .awc> [--out FILE.json]
+    python -I awc_markers.py <archive.arc | bank.awc | dir of .awc> [--out FILE.json]
 
 A 0xBD tag is a headerless array of 16-byte events (docs/audio_config.md; the same records as
 rsc8_audio.decode_marker_records, which checks one tag, where this tool reports per type and per kind of bank):
@@ -11,8 +11,8 @@ rsc8_audio.decode_marker_records, which checks one tag, where this tool reports 
     +12  u32  flags
 
 An archive is walked for `ADAT` banks with rsc8_audio.parse_adat_at_file, the same header parser and the same bank
-set as rsc8_audio.scan_rpf, but each parsed bank is jumped over, so only the headers, the gaps between banks and the
-marker tags are read (under a minute for the 28.5 GB audio.rpf on an NVMe drive). A directory is scanned
+set as rsc8_audio.scan_arc, but each parsed bank is jumped over, so only the headers, the gaps between banks and the
+marker tags are read (under a minute for the 28.5 GB audio.arc on an NVMe drive). A directory is scanned
 recursively for *.awc. An unreadable bank or directory fails the scan without publishing partial counts.
 
 Banks are reported in two groups: `streamed_music` (the bank has a 0x48 descriptor) and `other`. A chunk is compared
@@ -199,7 +199,7 @@ def scan(src: str) -> dict:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Count AWC marker events (tag 0xBD); hashes and counts only.")
-    ap.add_argument("src", help="an RPF9 archive, an .awc bank, or a directory scanned recursively for *.awc")
+    ap.add_argument("src", help="an ARC9 archive, an .awc bank, or a directory scanned recursively for *.awc")
     ap.add_argument("--out", help="write the full report (every type hash) to this JSON file")
     a = ap.parse_args(argv)
     if not os.path.exists(a.src):

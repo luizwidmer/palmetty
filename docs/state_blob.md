@@ -159,7 +159,7 @@ slot-57 branch only and does not add a refusal path:
    rows) and replace the `fixed-function state stand-in documented_default_state()` gate text with the measured
    sentence.
 
-The patched shim compiles (`cl /Zs` with the GTA6RT flags). After the lead applies it and boots, the log's stand-in
+The patched shim compiles (`cl /Zs` with the PALMETTO flags). After the lead applies it and boots, the log's stand-in
 line becomes the measured container line plus `state.fixed_function`, and the boot numbers stay where this page's
 baseline is.
 
@@ -175,7 +175,7 @@ baseline is.
   family) and the mesh fixture the mesh family (464 B) - a deliberate update, because the decoder now proves the
   container where the mock previously sent a zeroed envelope-sized blob; the branch's E_NOTIMPL/E_INVALIDARG contract
   is unchanged. `unimplemented_policy_test` passes; `d3d12_fence_timing_test` remains the known pre-existing failure.
-* Gates: `_setup\build_gta6rt.cmd` -> `GTA6RT_OK`; `_setup\build_tests.cmd` -> `TESTS_BUILT`.
+* Gates: `_setup\build_palmetto.cmd` -> `PALMETTO_OK`; `_setup\build_tests.cmd` -> `TESTS_BUILT`.
 
 ## 8. The next decode
 

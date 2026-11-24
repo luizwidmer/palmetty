@@ -34,7 +34,7 @@ TWI = load("world_index_test_builder", os.path.join(ROOT, "tests", "test_world_i
 
 
 def make_archive(path):
-    """A small RPF9: normal map, zlib-split map, raw-split map, meta and a duplicate."""
+    """A small ARC9: normal map, zlib-split map, raw-split map, meta and a duplicate."""
     out = bytearray(0x40)
     out[:4] = b"9FPR"
     struct.pack_into("<I", out, 4, 0x40)
@@ -72,7 +72,7 @@ class WorldCensusTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_census(self, shard_size=1 << 30, jobs=1, out_name="out"):
-        arc = os.path.join(self.dir, "sample.rpf")
+        arc = os.path.join(self.dir, "sample.arc")
         make_archive(arc)
         out = os.path.join(self.dir, out_name)
         code = WC.main([arc, "--out", out, "--shard-size", str(shard_size), "--jobs", str(jobs)])
@@ -117,7 +117,7 @@ class WorldCensusTest(unittest.TestCase):
         self.assertGreater(whole["totals"]["streams"], 0)
 
     def test_version_4_warmup_shard_requires_a_rescan(self):
-        archive = Path(self.dir) / "sample.rpf"
+        archive = Path(self.dir) / "sample.arc"
         out = Path(self.dir) / "out"
         start, shard_size = 0x40, 0x200
         boundary = start + shard_size
@@ -217,7 +217,7 @@ class CensusArgumentTest(unittest.TestCase):
 
     def test_cli_rejects_shard_size_and_jobs_below_one(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "sample.rpf")
+            arc = os.path.join(tmp, "sample.arc")
             make_archive(arc)
             out = os.path.join(tmp, "out")
             tool = os.path.join(ROOT, "tools", "world_census.py")
@@ -250,7 +250,7 @@ class CensusArgumentTest(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "the 61-worker limit is Windows-only")
     def test_cli_rejects_jobs_above_61_on_windows(self):
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "sample.rpf")
+            arc = os.path.join(tmp, "sample.arc")
             make_archive(arc)
             tool = os.path.join(ROOT, "tools", "world_census.py")
             p = subprocess.run([sys.executable, "-I", tool, arc, "--out", os.path.join(tmp, "out"), "--jobs", "100"],
@@ -493,7 +493,7 @@ class ScanShardTest(unittest.TestCase):
         data = aligned(bytes(header), zlib.compress(blob), zlib.compress(b"plain payload " * 8),
                        GARBAGE_ZLIB, zlib.compress(TWI.make_resource(False)), zlib.compress(blob[:0x150]))
         with tempfile.TemporaryDirectory() as tmp:
-            arc = os.path.join(tmp, "s.rpf")
+            arc = os.path.join(tmp, "s.arc")
             with open(arc, "wb") as f:
                 f.write(data)
             r = WC.scan_shard((arc, 0, 0x40, len(data), tmp, 0x40))
@@ -509,7 +509,7 @@ class ScanShardTest(unittest.TestCase):
             self.assertIsNotNone(doc)
             self.assertEqual(doc["map_first"], 0x40)
             self.assertEqual(len(doc["intervals"]), 4)
-            self.assertEqual(sorted(os.listdir(tmp)), ["s.rpf", os.path.basename(WC._shard_path(tmp, want))])
+            self.assertEqual(sorted(os.listdir(tmp)), ["s.arc", os.path.basename(WC._shard_path(tmp, want))])
             s = WC.summarize(arc, tmp, 0x40, len(data), 1 << 30, 0x40)
             self.assertTrue(s["complete"])
             self.assertFalse(s["census_exact"])  # the incomplete resource keeps the census from being exact
@@ -723,7 +723,7 @@ class MainTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = self.tmp.name
-        self.arc = os.path.join(self.dir, "sample.rpf")
+        self.arc = os.path.join(self.dir, "sample.arc")
         make_archive(self.arc)
         self.out = os.path.join(self.dir, "out")
 
@@ -740,21 +740,21 @@ class MainTest(unittest.TestCase):
         with open(os.path.join(self.out, "summary.json"), encoding="utf-8") as f:
             return json.load(f)
 
-    def test_not_an_rpf9_archive(self):
-        bad = os.path.join(self.dir, "bad.rpf")
+    def test_not_an_arc9_archive(self):
+        bad = os.path.join(self.dir, "bad.arc")
         for content in (b"NOPE" + b"\0" * 60, b"9F"):
             with self.subTest(content=content[:4]):
                 with open(bad, "wb") as f:
                     f.write(content)
                 code, _, err = self.run_main(bad, "--out", self.out)
                 self.assertEqual(code, 2)
-                self.assertIn("not an RPF9 archive", err)
+                self.assertIn("not an ARC9 archive", err)
         self.assertFalse(os.path.exists(self.out))
 
-    def test_magic_without_the_data_start_is_not_an_rpf9_archive(self):
+    def test_magic_without_the_data_start_is_not_an_arc9_archive(self):
         # The data start is the u32 at +4: a file with the magic but under 8 bytes used to end in a
         # struct.error traceback with exit 1, the code for an incomplete census.
-        bad = os.path.join(self.dir, "short.rpf")
+        bad = os.path.join(self.dir, "short.arc")
         for content in (b"9FPR", b"9FPR\x40", b"9FPR\x40\x00\x00"):
             with self.subTest(size=len(content)):
                 with open(bad, "wb") as f:
@@ -762,11 +762,11 @@ class MainTest(unittest.TestCase):
                 code, out, err = self.run_main(bad, "--out", self.out)
                 self.assertEqual(code, 2)
                 self.assertEqual(out, "")
-                self.assertEqual(err.strip(), "not an RPF9 archive")
+                self.assertEqual(err.strip(), "not an ARC9 archive")
         self.assertFalse(os.path.exists(self.out))
 
     def test_missing_or_folder_archive_is_one_line(self):
-        for archive in (os.path.join(self.dir, "no_such.rpf"), self.dir):
+        for archive in (os.path.join(self.dir, "no_such.arc"), self.dir):
             with self.subTest(archive=os.path.basename(archive)):
                 code, out, err = self.run_main(archive, "--out", self.out)
                 self.assertEqual(code, 2)
@@ -776,9 +776,9 @@ class MainTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.out))
 
     def test_same_report_path_identity(self):
-        a = os.path.join(self.dir, "test.rpf")
+        a = os.path.join(self.dir, "test.arc")
         self.assertTrue(WC.same_report_path(a, a))
-        b = os.path.join(self.dir, "other.rpf")
+        b = os.path.join(self.dir, "other.arc")
         self.assertFalse(WC.same_report_path(a, b))
 
     def test_out_matching_archive_or_reports_is_rejected(self):
@@ -935,7 +935,7 @@ class CensusSourceTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.arc = os.path.join(tmp.name, "sample.rpf")
+        self.arc = os.path.join(tmp.name, "sample.arc")
         self.out = os.path.join(tmp.name, "out")
         make_archive(self.arc)
 
@@ -966,7 +966,7 @@ class CensusSourceTest(unittest.TestCase):
     def test_other_archive_with_same_size_and_header(self):
         original, _ = self.scan(self.arc)
         self.assertEqual(original["maps"], 4)
-        other = os.path.join(os.path.dirname(self.arc), "other.rpf")
+        other = os.path.join(os.path.dirname(self.arc), "other.arc")
         self.write_empty_archive(other)
 
         missing, _ = self.scan(other, "--merge-only", code=1)
@@ -978,7 +978,7 @@ class CensusSourceTest(unittest.TestCase):
         self.scan(other, "--resume", to_scan=0)
 
     def test_files_without_file_ids_are_distinguished_by_name(self):
-        other = os.path.join(os.path.dirname(self.arc), "copy.rpf")
+        other = os.path.join(os.path.dirname(self.arc), "copy.arc")
         make_archive(other)
         stamp = mock.Mock(st_size=os.path.getsize(other), st_dev=0, st_ino=0, st_mtime_ns=1, st_ctime_ns=1)
         with open(self.arc, "rb") as first, open(other, "rb") as second:
@@ -996,7 +996,7 @@ class CensusSourceTest(unittest.TestCase):
         self.assertFalse(summary["census_exact"])
 
     def test_source_replaced_after_gap_audit(self):
-        other = os.path.join(os.path.dirname(self.arc), "replacement.rpf")
+        other = os.path.join(os.path.dirname(self.arc), "replacement.arc")
         self.write_empty_archive(other)
         audit = WC.classify_gaps
 

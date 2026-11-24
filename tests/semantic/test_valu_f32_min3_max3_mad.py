@@ -38,7 +38,7 @@ import warnings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-TOOLS_DIR = os.environ.get("LEONIDA_TOOLS_DIR") or os.path.join(ROOT, "tools")
+TOOLS_DIR = os.environ.get("PALMETTO_TOOLS_DIR") or os.path.join(ROOT, "tools")
 
 sys.dont_write_bytecode = True
 if TOOLS_DIR not in sys.path:
@@ -710,7 +710,7 @@ class DenormalFlushTests(unittest.TestCase):
     LLVM AMDGPU SIISelLowering.cpp, SITargetLowering::isFMADLegal (llvm-project
     1922c0c9244e41ed056f71e897512c72e24c7022), which only forms these instructions when f32 denormals are
     flushed. The translator emulates that with Gen.flush_f32, so the RDNA2 column below is what it computes.
-    9,297 of the 26,503 shaders in shaders.rpf use at least one of the three (440,858 occurrences, 0.99% of the
+    9,297 of the 26,503 shaders in shaders.arc use at least one of the three (440,858 occurrences, 0.99% of the
     corpus), counted with tools/shader_profile.py over the gfx1013 disassembly.
     """
 

@@ -1,11 +1,11 @@
 # Rest-of-world and script archives
 
 This page measures the six rest-of-world/script archives in the Xbox 1.0.2.1 package:
-`core_restofworld.rpf`, `story000_restofworld.rpf`, `story000_script.rpf`,
-`core_restofworld001.rpf`, `appdata0.rpf` and `core_licenses_data.rpf`. The two story archives also
+`core_restofworld.arc`, `story000_restofworld.arc`, `story000_script.arc`,
+`core_restofworld001.arc`, `appdata0.arc` and `core_licenses_data.arc`. The two story archives also
 appear in the story report; this page re-measures them with the same corrected carver and adds the
 1.21 GiB `core_restofworld`, the three small archives, and the cross-checks. It is a container survey,
-not a resource decoder. The RPF9 tables of contents are still encrypted, so every count comes from the
+not a resource decoder. The ARC9 tables of contents are still encrypted, so every count comes from the
 data area or from a fixed header, never from a path or file name.
 
 All six archives were scanned end to end with the corrected carver from PR #90 (`--index-only`, which
@@ -19,12 +19,12 @@ readable fraction is the carver's `stored / span`; Bink 2 streams count as reada
 
 | Archive | File size | Data offset | Streams | Stored | Inflated | Zero padding | Unread | Readable | Elapsed |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `core_restofworld.rpf` | 1,295,760,752 (1.21 GiB) | 0xAA0 | 2,381 | 1,293,131,069 | 1,355,861,220 | 2,410,297 | 216,666 | 99.8% | 1.9 s |
-| `story000_restofworld.rpf` | 198,354,992 (189.17 MiB) | 0xA40 | 631 | 188,163,116 | 255,343,231 | 862,330 | 9,326,922 | 94.9% | 1.3 s |
-| `story000_script.rpf` | 78,023,728 (74.41 MiB) | 0x2B0 | 2,632 | 20,408,094 | 74,729,504 | 4,585,959 | 53,028,987 | 26.2% | 3.9 s |
-| `core_restofworld001.rpf` | 791,984 | 0x3B0 | 33 | 734,650 | 1,575,059 | 47,232 | 9,158 | 92.9% | 0.1 s |
-| `appdata0.rpf` | 8,880 | 0x360 | 0 | 0 | 0 | 0 | 8,016 | 0.0% | 0.1 s |
-| `core_licenses_data.rpf` | 13,536 | 0x330 | 3 | 1,074 | 2,004 | 19 | 11,627 | 8.4% | 0.1 s |
+| `core_restofworld.arc` | 1,295,760,752 (1.21 GiB) | 0xAA0 | 2,381 | 1,293,131,069 | 1,355,861,220 | 2,410,297 | 216,666 | 99.8% | 1.9 s |
+| `story000_restofworld.arc` | 198,354,992 (189.17 MiB) | 0xA40 | 631 | 188,163,116 | 255,343,231 | 862,330 | 9,326,922 | 94.9% | 1.3 s |
+| `story000_script.arc` | 78,023,728 (74.41 MiB) | 0x2B0 | 2,632 | 20,408,094 | 74,729,504 | 4,585,959 | 53,028,987 | 26.2% | 3.9 s |
+| `core_restofworld001.arc` | 791,984 | 0x3B0 | 33 | 734,650 | 1,575,059 | 47,232 | 9,158 | 92.9% | 0.1 s |
+| `appdata0.arc` | 8,880 | 0x360 | 0 | 0 | 0 | 0 | 8,016 | 0.0% | 0.1 s |
+| `core_licenses_data.arc` | 13,536 | 0x330 | 3 | 1,074 | 2,004 | 19 | 11,627 | 8.4% | 0.1 s |
 
 The six archives total 1,572,953,872 bytes. The three larger scans are all full-file; the three small
 archives are also full, including the 8,016-byte data area of `appdata0`. "Unread" is the non-zero gaps
@@ -47,7 +47,7 @@ pages are a larger upper bound on the page population, not 924 decoded models.
 
 ## Payload composition
 
-### `core_restofworld.rpf`
+### `core_restofworld.arc`
 
 | Class | Streams | Stored | Inflated | Share of inflated |
 |---|---:|---:|---:|---:|
@@ -87,7 +87,7 @@ pages are a larger upper bound on the page population, not 924 decoded models.
   is at 54,154,944. There is no `RSC8` or `RSC7` header anywhere in it. The 216,666 unread bytes include
   the non-zero gaps around those headers.
 
-### `story000_restofworld.rpf`
+### `story000_restofworld.arc`
 
 | Class | Streams | Stored | Inflated | Share of inflated |
 |---|---:|---:|---:|---:|
@@ -121,7 +121,7 @@ pages are a larger upper bound on the page population, not 924 decoded models.
   +0x30 are zero and the first `0x50xxxxxx` pointer is at +0x48; this page does not claim a name field
   at +0x30.
 
-### `story000_script.rpf`
+### `story000_script.arc`
 
 | Class | Streams | Stored | Inflated | Share of inflated |
 |---|---:|---:|---:|---:|
@@ -154,7 +154,7 @@ Of the 2,309 containers, 2,118 have all six sections in a single stream, 38 have
 `0DRP` occurrences in the inflated set, and all 2,275 are `PSIN` `LRSC` records (0 standalone `0x7a`
 resources): 2,118 in single-stream containers, 152 in contiguous multi-stream `PSIN` continuations and 5
 in `LRSC`+`CHKS` stream tails after an unread gap. The tag/length chain is contiguous and ends at `CHKS`,
-which is the same layout measured for `script.rpf`. The `LSNS` payload is high-entropy (5.228-7.990
+which is the same layout measured for `script.arc`. The `LSNS` payload is high-entropy (5.228-7.990
 bits/byte, median 7.888) and none of the 2,118 payloads decompresses with zlib; its block layout (a block table
 and 16-byte records) is decoded in [psin.md](psin.md#lsns), the record contents are not. No `SCRP`, `YSC`,
 `RSCC`, `RSC8`, `RBF0`, `FSSM` or Bink magic occurs anywhere in the inflated set. One of the 258 raw
@@ -166,18 +166,18 @@ The archive has 5 `9FPR` headers: the outer archive plus four nested headers at 
 51,539,968 and 77,819,904. The 53,028,987 unread bytes (68.0% of the data span) contain those nested
 archives and their high-entropy payloads. They are not decoded and are not guessed to be bytecode.
 
-### `core_restofworld001.rpf`, `appdata0.rpf` and `core_licenses_data.rpf`
+### `core_restofworld001.arc`, `appdata0.arc` and `core_licenses_data.arc`
 
-- `core_restofworld001.rpf` has 33 streams: 23 zero-prefix system pages (686,469 stored / 1,507,952
+- `core_restofworld001.arc` has 33 streams: 23 zero-prefix system pages (686,469 stored / 1,507,952
   inflated), 6 other raw streams (46,599 / 63,872) and 4 XML streams (1,582 / 3,235). The XML roots are
   2 `CDataFileMgr__ContentChangeSetDef`, 1 `CDataFileMgr__ContentDef` and 1 `SSetupData`. There is one
   nested `9FPR` at 4,096. There is no `PSIN`, `0DRP`, Bink, model-name string or map. It is a small
   content-manifest/page supplement.
-- `appdata0.rpf` has the outer `9FPR` header and an 8,016-byte data area with no complete zlib stream,
+- `appdata0.arc` has the outer `9FPR` header and an 8,016-byte data area with no complete zlib stream,
   no Bink and no nested `9FPR`. The data area is 2,751 zero bytes and 2,036 printable bytes with an
   entropy of 6.155 bits/byte; no `<?xml`, `RSC8`, `PSIN`, `0DRP`, `KB2` or other known magic occurs.
   It is left opaque rather than labelled a save, a table of contents or anything else.
-- `core_licenses_data.rpf` has 3 XML streams, 1,074 stored / 2,004 inflated, with one each of
+- `core_licenses_data.arc` has 3 XML streams, 1,074 stored / 2,004 inflated, with one each of
   `CDataFileMgr__ContentChangeSetDef`, `CDataFileMgr__ContentDef` and `SSetupData`. One nested `9FPR`
   sits at 4,096. The other 11,627 bytes (91.4% of the data span) are unread; no other signature is
   present.
@@ -189,7 +189,7 @@ text is recorded as a substring, not as a container.
 
 | Magic | Offset | Validation used | Measured count |
 |---|---|---|---:|
-| `9FPR` (RPF9) | +0 | data offset u32 at +4, header sizes below EOF | 11 core (10 embedded), 19 story-rest (18), 5 script (4), 2 core001, 2 licenses, 1 appdata |
+| `9FPR` (ARC9) | +0 | data offset u32 at +4, header sizes below EOF | 11 core (10 embedded), 19 story-rest (18), 5 script (4), 2 core001, 2 licenses, 1 appdata |
 | zlib `78 01/5e/9c/da` | +0 | inflates cleanly to the stream end | 2,370 core, 624 story-rest, 2,632 script, 33 core001, 3 licenses |
 | `KB2[a-z]` (Bink 2) | +0 | size u32 +4, width +0x14, height +0x18, valid bounds | 11 core (all `KB2n`), 7 story-rest (all `KB2n`) |
 | `PSIN` | +0 | tag/length chain below EOF, six measured tags | 6 core, 3 story-rest, 2,309 script |
@@ -219,31 +219,31 @@ headers. No format is inferred beyond these bytes.
 
 ## Cross-checks
 
-### `story000_script` against `script.rpf` and `story000.rpf`
+### `story000_script` against `script.arc` and `story000.arc`
 
-The fixed walker finds 1,012 `PSIN` streams in `script.rpf`, of which 1,009 are complete six-section
-chains. That matches the 1,012 complete records the `rpf9dump` path reports; the earlier 671-stream
+The fixed walker finds 1,012 `PSIN` streams in `script.arc`, of which 1,009 are complete six-section
+chains. That matches the 1,012 complete records the `arc9dump` path reports; the earlier 671-stream
 carve figure is not reproduced by the corrected walk. `story000_script` has 2,309 `PSIN` streams and
 2,118 complete chains. The two sets are not the same records:
 
 | Archive | `PSIN` | Complete | `LSCH` size | `LENM` size | `LSNS` size | `u32@8` | Common inflated SHA-256 |
 |---|---:|---:|---:|---:|---:|---|---:|
-| `story000_script.rpf` | 2,309 | 2,118 | 2,440-7,464 | 376-5,968 | 68-17,204 | 261 (1,771), 77/265/264 (517) | - |
-| `script.rpf` | 1,012 | 1,009 | 472-552 | 128 | 52-19,412 | 22 (1,010) | 0 |
-| `story000.rpf` first 256 MiB | 0 | 0 | - | - | - | - | 0 |
-| `story000.rpf` 14-14.25 GiB | 0 | 0 | - | - | - | - | 0 |
+| `story000_script.arc` | 2,309 | 2,118 | 2,440-7,464 | 376-5,968 | 68-17,204 | 261 (1,771), 77/265/264 (517) | - |
+| `script.arc` | 1,012 | 1,009 | 472-552 | 128 | 52-19,412 | 22 (1,010) | 0 |
+| `story000.arc` first 256 MiB | 0 | 0 | - | - | - | - | 0 |
+| `story000.arc` 14-14.25 GiB | 0 | 0 | - | - | - | - | 0 |
 
 The section shapes differ by an order of magnitude, and no inflated stream is byte-identical. The
 `story000` samples are 33,315 streams / 2,024,500,480 inflated bytes in the first 256 MiB (16,977
 `0DRP` pages) and 2,547 streams / 472,245,792 inflated bytes at 14 GiB (780 `42 40 00 00` pages); neither
 has a `PSIN` stream or a hash in common with `story000_script`. That is sample evidence, not a full
 20 GB proof. It supports the reading that `story000_script` is its own script-metadata corpus, not a
-copy of the base `script.rpf` records; no compiled-script container was found in it. The `LSNS` record
+copy of the base `script.arc` records; no compiled-script container was found in it. The `LSNS` record
 contents remain opaque.
 
-### `core_restofworld` against `packs.rpf` and `levels.rpf`
+### `core_restofworld` against `packs.arc` and `levels.arc`
 
-A full hash pass over `packs.rpf` found 144,364 streams, 4,583,737,693 stored / 9,735,393,187
+A full hash pass over `packs.arc` found 144,364 streams, 4,583,737,693 stored / 9,735,393,187
 inflated, matching `docs/world.md`. Against all 2,370 zlib streams in `core_restofworld` (2,278 distinct
 hashes; 92 are internal duplicates, including 16 repeated `42 40 00 00` page groups), four hashes are
 common with packs and all four are 240-byte zero-prefix pages; there is no common `42 40 00 00` page
@@ -265,12 +265,12 @@ sets as full packs or the three levels windows.
 
 Map placement is absent: all 101 story-rest `0DRP` resources and the one core `0DRP` resource are
 `meta`, with 0 `CMapData`/`CEntityDef` structs and 0 entities. The map-placement records remain in
-`levels.rpf` (`docs/world.md`), not in these archives.
+`levels.arc` (`docs/world.md`), not in these archives.
 
 ### Cross-archive duplicates
 
 No inflated stream SHA-256 is shared across `core_restofworld`, `story000_restofworld`,
-`story000_script`, `script.rpf`, `core_restofworld001` and `core_licenses_data`. The core and story-rest
+`story000_script`, `script.arc`, `core_restofworld001` and `core_licenses_data`. The core and story-rest
 Bink sets also have 0 common stored-body SHA-256. These are distinct corpora, not copies at different
 block boundaries.
 
@@ -293,27 +293,27 @@ mutually exclusive forms:
 `tools/odrp_7a.py` validates both placements, joins contiguous 16-byte-aligned continuation streams when a
 standalone `0x7a` resource or `PSIN` container crosses a stream boundary, and detects unjoined `PSIN` tail
 streams ending with `LRSC` (`88` bytes) + `CHKS` (`20` bytes) after an unread gap. Across the six archives
-in this note plus `script.rpf`, `data.rpf` and `shared_minigame000.rpf`, all 22,235 records validate as
+in this note plus `script.arc`, `data.arc` and `shared_minigame000.arc`, all 22,235 records validate as
 complete (`0` incomplete):
 
 | Archive | Records | Standalone (`meta` / `map`) | Standalone joined | `PSIN` `LRSC` | `LRSC` joined / `psin_tail` |
 |---|---:|---:|---:|---:|---:|
-| `core_restofworld.rpf` | 6 | 1 (`1` / `0`) | 1 | 5 | 0 / 0 |
-| `story000_restofworld.rpf` | 104 | 101 (`101` / `0`) | 65 | 3 | 1 / 0 |
-| `story000_script.rpf` | 2,275 | 0 | 0 | 2,275 | 152 / 5 |
-| `core_restofworld001.rpf`, `appdata0.rpf`, `core_licenses_data.rpf` | 0 | 0 | 0 | 0 | 0 / 0 |
-| `script.rpf` (cross-check) | 1,012 | 0 | 0 | 1,012 | 3 / 0 |
-| `data.rpf` (cross-check) | 17,978 | 15,768 (`15,768` / `0`) | 159 | 2,210 | 118 / 11 |
-| `shared_minigame000.rpf` (cross-check) | 860 | 787 (`685` / `102`, 20,339 entities) | 13 | 73 | 3 / 0 |
+| `core_restofworld.arc` | 6 | 1 (`1` / `0`) | 1 | 5 | 0 / 0 |
+| `story000_restofworld.arc` | 104 | 101 (`101` / `0`) | 65 | 3 | 1 / 0 |
+| `story000_script.arc` | 2,275 | 0 | 0 | 2,275 | 152 / 5 |
+| `core_restofworld001.arc`, `appdata0.arc`, `core_licenses_data.arc` | 0 | 0 | 0 | 0 | 0 / 0 |
+| `script.arc` (cross-check) | 1,012 | 0 | 0 | 1,012 | 3 / 0 |
+| `data.arc` (cross-check) | 17,978 | 15,768 (`15,768` / `0`) | 159 | 2,210 | 118 / 11 |
+| `shared_minigame000.arc` (cross-check) | 860 | 787 (`685` / `102`, 20,339 entities) | 13 | 73 | 3 / 0 |
 
 ```powershell
-python -I tools/odrp_7a.py <archive.rpf> <work>\odrp.json
+python -I tools/odrp_7a.py <archive.arc> <work>\odrp.json
 python -I tests/test_odrp_7a.py
 ```
 
 ## Readable versus opaque
 
-Readable: the RPF9 header and data offset, zlib streams, Bink 2 headers, XML content definitions,
+Readable: the ARC9 header and data offset, zlib streams, Bink 2 headers, XML content definitions,
 `PSIN` tag/length chains, `0DRP` version and count fields, `RBF0` schema strings, and model-name
 strings in system pages.
 
@@ -335,7 +335,7 @@ for tag 0x42** and **4 bytes for tags 0x21, 0x25, 0x26, 0x27 and 0x28** wherever
 present with a measured successor. This supports separate vertex streams. It leaves the
 component types, final stream width and blocks without an independent count unresolved.
 
-Across all 22 accessible RPF9 archives, a full data-area scan using the four zlib
+Across all 22 accessible ARC9 archives, a full data-area scan using the four zlib
 headers from #752 accepted 2,241,411 streams at checksum-validated EOF. There were
 309,007 target page starts and 41,342 streams in which a chunk walk reached the
 target later. Each stream contributes at most its first target block. Of these
@@ -454,7 +454,7 @@ and a valid zlib checksum. That restores the normal draw binding. Both the
 diagnostic and the pinned model reader recover the containing dictionary's 11
 children.
 
-`rpf9_carve.py` and the carved-folder model join use the same short final-system-page
+`arc9_carve.py` and the carved-folder model join use the same short final-system-page
 exception, so a carve retains that page and can reproduce the archive join. Unrelated
 streams still need at least 64 inflated bytes. When a carve has an `index.json`, the folder join uses its file list, offsets,
 compressed sizes and preceding bytes to check root alignment and zero padding just
@@ -489,21 +489,21 @@ python -I tools/meshlet_page.py <graphics-segment> --draw-system <system-segment
 ```
 
 **System-to-graphics model-page join (ASSET-157).** `tools/restofworld_model_join.py` joins model system pages to
-their owning graphics pages directly from an RPF9 archive or a carved stream directory without the encrypted TOC.
-The earlier 37-model figure came from `rpf9dump` at `48557ea`, before `pgDictionary<rmcDrawable>`, optional-pointer
+their owning graphics pages directly from an ARC9 archive or a carved stream directory without the encrypted TOC.
+The earlier 37-model figure came from `arc9dump` at `48557ea`, before `pgDictionary<rmcDrawable>`, optional-pointer
 fragment and zero-radius drawable support (`e293917`; see [models.md](models.md)). Four in-band structural rules
 pair every model resource unambiguously:
 
-1. **Top-level framing and root header.** In an RPF9 data area, every top-level resource starts on a 4,096-byte
+1. **Top-level framing and root header.** In an ARC9 data area, every top-level resource starts on a 4,096-byte
    boundary plus `0x10` (`(offset & 0xFFF) == 0x10`) preceded by 16 zero bytes, with `u64@+0x00 == 0` and a
    `0x50000000`-based system pointer at `+0x08` (`+0x10..+0x13 != "0DRP"`). Root headers separate into standalone
    `rmcDrawable`, `fragType` (`fragment`), `pgDictionary<rmcDrawable>` (`drawable_dict`), standalone
-   `pgDictionary<grcTexture>` (`140` in `core_restofworld.rpf`: `115` `1+1`, `25` `1+2`), and `44` other non-model
+   `pgDictionary<grcTexture>` (`140` in `core_restofworld.arc`: `115` `1+1`, `25` `1+2`), and `44` other non-model
    system resources.
 2. **In-band `datResourceMap` page counts.** At `page_map = u64@+0x08 - 0x50000000`, `u32@+0x00 == 0`,
    `u32@+0x04 == 0`, `u8@+0x08 = system_pages`, `u8@+0x09 = graphics_pages`, `u16@+0x0A == 0`, and `u32@+0x0C == 0`,
    followed at `+0x10` by `system_pages + graphics_pages` zero-initialised `u64` runtime page-base slots (`924 / 924`
-   in `core_restofworld.rpf`, `1 / 1` in `story000_restofworld.rpf`). When `system_pages > 1`, `page_map` lies in the
+   in `core_restofworld.arc`, `1 / 1` in `story000_restofworld.arc`). When `system_pages > 1`, `page_map` lies in the
    final system stream after concatenating preceding 64 KiB system streams.
 3. **Contiguous 16-byte-padded runs and 64 KiB blocking.** Each resource owns `system_pages` contiguous zlib streams
    followed immediately by `graphics_pages` contiguous zlib streams, with `0..15` zero padding bytes at every
@@ -518,7 +518,7 @@ pair every model resource unambiguously:
    running offsets, packed triangle indices and vertex references all match the system descriptor and reach into the
    final declared graphics page (`924 / 924`).
 
-| `core_restofworld.rpf` model class | Resources | `1+1` | `1+2` | `2+2` | System streams | Graphics streams | Drawables | Primary-LOD tris | All-LOD tris |
+| `core_restofworld.arc` model class | Resources | `1+1` | `1+2` | `2+2` | System streams | Graphics streams | Drawables | Primary-LOD tris | All-LOD tris |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `drawable_dict` (`795` x 1 child, `1` x 13) | 796 | 740 | 56 | 0 | 796 | 852 | 808 | 743,663 | 1,158,313 |
 | Standalone `drawable` | 75 | 58 | 16 | 1 | 76 | 93 | 75 | 312,068 | 369,031 |
@@ -539,12 +539,12 @@ The join accounts for both page populations in full:
   `62` meshlet-led `gfx_page1` continuations (`47` `gfx_page1` streams carry a pointed-to `42 40 00 00` block; `49`
   hold meshlet groups only). Primary-LOD geometry totals (`1,177` geometries, `1,001,667` vertices, `1,239,596`
   triangles) match [models.md](models.md) to the triangle; all LODs total `2,021` geometries and `1,598,782` vertices.
-- **Other rest-of-world archives:** `story000_restofworld.rpf` joins **1 / 1** model resource (`drawable_dict`, `1+1`,
+- **Other rest-of-world archives:** `story000_restofworld.arc` joins **1 / 1** model resource (`drawable_dict`, `1+1`,
   `3` child drawables, `3` geometries, `1,808` vertices, `2,620` triangles, claiming **1 / 1** `42 40 00 00`-start
-  stream); `core_restofworld001.rpf` has `0` model candidates and `0` `42 40 00 00` streams.
+  stream); `core_restofworld001.arc` has `0` model candidates and `0` `42 40 00 00` streams.
 
 ```powershell
-python -I tools/restofworld_model_join.py <archive.rpf> <work>\model_join.json
+python -I tools/restofworld_model_join.py <archive.arc> <work>\model_join.json
 python -I tools/restofworld_model_join.py <work>\carve\<name> <work>\model_join.csv
 python -I tests/test_restofworld_model_join.py -v
 ```
@@ -721,7 +721,7 @@ Bit 30 set means `cross(normal, tangent)` runs along `+v`. The shaders turn a se
 which operand order they use was not traced here. The 8-bit form in core_restofworld fits least;
 this check does not say why.
 
-An independent `data.rpf` sample says the tangent decode itself is not the weak part. On one mesh with all
+An independent `data.arc` sample says the tangent decode itself is not the weak part. On one mesh with all
 809 triangles usable, the decoded 8-bit vector pointed toward increasing UV0 U on **1,992 of 1,992** eligible
 corner uses; its median |dot| with the U tangent was **0.999598** (0.000025 with V and 0.027633 with the face
 normal), and permuting the candidate vectors within the same mesh lowers the U median to 0.697877. Four
@@ -734,11 +734,11 @@ triangle or accept that documented exception. This does not by itself explain th
 8-bit score above, whose per-block UV coverage was not measured here; the mixed-determinant vertex is one
 candidate.
 
-Opaque: the encrypted RPF9 tables of contents, the Bink 2 bodies, the `LSNS` record contents, the bodies of the
-`RSC8` headers, the nested RPF9 payloads, and the whole `appdata0` data area. Across the 971
+Opaque: the encrypted ARC9 tables of contents, the Bink 2 bodies, the `LSNS` record contents, the bodies of the
+`RSC8` headers, the nested ARC9 payloads, and the whole `appdata0` data area. Across the 971
 core graphics blocks, final-slot widths remain unresolved (`0x21`, the last unread component type,
 is decoded above). The stride check
-Opaque: the encrypted RPF9 tables of contents, the Bink 2 bodies, the `LSNS` record contents, the nested RPF9
+Opaque: the encrypted ARC9 tables of contents, the Bink 2 bodies, the `LSNS` record contents, the nested ARC9
 payloads, and the whole `appdata0` data area. The bodies of the nine `RSC8` headers are decoded in
 [rsc8_audio.md](rsc8_audio.md): facial/lip-sync clips. Across the 971
 core graphics blocks, final-slot widths remain unresolved, and of the component types the non-normal
@@ -746,14 +746,14 @@ bits of `0x21` (see above). The stride check
 also leaves 436 blocks unclassified, including 18 with a validated following meshlet group.
 "Unread" in the tables above is not a claim that those bytes are empty: in
 `story000_restofworld` the 9.33 MB unread gap contains 15 `ADAT` (AWC) banks (8,908,216 bytes), which hold the
-nine `RSC8` headers as tag `0x5c` clips, and nested RPF9 headers, and
-in `story000_script` the 53 MB unread region contains four nested RPF9 headers.
+nine `RSC8` headers as tag `0x5c` clips, and nested ARC9 headers, and
+in `story000_script` the 53 MB unread region contains four nested ARC9 headers.
 
 ## Likely format family
 
-The bytes support the existing **RPF9/RAGE family**, not a new container:
+The bytes support the existing **ARC9/RAGE family**, not a new container:
 
-- RPF9 data areas are zlib streams with embedded RPF9 sub-archives (10 nested in core, 18 in
+- ARC9 data areas are zlib streams with embedded ARC9 sub-archives (10 nested in core, 18 in
   story-rest, 4 in script; most sit on 4 KiB boundaries).
 - Bink 2 video is `KB2n` and is separate from the resource pages; core is video-first, story-rest is
   video plus metadata/pages.
@@ -778,7 +778,7 @@ The only UI-adjacent evidence is content-manifest XML and text; there is no UI c
 
 `tools/content_definitions.py` reads the three measured XML roots:
 `CDataFileMgr__ContentChangeSetDef`, `CDataFileMgr__ContentDef` and `SSetupData`.
-It accepts local XML files or an existing `rpf9_carve.py` directory and prints only aggregate counts:
+It accepts local XML files or an existing `arc9_carve.py` directory and prints only aggregate counts:
 
 ```powershell
 python -I tools/content_definitions.py <work>/carve/story000_restofworld
@@ -808,7 +808,7 @@ filename and a carved resource. Those still require independent evidence.
 
 `carve_documents(directory)` uses the existing game-data grouper and yields `(offset, stored_bytes, document)`;
 the first two values are the first recovered block offset and sum of compressed block sizes, **not** a named
-RPF entry or a contiguous span including padding. Non-content XML yields `None`. Missing carved blocks raise
+ARC entry or a contiguous span including padding. Non-content XML yields `None`. Missing carved blocks raise
 an error instead of substituting the index's header bytes. This path inherits the grouper's recovery limits.
 The parser retains one complete XML document, limited to 64 MiB and 128 nested elements by default (`max_bytes`
 can change the byte limit); the grouping step itself is not subject to that parser limit. DTDs are refused.
@@ -828,7 +828,7 @@ no record differences against an independent ElementTree parse of each reassembl
 | **Total** | **22** | **4** | **4** | **65** | **22** | **8** |
 
 There are zero `includedSets/Item` entries in these documents. Counts cover the four complete archives,
-not a sample of the separate 20 GB `story000.rpf`. The check compares tags, attributes, text, tails and
+not a sample of the separate 20 GB `story000.arc`. The check compares tags, attributes, text, tails and
 child order; it establishes parsing fidelity, not the game's interpretation of flags or references.
 Synthetic tests cover the three schemas, unknown fields, symbolic references, duplicate/ambiguous fields,
 chunk boundaries, UTF-16, malformed/DTD input, limits, split carve payloads, missing blocks and the CLI.
@@ -847,10 +847,10 @@ not raw stream-start images. Measured on the 1.0.2.1 package, they live in two p
 
    | Archive | Texture streams | Standalone `pgDictionary` | Total `0x980` headers | GPU chain fit | Formats and tiling |
    |---|---:|---:|---:|---:|---|
-   | `core_restofworld.rpf` | 145 | 144 (72×1, 72×2) | 278 | 278 / 278 | 216 tiled (`flags & 0xffff = 0x5`, 1–10 mips: `BC1_UNORM` 146, `BC1_UNORM_SRGB` 31, `BC7_UNORM` 26, `BC5_UNORM` 9, `BC7_UNORM_SRGB` 4) in the 144 dictionaries; 62 linear (`0x0`, 1 mip, `R16G16B16A16_FLOAT`, e.g. `16x4`–`16x10`) in one 576 KiB resource page |
-   | `story000_restofworld.rpf` | 1 | 0 | 51 | 51 / 51 | 51 linear (`0x0`, 1 mip, `R16G16B16A16_FLOAT`, `16x4`–`16x10`) in one 320 KiB resource page |
-   | `core_restofworld001.rpf` | 0 | 0 | 0 | — | textures are in the companion TTPF pool below |
-   | `story000_script.rpf` | 0 | 0 | 0 | — | none |
+   | `core_restofworld.arc` | 145 | 144 (72×1, 72×2) | 278 | 278 / 278 | 216 tiled (`flags & 0xffff = 0x5`, 1–10 mips: `BC1_UNORM` 146, `BC1_UNORM_SRGB` 31, `BC7_UNORM` 26, `BC5_UNORM` 9, `BC7_UNORM_SRGB` 4) in the 144 dictionaries; 62 linear (`0x0`, 1 mip, `R16G16B16A16_FLOAT`, e.g. `16x4`–`16x10`) in one 576 KiB resource page |
+   | `story000_restofworld.arc` | 1 | 0 | 51 | 51 / 51 | 51 linear (`0x0`, 1 mip, `R16G16B16A16_FLOAT`, `16x4`–`16x10`) in one 320 KiB resource page |
+   | `core_restofworld001.arc` | 0 | 0 | 0 | — | textures are in the companion TTPF pool below |
+   | `story000_script.arc` | 0 | 0 | 0 | — | none |
 
    All 329 embedded descriptors across these archives have `dtype = 0x980`, `depth = 1`, `byte6 = 1`, and 100% fit
    within their following GPU-segment stream chain (`data_off + mip0_bytes <= gpu_chain_bytes`).
@@ -872,7 +872,7 @@ not raw stream-start images. Measured on the 1.0.2.1 package, they live in two p
 
 The drawables name textures by the 64-bit texture IDs in their shader parameter records
 ([textures.md](textures.md)). Measured over the 1,732 `.ydr`/`.yft`/`.ydd` entries of the two core archives in
-a local RPF9 index (all decoded; 17,208 texture references to 675 distinct IDs), against the ID tables of all 57
+a local ARC9 index (all decoded; 17,208 texture references to 675 distinct IDs), against the ID tables of all 57
 `.ttpf` pools in the package and against the two sources above:
 
 | Where the ID is | Distinct IDs | References |
@@ -908,16 +908,16 @@ noise or environment maps).
 Pool entry formats of the 543 resolved IDs (DXGI numbers): 71/72 (BC1) 391, 98/99 (BC7) 120, 83 (BC5) 14,
 78 (BC3) 14, 80 (BC4) 3, 65 (A8) 1; 22 are 4 x 4 placeholders.
 
-Method: drawables decoded with a local RPF9 model decoder (the shader parameter layout of textures.md); pool ID
+Method: drawables decoded with a local ARC9 model decoder (the shader parameter layout of textures.md); pool ID
 tables read from each pool's `ETPF` section (count at +8, 16-byte records, then the sorted u64 IDs); embedded
 streams found with `tools/restofworld_index.py`'s `find_rage_textures` / `is_pg_tex_dictionary` (keys at the
 `+0x20` pointer, count at `+0x28`). Counts only; no IDs, names or texture data.
 
 ## What a future decoder needs
 
-1. The RPF9 table-of-contents key/schema for names, paths and exact entry boundaries. This project
+1. The ARC9 table-of-contents key/schema for names, paths and exact entry boundaries. This project
    does not search for or distribute keys.
-2. A recursive RPF9 walker. The flat carve crosses 10/18/4 embedded archives; a decoder needs their
+2. A recursive ARC9 walker. The flat carve crosses 10/18/4 embedded archives; a decoder needs their
    spans and TOCs to group pages into resources.
 3. A Bink 2 decoder for the 11 core and 7 story-rest videos (`KB2n`; see `docs/movies.md`).
 4. An `0DRP`/`0x7a` parser (`tools/odrp_7a.py`, ASSET-156) now distinguishes and validates standalone
@@ -928,7 +928,7 @@ streams found with `tools/restofworld_index.py`'s `find_rage_textures` / `is_pg_
 5. A `PSIN` section walker for `LSCH`, `LENM`, `LSNS`, `LGID`, `LRSC` and `CHKS`. The chain is
    measured; `LSNS` is a block table and 16-byte records ([psin.md](psin.md#lsns)), not zlib. Do not call it
    bytecode without evidence.
-6. Model-page joining is implemented in `tools/restofworld_model_join.py` (and `rpf9dump` at `e293917`):
+6. Model-page joining is implemented in `tools/restofworld_model_join.py` (and `arc9dump` at `e293917`):
    the `+0x08` `datResourceMap` page counts, 64 KiB stream blocking and `0x60000000` buffer validation join
    all 924 `core_restofworld` model resources (936 drawables across 926 system and 1,020 graphics streams)
    and the single `story000_restofworld` drawable dictionary (3 drawables) without the TOC. Archive path
@@ -954,9 +954,9 @@ sizes, signatures and header fields; it does not write resource payloads or carv
 ## Reproduce
 
 ```powershell
-python -I tools/rpf9_carve.py <archive.rpf> <work>\carve\<name> --index-only
-python -I tools/restofworld_index.py <archive.rpf> <work>\index.csv
-python -I tools/restofworld_index.py <archive.rpf> <work>\index.json
+python -I tools/arc9_carve.py <archive.arc> <work>\carve\<name> --index-only
+python -I tools/restofworld_index.py <archive.arc> <work>\index.csv
+python -I tools/restofworld_index.py <archive.arc> <work>\index.json
 python -I tests/test_restofworld_index.py
 ```
 
@@ -972,8 +972,8 @@ decrypts the TOC.
 
 ## See also
 
-- [docs/rpf.md](rpf.md) - RPF9 carving and recovery tools.
+- [docs/arc.md](arc.md) - ARC9 carving and recovery tools.
 - [docs/design.md](design.md) - the model manifest and the archive-stage table.
 - `docs/story.md` - the `story000`/`shared_minigame000` archive family (pending story PR).
 - `docs/world.md` - map placement and the `0x7a` metadata resource (PR #117).
-- `docs/psin.md` - the `PSIN` container measured on `script.rpf` and `data.rpf` (PR #110).
+- `docs/psin.md` - the `PSIN` container measured on `script.arc` and `data.arc` (PR #110).

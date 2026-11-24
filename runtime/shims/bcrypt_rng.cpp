@@ -1,11 +1,11 @@
 // BCrypt RNG and algorithm provider shims (bcrypt.dll).
 //
-// game_scarlett_master.exe directly imports BCryptOpenAlgorithmProvider, BCryptGenRandom, and
+// game.exe directly imports BCryptOpenAlgorithmProvider, BCryptGenRandom, and
 // BCryptCloseAlgorithmProvider (all 3 imports of bcrypt.dll). This shim:
 //   - tracks live BCRYPT_ALG_HANDLEs so double-close, null, or foreign handles fail safely with
 //     STATUS_INVALID_HANDLE (0xC0000008) instead of corrupting or faulting in host bcryptprimitives.dll;
 //   - delegates hardware CSPRNG generation to dynamically loaded host bcrypt.dll (with SystemFunction036 fallback);
-//   - supports an optional deterministic LEONIDA_RNG_SEED=<uint64> mode (decimal or 0x hex) for reproducible
+//   - supports an optional deterministic PALMETTO_RNG_SEED=<uint64> mode (decimal or 0x hex) for reproducible
 //     testing/debugging runs.
 #include <windows.h>
 
@@ -77,12 +77,12 @@ BOOL CALLBACK init_bcrypt_once(PINIT_ONCE, PVOID, PVOID*) {
     }
 
     char seed_buf[64]{};
-    const DWORD len = GetEnvironmentVariableA("LEONIDA_RNG_SEED", seed_buf, static_cast<DWORD>(sizeof(seed_buf)));
+    const DWORD len = GetEnvironmentVariableA("PALMETTO_RNG_SEED", seed_buf, static_cast<DWORD>(sizeof(seed_buf)));
     uint64_t seed = 0;
     if (len > 0 && len < sizeof(seed_buf) && parse_u64(seed_buf, seed)) {
         g_seeded_mode = true;
         g_prng_state = seed ? seed : 0x9E3779B97F4A7C15ULL;
-        std::fprintf(stderr, "[rt] bcrypt: deterministic LEONIDA_RNG_SEED enabled (0x%llx)\n",
+        std::fprintf(stderr, "[rt] bcrypt: deterministic PALMETTO_RNG_SEED enabled (0x%llx)\n",
                      static_cast<unsigned long long>(seed));
     }
     return TRUE;

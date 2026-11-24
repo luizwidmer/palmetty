@@ -1,11 +1,11 @@
 # Text: string tables and dialogue subtitles
 
-**Status: decoded.** Every string table the descriptor search finds in `data.rpf`, `story000.rpf` and
-`shared_minigame000.rpf` is read, and every dialogue line is joined to its subtitles. Labels are stored only as
+**Status: decoded.** Every string table the descriptor search finds in `data.arc`, `story000.arc` and
+`shared_minigame000.arc` is read, and every dialogue line is joined to its subtitles. Labels are stored only as
 hashes. Dialogue labels are named by the conversation data; other labels are named only when a dictionary holds them.
 The tables have no language field, so the language is a guess (below).
 
-Measured on the Xbox Series 1.0.2.1 package on 2026-11-22. The outputs quote game text, so they are local work
+Measured on the target console 1.0.2.1 package on 2026-11-22. The outputs quote game text, so they are local work
 products: do not commit them or attach them to an issue. The test fixtures are synthetic.
 
 ## String tables
@@ -35,7 +35,7 @@ From the blob on, the descriptor is a run of 16-byte entries: u32 tag, u32 bytes
 index entry's second word names its chunk: its low 20 bits are always `0b1cc`, where `cc` is the chunk, and the bits
 above them are the offset inside that chunk.
 
-Measured on `data.rpf` (counts only):
+Measured on `data.arc` (counts only):
 
 | | |
 |---|---:|
@@ -47,17 +47,17 @@ Measured on `data.rpf` (counts only):
 
 Before this rule, `text_tables.py` read every offset from the first chunk, which is a full 1 MiB. The offset then
 landed inside some other string, so 293,292 strings in those 23 tables came out with the wrong text and no error.
-The other 14,459 `data.rpf` tables read the same as before. So do all 15,951 tables of `story000.rpf` and all 78
-of `shared_minigame000.rpf`.
+The other 14,459 `data.arc` tables read the same as before. So do all 15,951 tables of `story000.arc` and all 78
+of `shared_minigame000.arc`.
 
 | Archive | Tables |
 |---|---:|
-| `data.rpf` | 14,482 |
-| `story000.rpf` | 15,951 |
-| `shared_minigame000.rpf` | 78 |
+| `data.arc` | 14,482 |
+| `story000.arc` | 15,951 |
+| `shared_minigame000.arc` | 78 |
 | **Total** | **30,511** tables, 7,530,381 strings |
 
-The same 14,482 `data.rpf` tables come out of a directory carved by `rpf9_carve.py`, the archive read directly, and
+The same 14,482 `data.arc` tables come out of a directory carved by `arc9_carve.py`, the archive read directly, and
 an older carve that wrote each resource as one file.
 
 ### Language
@@ -109,18 +109,18 @@ separately, so nothing is lost.
 
 ### Language from the nested archive
 
-In `data.rpf`, `story000.rpf` and `shared_minigame000.rpf` every string table sits in one of 13 nested RPF9 archives:
+In `data.arc`, `story000.arc` and `shared_minigame000.arc` every string table sits in one of 13 nested ARC9 archives:
 `9FPR` headers at 4 KiB-aligned offsets, whose data offset at +4 stays inside the file. Each of those archives holds a
 single language. `text_tables.py` therefore gives every table in a nested archive the guess that most of that archive's
 tables share (`xx` left out), when that guess covers more than half of them. A table outside a nested archive, or in an
-archive with no majority, keeps its own guess. The tool finds the archive in an `.rpf` source, or in the archive that an
-`rpf9_carve.py` directory's `index.json` names. Without it, every table keeps its own guess.
-`story000_restofworld.rpf` has 18 nested archives, but the descriptor search finds no string table in it: none of its
+archive with no majority, keeps its own guess. The tool finds the archive in an `.arc` source, or in the archive that an
+`arc9_carve.py` directory's `index.json` names. Without it, every table keeps its own guess.
+`story000_restofworld.arc` has 18 nested archives, but the descriptor search finds no string table in it: none of its
 101 `0DRP` resources matches the table descriptor.
 
 Measured with the per-table guess (counts only):
 
-| | `data.rpf` | `story000.rpf` | `shared_minigame000.rpf` | `story000_restofworld.rpf` |
+| | `data.arc` | `story000.arc` | `shared_minigame000.arc` | `story000_restofworld.arc` |
 |---|---:|---:|---:|---:|
 | Nested archives (all) | 41 | 436 | 48 | 18 |
 | Nested archives holding string tables | 13 | 13 | 13 | 0 |
@@ -133,11 +133,11 @@ Measured with the per-table guess (counts only):
 | Plain `zh` before / after | 203 / 0 | 47 / 0 | 0 / 0 | 0 / 0 |
 
 The three archives that hold tables share the 13 languages in the same order: `en`, `pt`, `zh-Hans`, `zh-Hant`, `fr`,
-`de`, `it`, `ja`, `ko`, `es-419`, `pl`, `ru`, `es-ES`. The lowest agreement is in the Spanish archives: in `data.rpf` and
-`story000.rpf` 208 to 314 tables per archive had no variant marker, and in `shared_minigame000.rpf` the `es-ES` archive
+`de`, `it`, `ja`, `ko`, `es-419`, `pl`, `ru`, `es-ES`. The lowest agreement is in the Spanish archives: in `data.arc` and
+`story000.arc` 208 to 314 tables per archive had no variant marker, and in `shared_minigame000.arc` the `es-ES` archive
 agrees on 4 of its 6 tables.
 
-Reading `story000.rpf` this way needs the `rpf9_carve.py` that checks a gap in chunks (#2117): one unread gap there is
+Reading `story000.arc` this way needs the `arc9_carve.py` that checks a gap in chunks (#2117): one unread gap there is
 9.56 GB, and slicing it whole ran out of memory.
 
 ## Dialogue
@@ -149,10 +149,10 @@ in every language. A label ending `_<A-Z{1,3}>_<n>` names the speaker code.
 
 | Where the pairs are | Streams |
 |---|---:|
-| `story000.rpf` | 594 |
-| `story000_restofworld.rpf` | 1 |
-| `shared_minigame000.rpf` | 4 |
-| `data.rpf` | 2 |
+| `story000.arc` | 594 |
+| `story000_restofworld.arc` | 1 |
+| `shared_minigame000.arc` | 4 |
+| `data.arc` | 2 |
 
 Together they give **118,351 keys and 138,104 lines**. Labels can contain lowercase letters (`..._90s_1`). Some
 keys reuse another mission's lines, so a key's root and its labels' prefix can differ. Lines with text:
@@ -178,7 +178,7 @@ python -I tools/text_tables.py <carve>/data <carve>/story000 <carve>/story000_re
     --dialogue <temp>/dialogue.csv --tables <temp>/tables.csv --strings <temp>/strings.csv
 ```
 
-A source is an `rpf9_carve.py` directory, an `.rpf` archive (read through `gamedata_index.py`; nothing is written),
+A source is an `arc9_carve.py` directory, an `.arc` archive (read through `gamedata_index.py`; nothing is written),
 or files and directories of whole resources. All sources are read before anything is written, because dialogue
 keys and their text sit in different archives.
 
@@ -195,14 +195,14 @@ Standard library only. The four archives above take about 2 minutes on one core 
 
 ## Open questions
 
-- **Language per table.** The nested archive now groups the tables of `data.rpf`, `story000.rpf` and
-  `shared_minigame000.rpf` by language, but the language code of each archive is still the majority guess of its
+- **Language per table.** The nested archive now groups the tables of `data.arc`, `story000.arc` and
+  `shared_minigame000.arc` by language, but the language code of each archive is still the majority guess of its
   tables. A field or a naming rule outside the tables (the TOC or the executable) would name it directly. The
-  descriptor search finds no string table in `story000_restofworld.rpf`, so no nested archive there has a table
+  descriptor search finds no string table in `story000_restofworld.arc`, so no nested archive there has a table
   language to name.
 - **Which text the game picks.** When a label has two texts in one language, which table wins at run time
   (load order, mission scope, the foreign-dialogue subtitle option) is not established.
-- **Hash entries whose byte at +8 is 5, 7 or 8.** `data.rpf` has 3,026 of them, in 62 tables, and none of those tables
+- **Hash entries whose byte at +8 is 5, 7 or 8.** `data.arc` has 3,026 of them, in 62 tables, and none of those tables
   is guessed as English. They are not strings: their u24 at +11 runs 0, 2, 4, ... in every table. That is, in units
   of 16 bytes, an index into a 32-byte record array, the descriptor entry tagged `0x956a9df5`, whose size is exactly
   32 bytes times the number of such entries. Another entry, tagged `0x10075946`, holds 32-byte records whose first

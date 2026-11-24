@@ -7,7 +7,7 @@ tools/rbf0_index.py and the PSIN inputs with tools/psin_index.py and tools/psin_
 parsers (the PSIN schema reuses the invented names of tests/test_psin_index.py). When ImHex is installed, each pattern
 then runs on the same bytes
 through ImHex's pattern-language CLI (`imhex --pl format ... -f json`) and the decoded fields are compared with the
-parser's result. ImHex is found through LEONIDA_IMHEX, then PATH, then its default Windows install folder; without it
+parser's result. ImHex is found through PALMETTO_IMHEX, then PATH, then its default Windows install folder; without it
 the ImHex half is skipped and the rest still runs.
 """
 import json
@@ -31,7 +31,7 @@ from test_psin_index import SCHEMA as PSIN_SCHEMA, joaat, make_lenm, make_lsch, 
 
 
 def find_imhex():
-    candidates = [os.environ.get("LEONIDA_IMHEX"), shutil.which("imhex")]
+    candidates = [os.environ.get("PALMETTO_IMHEX"), shutil.which("imhex")]
     if os.name == "nt":
         candidates.append(os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "ImHex", "imhex.exe"))
     for c in candidates:
@@ -68,7 +68,7 @@ def rbf0_stream(wide):
     return out + b"\x00\x11\x22\x33"                                              # not part of the resource
 
 
-def rpf9_archive(data_offset=0x100, size=0x140):
+def arc9_archive(data_offset=0x100, size=0x140):
     head = b"9FPR" + struct.pack("<III", data_offset, 0x11, 0x22)
     toc = bytes((i * 37) & 0xFF for i in range(data_offset - len(head)))
     body = b"\x78\x9c" + bytes(size - data_offset - 2)
@@ -131,11 +131,11 @@ class InputsAndMagic(unittest.TestCase):
 
     def test_pattern_magics(self):
         self.assertEqual(pragma_magic("rbf0.hexpat"), rbf0_index.MAGIC)
-        self.assertEqual(pragma_magic("rpf9.hexpat"), b"9FPR")  # RPF9 stored little-endian (docs/rpf.md)
+        self.assertEqual(pragma_magic("arc9.hexpat"), b"9FPR")  # ARC9 stored little-endian (docs/arc.md)
         self.assertEqual(pragma_magic("psin.hexpat"), psin_index.MAGIC)
 
 
-@unittest.skipUnless(IMHEX, "ImHex is not installed (set LEONIDA_IMHEX to imhex.exe)")
+@unittest.skipUnless(IMHEX, "ImHex is not installed (set PALMETTO_IMHEX to imhex.exe)")
 class PatternsInImHex(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -190,8 +190,8 @@ class PatternsInImHex(unittest.TestCase):
     def test_rbf0_narrow(self):
         self.check_rbf0(wide=False)
 
-    def test_rpf9_header_and_opaque_toc(self):
-        got, log = self.run_pattern("rpf9.hexpat", rpf9_archive(data_offset=0x100))
+    def test_arc9_header_and_opaque_toc(self):
+        got, log = self.run_pattern("arc9.hexpat", arc9_archive(data_offset=0x100))
         self.assertIsNotNone(got, log)
         self.assertEqual(got["header"]["magic"], "9FPR")
         self.assertEqual(got["header"]["data_offset"], 0x100)
@@ -246,8 +246,8 @@ class PatternsInImHex(unittest.TestCase):
         self.assertIn("structs", got["sections"][0])
         self.assertEqual(len(got["sections"][1]["truncated"]), 12)  # what is left after LENM's 8-byte header
 
-    def test_rpf9_rejects_a_data_offset_past_the_end(self):
-        got, log = self.run_pattern("rpf9.hexpat", rpf9_archive(data_offset=0x100, size=0x140)[:0x20])
+    def test_arc9_rejects_a_data_offset_past_the_end(self):
+        got, log = self.run_pattern("arc9.hexpat", arc9_archive(data_offset=0x100, size=0x140)[:0x20])
         self.assertIsNone(got)
         self.assertIn("data offset is outside the file", log)
 

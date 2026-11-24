@@ -16,9 +16,9 @@ and drawn together as ``(count0 + count1) * (points - 1)`` segments in one batch
 Pure Python standard library only (runs under ``python -I``, no third-party packages).
 
 Usage:
-    python -I tools/smh_groom.py inspect <file.smh|archive.rpf> [--offset 0x...] [--json]
+    python -I tools/smh_groom.py inspect <file.smh|archive.arc> [--offset 0x...] [--json]
     python -I tools/smh_groom.py census <path> [<path> ...] [--json] [--limit N]
-    python -I tools/smh_groom.py export-glb <file.smh|archive.rpf> <out.glb> [--offset 0x...] [--geometry tubes|ribbons|curves|line-strip] [--strands N]
+    python -I tools/smh_groom.py export-glb <file.smh|archive.arc> <out.glb> [--offset 0x...] [--geometry tubes|ribbons|curves|line-strip] [--strands N]
 """
 from __future__ import annotations
 
@@ -704,7 +704,7 @@ def _read_zlib_resource(
 
 
 def load_groom(path: str | os.PathLike, offset: int | None = None) -> Groom:
-    """Load one groom from an RPF archive (at ``offset`` or first match) or a carved ``.smh`` file."""
+    """Load one groom from an ARC archive (at ``offset`` or first match) or a carved ``.smh`` file."""
     path_str = os.fspath(path)
     size = os.path.getsize(path_str)
     if size == 0:
@@ -718,7 +718,7 @@ def load_groom(path: str | os.PathLike, offset: int | None = None) -> Groom:
                 return read_resource(mm, 0, archive=path_str)
             if mm[:2] in (b"\x78\x01", b"\x78\x5e", b"\x78\x9c", b"\x78\xda"):
                 return _read_zlib_resource(mm, 0, archive=path_str, resource_offset=0)
-            if mm[:4] in (b"9FPR", b"RPF9"):
+            if mm[:4] in (b"9FPR", b"ARC9"):
                 first = next(scan_offsets(mm), None)
                 if first is None:
                     raise GroomError(f"no smh groom LOD resources found in archive: {path_str}")
@@ -1484,7 +1484,7 @@ def to_glb(
         "note": "Tube/ribbon radii are display sizes, not the game's runtime strand width.",
     }
     gltf: dict = {
-        "asset": {"version": "2.0", "generator": "Leonida smh_groom"},
+        "asset": {"version": "2.0", "generator": "Palmetto smh_groom"},
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": [{"name": name, "mesh": 0}],
@@ -1602,7 +1602,7 @@ def _collect_census_targets(paths: Iterable[str]) -> list[str]:
                 dirs.sort()
                 for name in sorted(files):
                     low = name.lower()
-                    if low.endswith((".rpf", ".smh")):
+                    if low.endswith((".arc", ".smh")):
                         targets.append(os.path.join(root, name))
         else:
             targets.append(raw)
@@ -1672,7 +1672,7 @@ def run_census(paths: Iterable[str], *, limit: int | None = None) -> dict:
 
         with open(target, "rb") as handle:
             with mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as mm:
-                if target.lower().endswith(".rpf") or mm[:4] in (b"9FPR", b"RPF9"):
+                if target.lower().endswith(".arc") or mm[:4] in (b"9FPR", b"ARC9"):
                     for off in scan_offsets(mm):
                         if remaining is not None and remaining <= 0:
                             break
@@ -1873,17 +1873,17 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_ins = sub.add_parser("inspect", help="Inspect one groom LOD resource or carved .smh file.")
-    p_ins.add_argument("path", help="Path to carved .smh/.bin file or RPF9 archive")
+    p_ins.add_argument("path", help="Path to carved .smh/.bin file or ARC9 archive")
     p_ins.add_argument("--offset", type=_parse_int, default=None, help="Byte offset inside archive (decimal or 0x hex)")
     p_ins.add_argument("--json", action="store_true", help="Emit JSON summary")
 
-    p_cen = sub.add_parser("census", help="Scan RPF9 archives, carved .smh files or directories for aggregate counts.")
+    p_cen = sub.add_parser("census", help="Scan ARC9 archives, carved .smh files or directories for aggregate counts.")
     p_cen.add_argument("paths", nargs="+", help="One or more archive files, .smh files or directories")
     p_cen.add_argument("--json", action="store_true", help="Emit JSON report")
     p_cen.add_argument("--limit", type=_parse_limit, default=None, help="Stop after N groom LOD resources")
 
     p_glb = sub.add_parser("export-glb", help="Export a groom LOD to binary glTF 2.0 (.glb).")
-    p_glb.add_argument("path", help="Path to carved .smh/.bin file or RPF9 archive")
+    p_glb.add_argument("path", help="Path to carved .smh/.bin file or ARC9 archive")
     p_glb.add_argument("output", help="Output .glb file path")
     p_glb.add_argument("--offset", type=_parse_int, default=None, help="Byte offset inside archive (decimal or 0x hex)")
     p_glb.add_argument(

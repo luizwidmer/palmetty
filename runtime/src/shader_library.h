@@ -28,7 +28,7 @@
 #include <utility>
 #include <vector>
 
-namespace leonida {
+namespace palmetto {
 
 // ---------------------------------------------------------------------------------------------------------------
 // zlib inflate
@@ -865,10 +865,10 @@ public:
     // The folder load() read, made absolute; empty before.
     const std::filesystem::path& directory() const { return dir_; }
     std::size_t size() const { return count_; }
-    // Entries loaded from <dir>/fspx/index.json. A corpus of RPF containers never reaches these: their programs
+    // Entries loaded from <dir>/fspx/index.json. A corpus of ARC containers never reaches these: their programs
     // come from FidelityFX DLLs, so callers comparing reached entries with size() must leave them out.
     std::size_t fspx_size() const { return fspx_count_; }
-    // Entries loaded from <dir>/bvh/index.json. No RPF container reaches these either: XboxBvhBuilder.dll passes
+    // Entries loaded from <dir>/bvh/index.json. No ARC container reaches these either: XboxBvhBuilder.dll passes
     // their containers itself.
     std::size_t bvh_size() const { return bvh_count_; }
 
@@ -1057,4 +1057,4 @@ private:
     Entries fspx_entries_;
 };
 
-} // namespace leonida
+} // namespace palmetto

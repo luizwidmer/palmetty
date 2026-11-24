@@ -1,18 +1,18 @@
-// gta6rt: native runtime for the Xbox Series build.
+// palmetto: native runtime for the target console build.
 //
-//   gta6rt --dry-run <image> [--game-dir DIR] [--overlay DIR]
+//   palmetto --dry-run <image> [--game-dir DIR] [--overlay DIR]
 //       Maps the image and its bundled modules, applies relocations, binds every import, installs static TLS for
 //       this thread and prints a report. No code from the mapped images
-//       runs. TLS needs the runtime's own gta6rt_tls_host.dll, which reserves the module TLS index; system DLLs are
+//       runs. TLS needs the runtime's own palmetto_tls_host.dll, which reserves the module TLS index; system DLLs are
 //       loaded to resolve host imports, as before.
 //
-//   gta6rt --init <image> [--game-dir DIR] [--overlay DIR]
+//   palmetto --init <image> [--game-dir DIR] [--overlay DIR]
 //       The same mapping, then each loaded DLL's TLS callbacks and DllMain(DLL_PROCESS_ATTACH) are run.
 //
-//   gta6rt --run <exe> [--game-dir DIR] [--overlay DIR] [--trace-d3d12] [--trace FILE] [-- game arguments...]
+//   palmetto --run <exe> [--game-dir DIR] [--overlay DIR] [--trace-d3d12] [--trace FILE] [-- game arguments...]
 //       The same, then the EXE's own TLS callbacks and its entry point, on a game thread. The game's argv and
 //       command line are <exe name> plus the arguments after "--"; exit/ExitProcess from the game end the run
-//       (shims/process.cpp). gta6rt prints the binding report first and returns the game's exit code.
+//       (shims/process.cpp). palmetto prints the binding report first and returns the game's exit code.
 //
 // --game-dir is also where a title's GAME: paths read from; anything it writes or deletes goes to the overlay
 // (--overlay, default <game-dir>/overlay) so the package is never modified (shims/file_system.cpp).
@@ -60,15 +60,15 @@ const char* binding_name(rt::Binding b) {
 
 int usage() {
     std::fprintf(stderr,
-                 "usage: gta6rt --dry-run <image> [--game-dir DIR] [--overlay DIR] [--mods DIR] [--archetype-lookup RVA[,ARG]] [--view-mode-getter RVA] [--trace FILE]\n"
-                 "       gta6rt --init <image> [--game-dir DIR] [--overlay DIR] [--mods DIR] [--archetype-lookup RVA[,ARG]] [--view-mode-getter RVA] [--trace-d3d12] [--trace FILE]\n"
-                 "       gta6rt --run <exe> [--game-dir DIR] [--overlay DIR] [--mods DIR] [--archetype-lookup RVA[,ARG]] [--view-mode-getter RVA] [--trace-d3d12] [--trace FILE] [-- game arguments...]\n");
+                 "usage: palmetto --dry-run <image> [--game-dir DIR] [--overlay DIR] [--mods DIR] [--archetype-lookup RVA[,ARG]] [--view-mode-getter RVA] [--trace FILE]\n"
+                 "       palmetto --init <image> [--game-dir DIR] [--overlay DIR] [--mods DIR] [--archetype-lookup RVA[,ARG]] [--view-mode-getter RVA] [--trace-d3d12] [--trace FILE]\n"
+                 "       palmetto --run <exe> [--game-dir DIR] [--overlay DIR] [--mods DIR] [--archetype-lookup RVA[,ARG]] [--view-mode-getter RVA] [--trace-d3d12] [--trace FILE] [-- game arguments...]\n");
     return 2;
 }
 
 }  // namespace
 
-// ---- Wait-state sampler (LEONIDA_WAIT_SAMPLE) -----------------------------------------------------------------------
+// ---- Wait-state sampler (PALMETTO_WAIT_SAMPLE) -----------------------------------------------------------------------
 //
 // Diagnostic, off unless the environment variable names comma-separated seconds ("5,10,20,40,60"; "1" means the
 // default set). At each time it samples every other thread of the process: the instruction pointer, the four
@@ -346,7 +346,7 @@ void wait_state_sample_once(std::uintptr_t image_base, std::uintptr_t image_size
     if (!detail.empty()) std::fprintf(stderr, "[rt] wait detail at %s s:%s\n", at_seconds, detail.c_str());
 }
 
-// Starts the sampler thread when LEONIDA_WAIT_SAMPLE names sample times. Detached: it ends with the process.
+// Starts the sampler thread when PALMETTO_WAIT_SAMPLE names sample times. Detached: it ends with the process.
 void start_wait_sampler(std::uintptr_t image_base, std::uintptr_t image_size, const char* spec) {
     std::vector<double> times;
     for (const char* at = spec; at && *at;) {
@@ -425,7 +425,7 @@ int wmain(int argc, wchar_t** argv) {
             std::fprintf(stderr, "%s\n", rt::host_cpu::message(missing).c_str());
             return rt::host_cpu::kExitCode;
         }
-    // The console folders are fixed once, as absolute paths. A bare image name (`gta6rt --run game.exe` from the
+    // The console folders are fixed once, as absolute paths. A bare image name (`palmetto --run game.exe` from the
     // game folder) has an empty parent path, which left GAME: with no root; and a relative --game-dir or --overlay
     // would follow the title's later SetCurrentDirectory. If absolute() fails the path stays as given.
     const auto absolute_or_same = [](const std::filesystem::path& p) {
@@ -435,13 +435,13 @@ int wmain(int argc, wchar_t** argv) {
     };
     game_dir = game_dir.empty() ? absolute_or_same(image).parent_path() : absolute_or_same(game_dir);
     if (!overlay_dir.empty()) overlay_dir = absolute_or_same(overlay_dir);
-    // LEONIDA_SHADERS too: the D3D12 device reads it at the title's first pipeline state, after it may have moved.
-    if (const DWORD size = GetEnvironmentVariableW(L"LEONIDA_SHADERS", nullptr, 0)) {
+    // PALMETTO_SHADERS too: the D3D12 device reads it at the title's first pipeline state, after it may have moved.
+    if (const DWORD size = GetEnvironmentVariableW(L"PALMETTO_SHADERS", nullptr, 0)) {
         std::wstring shaders(size, L'\0');
-        const DWORD n = GetEnvironmentVariableW(L"LEONIDA_SHADERS", shaders.data(), size);
+        const DWORD n = GetEnvironmentVariableW(L"PALMETTO_SHADERS", shaders.data(), size);
         if (n && n < size) {
             shaders.resize(n);
-            SetEnvironmentVariableW(L"LEONIDA_SHADERS", absolute_or_same(shaders).c_str());
+            SetEnvironmentVariableW(L"PALMETTO_SHADERS", absolute_or_same(shaders).c_str());
         }
     }
     // An image without relocations whose range this process already uses (arm64 Wine on macOS) runs in a new
@@ -451,7 +451,7 @@ int wmain(int argc, wchar_t** argv) {
     // GAME: paths read under --game-dir; whatever a title writes lands in the overlay, never in the package.
     if (overlay_dir.empty()) overlay_dir = game_dir / "overlay";
     rt::fs::configure(game_dir, overlay_dir);
-    // Mods (docs/modding.md): <folder of gta6rt.exe>\mods unless --mods names another. Loaded and reported here;
+    // Mods (docs/modding.md): <folder of palmetto.exe>\mods unless --mods names another. Loaded and reported here;
     // the archetype swaps take effect once the game's archetype lookup is hooked for this executable version.
     if (mods_dir.empty()) {
         std::wstring self(32768, L'\0');
@@ -459,7 +459,7 @@ int wmain(int argc, wchar_t** argv) {
         if (n && n < self.size()) mods_dir = std::filesystem::path(self.substr(0, n)).parent_path() / L"mods";
     }
     {
-        const leonida::mods::LoadResult mods = leonida::mods::load_mods(mods_dir);
+        const palmetto::mods::LoadResult mods = palmetto::mods::load_mods(mods_dir);
         for (const std::string& e : mods.errors) std::fprintf(stderr, "[rt] mods: skipped %s\n", e.c_str());
         for (const auto& m : mods.mods) {
             std::fprintf(stderr, "[rt] mods: %s%s\n", m.name.c_str(), m.enabled ? "" : " (disabled)");
@@ -467,17 +467,17 @@ int wmain(int argc, wchar_t** argv) {
                 std::fprintf(stderr, "[rt] mods:   archetype %s (0x%08X) -> %s (0x%08X)\n", sw.from_name.c_str(),
                              sw.from, sw.to_name.c_str(), sw.to);
         }
-        leonida::mods::set_active(leonida::mods::ArchetypeSwaps(mods.mods));
-        const leonida::mods::CameraView camera = leonida::mods::camera_of(mods.mods);
-        leonida::mods::set_active_camera(camera);
+        palmetto::mods::set_active(palmetto::mods::ArchetypeSwaps(mods.mods));
+        const palmetto::mods::CameraView camera = palmetto::mods::camera_of(mods.mods);
+        palmetto::mods::set_active_camera(camera);
         if (camera.first_person)
             std::fprintf(stderr, "[rt] mods: first-person view (value %u) for %s%s\n", camera.first_person_value,
                          camera.contexts.empty() ? "every context" : "the listed contexts",
                          view_mode_getter_rva ? "" : "; not applied: no --view-mode-getter RVA for this executable");
-        if (leonida::mods::active().size())
+        if (palmetto::mods::active().size())
             std::fprintf(stderr, archetype_lookup_rva ? "[rt] mods: %zu archetype swap(s) loaded\n"
                                  : "[rt] mods: %zu archetype swap(s) loaded; not applied: no --archetype-lookup RVA for "
-                                   "this executable (docs/modding.md)\n", leonida::mods::active().size());
+                                   "this executable (docs/modding.md)\n", palmetto::mods::active().size());
     }
     rt::d3d12_trace::set_enabled(trace_d3d12);
     // Slot 133 imports the title's pages; xmem commits them on first touch, so they are committed first.
@@ -494,8 +494,8 @@ int wmain(int argc, wchar_t** argv) {
         // The mods' archetype swaps (docs/modding.md): hooked here, before any image code runs, when the lookup's RVA
         // for this executable is given. The count of redirected calls shows whether the RVA is the real lookup.
         if (view_mode_getter_rva) {
-            const auto r = leonida::hooks::hook_image_results(main_module.base, view_mode_getter_rva,
-                                                              &leonida::mods::override_view_mode);
+            const auto r = palmetto::hooks::hook_image_results(main_module.base, view_mode_getter_rva,
+                                                              &palmetto::mods::override_view_mode);
             if (r.ok)
                 std::fprintf(stderr, "[rt] mods: view-mode getter at RVA 0x%X hooked: %zu direct call(s) redirected\n",
                              view_mode_getter_rva, r.redirected);
@@ -504,9 +504,9 @@ int wmain(int argc, wchar_t** argv) {
                              r.error);
         }
         if (archetype_lookup_rva) {
-            const auto r = leonida::hooks::hook_image_calls(
+            const auto r = palmetto::hooks::hook_image_calls(
                 main_module.base, archetype_lookup_rva,
-                [](uint32_t hash) { return leonida::mods::active().remap(hash); }, archetype_lookup_arg);
+                [](uint32_t hash) { return palmetto::mods::active().remap(hash); }, archetype_lookup_arg);
             if (r.ok)
                 std::fprintf(stderr, "[rt] mods: archetype lookup at RVA 0x%X hooked (argument %d): %zu direct "
                                      "call(s) redirected\n", archetype_lookup_rva, archetype_lookup_arg, r.redirected);
@@ -575,12 +575,12 @@ int wmain(int argc, wchar_t** argv) {
             std::printf("console paths: GAME: -> %s, writes -> %s\n",
                         reinterpret_cast<const char*>(game.c_str()), reinterpret_cast<const char*>(overlay.c_str()));
         }
-        // LEONIDA_RESOLVE=<hex address>: say what lives at an address a call or a store names, so a target outside the
+        // PALMETTO_RESOLVE=<hex address>: say what lives at an address a call or a store names, so a target outside the
         // mapped modules is identified rather than guessed at. Prints the allocation's state, protection and, when it
         // belongs to a loaded module, that module's name.
-        if (const DWORD size = GetEnvironmentVariableW(L"LEONIDA_RESOLVE", nullptr, 0); size > 1) {
+        if (const DWORD size = GetEnvironmentVariableW(L"PALMETTO_RESOLVE", nullptr, 0); size > 1) {
             std::wstring value(size, L'\0');
-            const DWORD n = GetEnvironmentVariableW(L"LEONIDA_RESOLVE", value.data(), size);
+            const DWORD n = GetEnvironmentVariableW(L"PALMETTO_RESOLVE", value.data(), size);
             if (n > 0 && n < size) value.resize(n);
             const auto address = std::wcstoull(value.c_str(), nullptr, 16);
             MEMORY_BASIC_INFORMATION info{};
@@ -595,12 +595,12 @@ int wmain(int argc, wchar_t** argv) {
             }
             std::fflush(stdout);
         }
-        // LEONIDA_SEED_GLOBAL=<rva>:<size> allocates a zeroed block and points a mapped image's 8-byte global at it
+        // PALMETTO_SEED_GLOBAL=<rva>:<size> allocates a zeroed block and points a mapped image's 8-byte global at it
         // before the title's entry point runs. Diagnostic for a global whose initialiser exists but is never reached on
         // this run: it separates "the producer never runs" from "the consumer is wrong". Prints what it did.
-        if (const DWORD size = GetEnvironmentVariableW(L"LEONIDA_SEED_GLOBAL", nullptr, 0); size > 1) {
+        if (const DWORD size = GetEnvironmentVariableW(L"PALMETTO_SEED_GLOBAL", nullptr, 0); size > 1) {
             std::wstring value(size, L'\0');
-            const DWORD n = GetEnvironmentVariableW(L"LEONIDA_SEED_GLOBAL", value.data(), size);
+            const DWORD n = GetEnvironmentVariableW(L"PALMETTO_SEED_GLOBAL", value.data(), size);
             if (n > 0 && n < size) value.resize(n);
             const std::wstring spec(value);
             const auto colon = spec.find(L':');
@@ -617,10 +617,10 @@ int wmain(int argc, wchar_t** argv) {
                              static_cast<unsigned long long>(rva), GetLastError());
             }
         }
-        // LEONIDA_TEB_CHECK=1 validates the TEB offsets the loader's TLS rewrite depends on, from host code: allocate a
+        // PALMETTO_TEB_CHECK=1 validates the TEB offsets the loader's TLS rewrite depends on, from host code: allocate a
         // TlsAlloc slot, store a marker in it, then read it back the way the rewritten guest code does. If the offsets do
         // not agree, every TLS read the rewrite produces is wrong, which no amount of guest-side logging can show.
-        if (std::getenv("LEONIDA_TEB_CHECK")) {
+        if (std::getenv("PALMETTO_TEB_CHECK")) {
             void* const marker = reinterpret_cast<void*>(static_cast<std::uintptr_t>(0x1122334455667788ull));
             const DWORD slot = TlsAlloc();
             const bool stored = slot != TLS_OUT_OF_INDEXES && TlsSetValue(slot, marker) != FALSE;
@@ -636,12 +636,12 @@ int wmain(int argc, wchar_t** argv) {
                         reinterpret_cast<void*>(cell_1480), reinterpret_cast<void*>(cell_1780));
             if (slot != TLS_OUT_OF_INDEXES) TlsFree(slot);
         }
-        // LEONIDA_DUMP_BYTES=<hex rva>[,<hex rva>...]: print words of the mapped image at those RVAs, after the loader
+        // PALMETTO_DUMP_BYTES=<hex rva>[,<hex rva>...]: print words of the mapped image at those RVAs, after the loader
         // has patched it. This is the only way to see what the guest will actually execute: the file on disk still holds
         // the unpatched instruction.
-        if (const DWORD size = GetEnvironmentVariableW(L"LEONIDA_DUMP_BYTES", nullptr, 0); size > 1) {
+        if (const DWORD size = GetEnvironmentVariableW(L"PALMETTO_DUMP_BYTES", nullptr, 0); size > 1) {
             std::wstring value(size, L'\0');
-            const DWORD n = GetEnvironmentVariableW(L"LEONIDA_DUMP_BYTES", value.data(), size);
+            const DWORD n = GetEnvironmentVariableW(L"PALMETTO_DUMP_BYTES", value.data(), size);
             if (n > 0 && n < size) value.resize(n);
             size_t start = 0;
             while (start <= value.size()) {
@@ -660,9 +660,9 @@ int wmain(int argc, wchar_t** argv) {
             }
             std::fflush(stdout);
         }
-        if (const DWORD size = GetEnvironmentVariableW(L"LEONIDA_POKE_LEA", nullptr, 0); size > 1) {
+        if (const DWORD size = GetEnvironmentVariableW(L"PALMETTO_POKE_LEA", nullptr, 0); size > 1) {
             std::wstring value(size, L'\0');
-            const DWORD n = GetEnvironmentVariableW(L"LEONIDA_POKE_LEA", value.data(), size);
+            const DWORD n = GetEnvironmentVariableW(L"PALMETTO_POKE_LEA", value.data(), size);
             if (n > 0 && n < size) value.resize(n);
             const auto rva = std::wcstoull(value.c_str(), nullptr, 16);
             auto* const at = main_module.base + rva;
@@ -675,9 +675,9 @@ int wmain(int argc, wchar_t** argv) {
                 std::printf("[rt] poked an int3 over the lea at image+0x%llx\n", static_cast<unsigned long long>(rva));
             }
         }
-        if (const DWORD size = GetEnvironmentVariableW(L"LEONIDA_POKE_LOG", nullptr, 0); size > 1) {
+        if (const DWORD size = GetEnvironmentVariableW(L"PALMETTO_POKE_LOG", nullptr, 0); size > 1) {
             std::wstring value(size, L'\0');
-            const DWORD n = GetEnvironmentVariableW(L"LEONIDA_POKE_LOG", value.data(), size);
+            const DWORD n = GetEnvironmentVariableW(L"PALMETTO_POKE_LOG", value.data(), size);
             if (n > 0 && n < size) value.resize(n);
             std::uintptr_t addresses[4] = {};
             unsigned char originals[4] = {};
@@ -707,12 +707,12 @@ int wmain(int argc, wchar_t** argv) {
             rt::startup_trace::set_poke_log(addresses, originals, count);
             std::fflush(stdout);
         }
-        // LEONIDA_BACK_IMAGES=1 commits zeroed memory over the console image-address range, which starts at 4 GiB. Our
+        // PALMETTO_BACK_IMAGES=1 commits zeroed memory over the console image-address range, which starts at 4 GiB. Our
         // descriptor code hands that range out as a texture's address on the strength of "nothing dereferences it" - but
         // the title has now been measured dereferencing exactly 0x100000000 as a pointer. With the range committed, the
         // read returns zero instead of faulting, which says whether the title treats that address as memory (and what it
         // does with what it finds there).
-        if (std::getenv("LEONIDA_BACK_IMAGES")) {
+        if (std::getenv("PALMETTO_BACK_IMAGES")) {
             void* const want = reinterpret_cast<void*>(static_cast<std::uintptr_t>(1) << 32);
             constexpr std::size_t bytes = 64ull << 20;
             void* const got = VirtualAlloc(want, bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
@@ -722,18 +722,18 @@ int wmain(int argc, wchar_t** argv) {
         }
         rt::startup_trace::set_crash_image(main_module.base, main_module.size, main_module.function_table,
                                            main_module.function_count);
-        // LEONIDA_WAIT_SAMPLE=<seconds,...>: sample every thread's blocked site while the title runs (diagnostic; see
+        // PALMETTO_WAIT_SAMPLE=<seconds,...>: sample every thread's blocked site while the title runs (diagnostic; see
         // the wait-state sampler above). Off when unset.
-        if (const char* spec = std::getenv("LEONIDA_WAIT_SAMPLE"); spec && *spec)
+        if (const char* spec = std::getenv("PALMETTO_WAIT_SAMPLE"); spec && *spec)
             start_wait_sampler(reinterpret_cast<std::uintptr_t>(main_module.base), main_module.size, spec);
         std::printf("running %s\n", main_module.name.c_str());
         std::fflush(stdout);
-        // LEONIDA_WATCH_GLOBAL=<hex rva> logs every change of a mapped image's 8-byte global with the millisecond it
+        // PALMETTO_WATCH_GLOBAL=<hex rva> logs every change of a mapped image's 8-byte global with the millisecond it
         // happened, so a value the title stores and later dereferences can be traced to the call that produced it
         // without a debugger. Polling is coarse but the log lines around it are ordered with it.
-        if (const DWORD size = GetEnvironmentVariableW(L"LEONIDA_WATCH_GLOBAL", nullptr, 0); size > 1) {
+        if (const DWORD size = GetEnvironmentVariableW(L"PALMETTO_WATCH_GLOBAL", nullptr, 0); size > 1) {
             std::wstring value(size, L'\0');
-            const DWORD n = GetEnvironmentVariableW(L"LEONIDA_WATCH_GLOBAL", value.data(), size);
+            const DWORD n = GetEnvironmentVariableW(L"PALMETTO_WATCH_GLOBAL", value.data(), size);
             if (n > 0 && n < size) value.resize(n);
             const auto rva = std::wcstoull(value.c_str(), nullptr, 16);
             auto* const slot = reinterpret_cast<std::uint64_t*>(main_module.base + rva);
@@ -759,7 +759,7 @@ int wmain(int argc, wchar_t** argv) {
         rt::startup_trace::event("exit", "\"code\":" + std::to_string(code));
         std::fflush(stdout);
         std::fflush(stderr);
-        // Not `return`: a normal host exit runs the CRT's atexit table, which the game shares with gta6rt (its
+        // Not `return`: a normal host exit runs the CRT's atexit table, which the game shares with palmetto (its
         // handlers would run against a game that has stopped) and whose last word decides the exit status.
         // ExitProcess also skips atexit, so the TLS clone cleanup registered there is run here instead.
         rt::cleanup_tls_clones();

@@ -1,14 +1,14 @@
 # GPU test results
 
 This page keeps a local record of GPU test runs. The project's public tracker is
-[#166](https://github.com/ItsNotRexed/Leonida/issues/166) (one comment per GPU and driver);
+[#166](https://github.com/the original project/issues/166) (one comment per GPU and driver);
 post counts and pass/fail lines there, never game shaders, logs or private paths.
 
 | GPU | Driver, OS | Commit | build.py | check.py | run_gpu_tests.py | Failed | Entry |
 |---|---|---|---|---|---|---|---|
 | AMD Radeon RX 9070 GRE (RDNA4, GFX1201), subgroup 32..64 | RADV, Mesa 26.3.1-arch3.5, Vulkan 1.4.363, CachyOS | `05961f0` | 264/264 translated and valid | 203/206 pass, 3 skipped | 218/235 passed, 16 skipped (native and emulated) | `ms_wave_info_s3`, flaky (see below) | [local note](../gpu-test-results/RX9070GRE.txt) |
-| AMD Radeon RX 9070 XT (RDNA4, GFX1201), subgroup 32..64 | AMD 26.11.2 (LLPC), Vulkan 1.4.359, Windows 11 26300.9550 | `5d74c27` | not run | not run | 224/241 passed, 16 skipped, 1 failed (native); 225/241 passed, 0 failed (`LEONIDA_W64_EMULATE=1`) | `ms_wave_info_s3`, every native run, flaky emulated (see below) | [local note](../gpu-test-results/RX9070XT.txt) |
-| AMD Radeon RX 7900 GRE (RDNA3, gfx1100), subgroup 32..64 | AMD proprietary 26.11.2 (LLPC), Vulkan 1.4.359, Windows 11 x64 | `5d74c27` | 247/247 translated and valid | run via run_gpu_tests.py | 225/241 passed, 16 skipped | none | [#166](https://github.com/ItsNotRexed/Leonida/issues/166#issuecomment-7115041436) |
+| AMD Radeon RX 9070 XT (RDNA4, GFX1201), subgroup 32..64 | AMD 26.11.2 (LLPC), Vulkan 1.4.359, Windows 11 26300.9550 | `5d74c27` | not run | not run | 224/241 passed, 16 skipped, 1 failed (native); 225/241 passed, 0 failed (`PALMETTO_W64_EMULATE=1`) | `ms_wave_info_s3`, every native run, flaky emulated (see below) | [local note](../gpu-test-results/RX9070XT.txt) |
+| AMD Radeon RX 7900 GRE (RDNA3, gfx1100), subgroup 32..64 | AMD proprietary 26.11.2 (LLPC), Vulkan 1.4.359, Windows 11 x64 | `5d74c27` | 247/247 translated and valid | run via run_gpu_tests.py | 225/241 passed, 16 skipped | none | [#166](https://github.com/the original project/issues/166#issuecomment-7115041436) |
 
 ## AMD Radeon RX 9070 GRE — 2026-11-23
 
@@ -21,12 +21,12 @@ Commit:     05961f0eeb24486ce25ddc7dfb453ca87db2be5f (main, 2026-11-23)
 Tools:      llvm-mc 23.1.5 (native), SPIRV-Tools v2026.4, CMake 4.4.5 + Ninja 1.13.2, GCC 16.2.1, Python 3.14.9
 build.py:   264 shaders: 264 translated, 264 pass spirv-val (6 mesh fixtures not built: ms_clip, ms_f16_pack, ms_tri, ms_v5_workgroup, ms_w64x_ballot, ms_wave_info_s3)
 check.py:   203 of 206 pass, 3 skipped (the three mesh fixtures built only by run_gpu_tests.py)
-run_gpu_tests.py: 218/235 passed, 16 skipped, 1 failed (native and LEONIDA_W64_EMULATE=1 alike)
+run_gpu_tests.py: 218/235 passed, 16 skipped, 1 failed (native and PALMETTO_W64_EMULATE=1 alike)
 Failed:     ms_wave_info_s3: at (0,0) got (-1,-1,-1,-1), want (0.0078,0.0078,0.5,1.0). Flaky on this RADV GPU: 1 pass and 2 fails in three isolated --filter reruns; same signature as the known round-44 mesh regression (#6172, fixed by #5741/#5855). Not a new failure.
 Skipped:    16 skips are the documented "run by d3d12_*_test / w64_graphics.py" cases.
 ```
 
-Setup: `cmake -S runtime -B runtime/build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DLEONIDA_VULKAN_HEADERS_FETCH=ON`;
+Setup: `cmake -S runtime -B runtime/build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DPALMETTO_VULKAN_HEADERS_FETCH=ON`;
 implicit Vulkan layers disabled (`VK_LOADER_LAYERS_DISABLE='~implicit~'`) because MangoHud/Steam layers are installed.
 Inside `run_gpu_tests.py`, 241/241 shaders translated and passed `spirv-val` in both the native and emulated runs.
 Every pixel test other than the flaky mesh fixture was exact (4096/4096).
@@ -46,7 +46,7 @@ Tools:      llvm-mc from ROCm/AOMP 18.0-12 (LLVM 19.0.0git), SPIRV-Tools v2026.4
             CMake 4.4.5, Visual Studio 17 2022 generator, MSVC 19.44.35230.0, Python 3.11.9
 run_gpu_tests.py: 247 shaders: 247 translated, 247 pass spirv-val
             native:                 224/241 passed, 16 skipped, 1 failed
-            LEONIDA_W64_EMULATE=1:  225/241 passed, 16 skipped, 0 failed
+            PALMETTO_W64_EMULATE=1:  225/241 passed, 16 skipped, 0 failed
 Failed:     ms_wave_info_s3: at (0,0) got (-1,-1,-1,-1), want (0.0078,0.0078,0.5,1.0).
             Native: 3 of 3 isolated --filter reruns failed. Emulated: the full-suite
             run passed it, then 1 of 3 isolated reruns passed, so the emulated path
@@ -61,7 +61,7 @@ the project's own `vk_harness`, `vk_compute_test` and `vk_store_test` binaries; 
 beyond the Vulkan SDK's. Every other pixel and compute case was exact.
 
 The one failure is worth a note for #6172: on this machine the native 64-wide path fails
-`ms_wave_info_s3` on every run, while `LEONIDA_W64_EMULATE=1` passes it most of the time, which is
+`ms_wave_info_s3` on every run, while `PALMETTO_W64_EMULATE=1` passes it most of the time, which is
 the shape a lane-set-dependent race takes rather than a driver-specific miscompile. It also
 reproduces with an AMD proprietary driver, so the symptom is not tied to RADV or to Mesa's shader
 cache.
@@ -70,7 +70,7 @@ cache.
 come from `run_gpu_tests.py`, which builds and translates the same fixtures.
 
 AI-assisted (Cline): built `main` at `5d74c27` with MSVC, ran `run_gpu_tests.py` native and under
-`LEONIDA_W64_EMULATE=1`, and reran the failure in isolation three times each way.
+`PALMETTO_W64_EMULATE=1`, and reran the failure in isolation three times each way.
 
 ## AMD Radeon RX 7900 GRE — 2026-11-23
 

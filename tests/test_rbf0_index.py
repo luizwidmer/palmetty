@@ -219,14 +219,14 @@ class JoinTest(unittest.TestCase):
 
     def test_archive_join_at_64k(self):
         blob = large_blob()
-        path = os.path.join(self.root, "synthetic.rpf")
+        path = os.path.join(self.root, "synthetic.arc")
         header = bytearray(0x100)
         header[:4] = b"9FPR"
         struct.pack_into("<I", header, 4, len(header))
         body = zlib.compress(blob[:65536]) + zlib.compress(blob[65536:]) + bytes(64)
         with open(path, "wb") as f:
             f.write(header + body)
-        rows, records, summary = rbf0_index.scan_rpf(path)
+        rows, records, summary = rbf0_index.scan_arc(path)
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0]["chunks"], 2)
         self.assertEqual(records[0]["size"], len(blob))
@@ -245,7 +245,7 @@ class JoinTest(unittest.TestCase):
         self.assertEqual(summary["streams"], 2)
 
     def test_directory_skips_the_carvers_index_and_reports(self):
-        """rpf9_carve.py writes index.json next to the streams; it and a report are not payloads."""
+        """arc9_carve.py writes index.json next to the streams; it and a report are not payloads."""
         with open(os.path.join(self.root, "00000000.bin"), "wb") as f:
             f.write(wide_blob())
         with open(os.path.join(self.root, "00000001.bin"), "wb") as f:
@@ -265,8 +265,8 @@ class ArgumentTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = self.tmp.name
-        self.rpf = os.path.join(self.root, "one.rpf")
-        with open(self.rpf, "wb") as f:
+        self.arc = os.path.join(self.root, "one.arc")
+        with open(self.arc, "wb") as f:
             f.write(b"RBF0" + struct.pack("<I", 0x20) + bytes(0x20))
 
     def tearDown(self):
@@ -277,7 +277,7 @@ class ArgumentTest(unittest.TestCase):
                                      ("--limit", "0", "must be at least 1"),
                                      ("--limit", "-100", "must be at least 1")):
             out = os.path.join(self.root, "bad.json")
-            p = subprocess.run([sys.executable, "-I", TOOL, self.rpf, out, "--quiet", flag, value],
+            p = subprocess.run([sys.executable, "-I", TOOL, self.arc, out, "--quiet", flag, value],
                                capture_output=True, text=True, encoding="utf-8", errors="replace")
             self.assertEqual(p.returncode, 2, p.stderr)
             self.assertIn(message, p.stderr)
@@ -318,9 +318,9 @@ class ArgumentTest(unittest.TestCase):
 
     def test_missing_source_is_an_error_not_a_traceback(self):
         out = os.path.join(self.root, "missing.json")
-        p = self.run_tool(os.path.join(self.root, "nope.rpf"), out)
+        p = self.run_tool(os.path.join(self.root, "nope.arc"), out)
         self.assertEqual(p.returncode, 1, p.stderr)
-        self.assertIn("nope.rpf", p.stderr)
+        self.assertIn("nope.arc", p.stderr)
         self.assertNotIn("Traceback", p.stderr)
         self.assertFalse(os.path.exists(out))
 
@@ -354,19 +354,19 @@ class ArgumentTest(unittest.TestCase):
 
     def test_unwritable_output_path_fails_before_the_scan(self):
         for out in (os.path.join(self.root, "no_such_folder", "x.json"), self.root):
-            p = self.run_tool(self.rpf, out)
+            p = self.run_tool(self.arc, out)
             self.assertEqual(p.returncode, 2, p.stderr)
             self.assertNotIn("Traceback", p.stderr)
         self.assertFalse(os.path.exists(os.path.join(self.root, "no_such_folder")))
 
-    def test_scan_rpf_closes_mmap_on_invalid_start(self):
+    def test_scan_arc_closes_mmap_on_invalid_start(self):
         with tracked_mmaps() as created:
             with self.assertRaisesRegex(ValueError, "outside the archive"):
-                rbf0_index.scan_rpf(self.rpf, start=os.path.getsize(self.rpf) + 1)
+                rbf0_index.scan_arc(self.arc, start=os.path.getsize(self.arc) + 1)
             self.assertEqual(len(created), 1)
             self.assertTrue(created[0].closed)
-            os.remove(self.rpf)
-            self.assertFalse(os.path.exists(self.rpf))
+            os.remove(self.arc)
+            self.assertFalse(os.path.exists(self.arc))
 
 
 class OutputTest(unittest.TestCase):

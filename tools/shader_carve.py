@@ -1,13 +1,13 @@
-"""Carve shader containers out of an RPF9 archive without reading its (encrypted) table of contents.
+"""Carve shader containers out of an ARC9 archive without reading its (encrypted) table of contents.
 
-Each shader in shaders.rpf is stored as:
+Each shader in shaders.arc is stored as:
 
     <name> 00  <u8 kind>  <u32 stored>  <u32 id>  <u32 stored>  <u32 size>  <raw deflate, `stored` bytes>
 
 and inflates to a DXBC container (`size` bytes) holding DXIL plus an Xbox PRIV part.
 
 Usage:
-    python -I shader_carve.py <archive.rpf> <out_dir>
+    python -I shader_carve.py <archive.arc> <out_dir>
 
 Writes <out_dir>/<name>.dxbc and <out_dir>/index.json (name, offset, stage, shader model, parts).
 """
@@ -80,8 +80,8 @@ def file_name(name: str, seen: dict, used: set) -> str:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Carve DXBC shader containers out of an RPF9 archive.")
-    ap.add_argument("src", help="the shaders.rpf archive")
+    ap = argparse.ArgumentParser(description="Carve DXBC shader containers out of an ARC9 archive.")
+    ap.add_argument("src", help="the shaders.arc archive")
     ap.add_argument("out", help="folder for the .dxbc files and index.json")
     a = ap.parse_args(argv)
     src, out = a.src, a.out

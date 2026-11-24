@@ -30,8 +30,8 @@ class VerifyTest(unittest.TestCase):
         # A 32-bit match alone cannot confirm the prediction.
         candidates[1]["archetype"] = candidates[0]["archetype"]
         candidates.append(dict(candidates[0], status="ambiguous", offsets=[10, 15]))
-        predictions = self.write("lookup", {"archive": "source.rpf", "candidates": candidates})
-        export = {"src": "source.rpf", "Scan": {"Start": 10, "Length": 10},
+        predictions = self.write("lookup", {"archive": "source.arc", "candidates": candidates})
+        export = {"src": "source.arc", "Scan": {"Start": 10, "Length": 10},
                   "Items": [{"Name": "one.#dr", "Offset": 10}, {"Name": "one", "Offset": 12},
                             {"Name": "three", "Offset": 18}, {"Name": "", "Offset": 14}]}
         first = self.write("first", export)
@@ -47,10 +47,10 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(verifier.verify(predictions, [full])["identities"]["missing_evidence"], 2)
 
     def test_reject_unrelated_archive_and_bad_bounds(self):
-        predictions = self.write("lookup", {"archive": "source.rpf", "candidates": []})
-        for source, scan in [("elsewhere/source.rpf", {}), ("source.rpf", {"Start": 0}),
-                             ("source.rpf", {"Start": True, "Length": 5}),
-                             ("source.rpf", {"Start": 0, "Length": 2})]:
+        predictions = self.write("lookup", {"archive": "source.arc", "candidates": []})
+        for source, scan in [("elsewhere/source.arc", {}), ("source.arc", {"Start": 0}),
+                             ("source.arc", {"Start": True, "Length": 5}),
+                             ("source.arc", {"Start": 0, "Length": 2})]:
             manifest = self.write("manifest", {"src": source, "Scan": scan, "Items": [{"Offset": 2}]})
             with self.subTest(source=source, scan=scan), self.assertRaises(ValueError):
                 verifier.verify(predictions, [manifest])

@@ -1,4 +1,4 @@
-"""Find the drawable geometry a dehydrated BLAS was built from, over `rpf9dump`'s model export.
+"""Find the drawable geometry a dehydrated BLAS was built from, over `arc9dump`'s model export.
 
 A dehydrated BLAS (docs/bvh.md §3.1, §4a) keeps, for every leaf, the index of the geometry it came from and the
 primitive it uses. That index counts the geometries of one model in the drawable's primary LOD, leaving out the
@@ -6,14 +6,14 @@ geometries whose shader the BVH does not keep. So a BLAS is a triangle count per
 came from has exactly those counts among the geometries of one of its models:
 
 1. read that signature from the BLAS leaves (a leaf holding two primitives counts twice);
-2. keep every (drawable, model) of a `rpf9dump models` manifest whose per-geometry triangle counts contain the
+2. keep every (drawable, model) of a `arc9dump models` manifest whose per-geometry triangle counts contain the
    signature as an ordered subsequence - the geometries a model uses are `MeshTris`, grouped by `MeshModels`;
 3. for each survivor, read the geometries it points at from the model's OBJ (positions are the decoder's exact
    float32, faces are in primitive order) and check the rehydration against what the BLAS stores with
    tools/bvh_geometry_check.py (bounds, overrides, paired-leaf edges, internal area).
 
 Which geometries the BVH leaves out follows from their material's render bucket (docs/bvh.md §4a, ASSET-349): the
-byte at +57 of the shader record, which `rpf9dump models` writes as `RenderBucket`. A geometry is kept when the low 7
+byte at +57 of the shader record, which `arc9dump models` writes as `RenderBucket`. A geometry is kept when the low 7
 bits of that byte are 0 or 3 and left out otherwise (KEPT_BUCKETS; bit 7 is ignored). When a geometry of a
 model has no bucket in the manifest (its shader index is not in the material list, or an older export without the
 field) the rule cannot be applied to that model and every geometry is a candidate; the checks then decide.
@@ -23,7 +23,7 @@ on top of it; the hashes are game data, for local use only.
 The instance transform is the 3x4 at +0x50 of the BLAS's 208-byte instance descriptor (docs/bvh.md §3.2). Without
 it, every leaf of a rotated structure falls outside the header bounds and a correct geometry is rejected.
 
-The manifest is one window of an archive: `rpf9dump models <slice> <out>` exports every drawable it recovers from
+The manifest is one window of an archive: `arc9dump models <slice> <out>` exports every drawable it recovers from
 that slice, and a slice holds one region's. A BLAS whose drawable sits elsewhere in the archive therefore finds no
 candidate in it, which is not the same as a geometry that fails the checks; the tool says which case it is.
 
@@ -146,7 +146,7 @@ def model_geometries(item):
     """
     tris = item.get("MeshTris")
     if tris is None:
-        raise ValueError("the manifest has no MeshTris: re-export with an rpf9dump that writes per-geometry counts")
+        raise ValueError("the manifest has no MeshTris: re-export with an arc9dump that writes per-geometry counts")
     models = item.get("MeshModels") or [0] * len(tris)
     geometries = item.get("MeshGeoms") or list(range(len(tris)))
     shaders = item.get("MeshShaders") or [None] * len(tris)
@@ -187,7 +187,7 @@ def match_candidates(items, signature, skip, cap, ordered=True, buckets=True):
 def read_groups(path):
     """[(positions, faces)] per `o` group of an OBJ, in file order; faces are 0-based indices into that group.
 
-    tools/rpf9dump reads `RageModelDecoder.CreateObj` output: one group per geometry, its vertices in buffer order
+    tools/arc9dump reads `RageModelDecoder.CreateObj` output: one group per geometry, its vertices in buffer order
     and its faces in primitive order (docs/bvh.md §4a: the leaves address triangles in primitive order).
     """
     groups, positions, faces, base, started = [], [], [], 0, False

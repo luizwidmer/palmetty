@@ -109,7 +109,7 @@ def verify(predictions, manifests):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("predictions", help="local world_drawable_lookup JSON")
-    parser.add_argument("manifest", nargs="+", help="rpf9dump models manifest.json from the same archive")
+    parser.add_argument("manifest", nargs="+", help="arc9dump models manifest.json from the same archive")
     args = parser.parse_args()
     try:
         result = verify(args.predictions, args.manifest)

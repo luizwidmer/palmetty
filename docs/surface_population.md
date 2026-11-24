@@ -12,10 +12,10 @@ displayed yet because the present still has no presenter (see section 7).
 ## 1. The measurement that separated the populations
 
 The exact next measurement from `docs/display_path.md` section 3, run as one 150 s boot with
-`LEONIDA_XS_CALLERS=1` and `LEONIDA_POKE_LOG=193E1BA,193E2DB,CC29D8,CD74D7` (a second 150 s boot repeated the
+`PALMETTO_XS_CALLERS=1` and `PALMETTO_POKE_LOG=193E1BA,193E2DB,CC29D8,CD74D7` (a second 150 s boot repeated the
 pokes `193E1BA,193E2DB,CC29D8` after the fix; section 6). Verdict both times: **ALIVE 150.2 s, no exception**.
 
-`LEONIDA_XS_CALLERS` named the caller of device slot 127 and its first four argument words:
+`PALMETTO_XS_CALLERS` named the caller of device slot 127 and its first four argument words:
 
 | device slot | caller (return address) | first argument words |
 |---|---|---|
@@ -30,7 +30,7 @@ title's resource-creation routine `game+0x193DE10` - the same routine that calls
 out pointer it is handed is the **surface object's `+0x20`** (the same field `docs/display_path.md` measured as the
 null present resource and the null render-target `pResource`).
 
-Two `LEONIDA_POKE_LOG` probes read the two ends of that call over the whole run:
+Two `PALMETTO_POKE_LOG` probes read the two ends of that call over the whole run:
 
 * **`game+0x193E1BA` (slot 127 return) - 2 hits in 150 s.** `RAX = 0` (`S_OK`) on both, and the memory at the out
   pointer (`surface+0x20`) was **zero**: the stub's answer was success, its "creation" wrote nothing.
@@ -108,7 +108,7 @@ it is the measured call shape first, and the public source names it.
 
 ## 4. Measured before and after
 
-Both runs: retail image, Vulkan backend, `LEONIDA_SKIP_INT3=1`, `LEONIDA_SEED_GLOBAL=75DF268:D8`, 150 s timeout.
+Both runs: retail image, Vulkan backend, `PALMETTO_SKIP_INT3=1`, `PALMETTO_SEED_GLOBAL=75DF268:D8`, 150 s timeout.
 The runs differ in instrumentation (the before run also poked the per-present load and logged callers), so the call
 counts are not a performance claim; they show the frame loop stayed healthy in both.
 
@@ -144,11 +144,11 @@ as `docs/display_path.md` measured - because the proxy's success answer left it 
 
 | run | instrumentation | result |
 |---|---|---|
-| population split, 150 s | `LEONIDA_XS_CALLERS=1`, `LEONIDA_POKE_LOG=193E1BA,193E2DB,CC29D8,CD74D7` | ALIVE, no exception; slot 127 = 2 creations, all `S_OK`, out null; present surfaces = those 2; 13 of 15 render-target surfaces from slot 133 with real resources |
-| after the fix, 150 s | `LEONIDA_POKE_LOG=193E1BA,193E2DB,CC29D8` | ALIVE, no exception; slot 127 creations 2, out non-null; present plane non-null at calls 1/2/1,000/10,000; 0 null render-target views; 36,306 clears execute |
+| population split, 150 s | `PALMETTO_XS_CALLERS=1`, `PALMETTO_POKE_LOG=193E1BA,193E2DB,CC29D8,CD74D7` | ALIVE, no exception; slot 127 = 2 creations, all `S_OK`, out null; present surfaces = those 2; 13 of 15 render-target surfaces from slot 133 with real resources |
+| after the fix, 150 s | `PALMETTO_POKE_LOG=193E1BA,193E2DB,CC29D8` | ALIVE, no exception; slot 127 creations 2, out non-null; present plane non-null at calls 1/2/1,000/10,000; 0 null render-target views; 36,306 clears execute |
 
-Artifacts: `F:\leonida-work\boot-surface-null1` (sections 1-2), `F:\leonida-work\boot-surface-fixed1` (sections 4-6).
-Gates: `build_gta6rt.cmd` -> `GTA6RT_OK`; `build_tests.cmd` -> `TESTS_BUILT`; `xs_proxy_mock_test` -> `PASS`;
+Artifacts: `F:\palmetto-work\boot-surface-null1` (sections 1-2), `F:\palmetto-work\boot-surface-fixed1` (sections 4-6).
+Gates: `build_palmetto.cmd` -> `PALMETTO_OK`; `build_tests.cmd` -> `TESTS_BUILT`; `xs_proxy_mock_test` -> `PASS`;
 `d3d12_fence_timing_test` is the pre-existing failure and still fails.
 
 ## 7. What this does not do

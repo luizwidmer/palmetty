@@ -1,6 +1,6 @@
-"""Index the payloads of an RPF9 archive (or a directory of payloads) for BVH4 data.
+"""Index the payloads of an ARC9 archive (or a directory of payloads) for BVH4 data.
 
-The RPF9 table of contents in this package is encrypted, so file names cannot be recovered without keys; this tool
+The ARC9 table of contents in this package is encrypted, so file names cannot be recovered without keys; this tool
 does not try. It walks the data area, decompresses every zlib stream that decodes cleanly to its end, and
 classifies the inflated bytes from their headers. Nothing it writes contains game payload bytes: the rows hold
 offsets, sizes, counts, a header tag and a bounding box.
@@ -16,13 +16,13 @@ A stream is reported as `bvh4` only when all of that holds. The row also carries
 reported separately: it has the constant descriptor words listed in INSTANCE_WORDS and a 3x4 float matrix at 0x50.
 
 Usage:
-    python -I tools/bvh_index.py <archive.rpf> [--out index.json] [--csv index.csv]
+    python -I tools/bvh_index.py <archive.arc> [--out index.json] [--csv index.csv]
                                  [--start N] [--limit BYTES] [--max-inflate BYTES]
-    python -I tools/bvh_index.py <dir-with-rpf-or-bin> [--out index.json] [--csv index.csv]
+    python -I tools/bvh_index.py <dir-with-arc-or-bin> [--out index.json] [--csv index.csv]
                                  [--max-inflate BYTES]
 
 --start and --limit apply to a single archive only; with a directory they are an error (exit 2).
---max-inflate applies to every .rpf in the directory.
+--max-inflate applies to every .arc in the directory.
 Archive rows include a fill histogram only when the complete node range was kept.
 
 Exit status is 0 even when nothing is found; the summary says how many streams were read.
@@ -191,7 +191,7 @@ def classify(head, size, tail=None):
             if end <= size:
                 row.update(kind="bvh4", chunked=False, **common)
             elif size % 65536 == 0:
-                # A payload larger than 8 MiB is split into 64 KiB-multiple RPF chunks; the header's node range
+                # A payload larger than 8 MiB is split into 64 KiB-multiple ARC chunks; the header's node range
                 # continues in the following chunks, so the declared end is past this chunk's inflated size.
                 row.update(kind="bvh4-chunk", chunked=True, **common)
     return row
@@ -248,7 +248,7 @@ def _count_stream(m, s, size):
     return total
 
 
-def scan_rpf(path, start=None, limit=None, max_inflate=1 << 28):
+def scan_arc(path, start=None, limit=None, max_inflate=1 << 28):
     rows = []
     t0 = time.time()
     with open(path, "rb") as fh:
@@ -338,12 +338,12 @@ def find_payloads(root, patterns, skipped=None):
 
 
 def scan_dir(path, max_inflate=1 << 28, skipped=None):
-    rpfs, bins = find_payloads(os.fspath(path), ("*.rpf", "*.bin"), skipped)
+    arcs, bins = find_payloads(os.fspath(path), ("*.arc", "*.bin"), skipped)
     rows, summaries = [], []
-    if rpfs:
-        for p in rpfs:
+    if arcs:
+        for p in arcs:
             try:
-                r, s = scan_rpf(p, max_inflate=max_inflate)
+                r, s = scan_arc(p, max_inflate=max_inflate)
             except (OSError, ValueError) as e:   # one unreadable archive should not lose the others
                 print(f"{p}: skipped ({e})", file=sys.stderr)
                 if skipped is not None:
@@ -518,7 +518,7 @@ def _inside(path, folder):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("target", help="RPF9 archive or a directory of .rpf/.bin payloads")
+    ap.add_argument("target", help="ARC9 archive or a directory of .arc/.bin payloads")
     ap.add_argument("--out", help="write JSON (summary + per-stream rows)")
     ap.add_argument("--csv", help="write CSV (offset, size, signature, readable fields)")
     ap.add_argument("--start", type=offset, help="data-area start (default: u32 at file offset 4)")
@@ -572,7 +572,7 @@ def main(argv=None):
     else:
         skipped = []
         try:
-            rows, summaries = scan_rpf(a.target, a.start, a.limit, a.max_inflate)
+            rows, summaries = scan_arc(a.target, a.start, a.limit, a.max_inflate)
         except (OSError, ValueError) as e:
             # An OSError repeats the target we already print, and reprs it: name the reason once.
             reason = e.strerror if isinstance(e, OSError) and e.filename and e.strerror else e

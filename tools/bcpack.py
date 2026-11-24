@@ -1,6 +1,6 @@
 """Clean-room BCPack bitstream decoder (Python standard library only).
 
-Implements the Xbox Series DirectStorage BCPack entropy layer (interleaved
+Implements the target console DirectStorage BCPack entropy layer (interleaved
 12/16-lane 16-bit rANS with 8-byte/cycle prefetch scheduling and exponential
 frequency tables) and block rebuilders for all six active modes: BC1, BC3,
 BC4, BC5, BC6H and BC7 (codecs 1, 3, 4, 5, 6 and 7).
@@ -316,11 +316,11 @@ def _native_unpack():
     `tools/bcpack_calibration` (built with Cargo, see its README.md) exports
     `unpack_model`, a port of `_decode_lanes_raw` that is fed this module's
     probability tables, so it accepts the same streams and gives the same
-    symbols. Set `LEONIDA_BCPACK_NATIVE=0` to use Python only.
+    symbols. Set `PALMETTO_BCPACK_NATIVE=0` to use Python only.
     """
     if not _NATIVE:
         found = None
-        if os.environ.get("LEONIDA_BCPACK_NATIVE", "1") != "0":
+        if os.environ.get("PALMETTO_BCPACK_NATIVE", "1") != "0":
             import ctypes
             name = {"win32": "bcpack_calibration.dll",
                     "darwin": "libbcpack_calibration.dylib"}.get(sys.platform, "libbcpack_calibration.so")

@@ -3,7 +3,7 @@
 // application may release its last ID3D12Heap pointer while placed resources in it are still alive and in use.
 // Checked on the Vulkan-backed device: after the heap is released, a new default buffer must not be given the
 // placed buffer's GPU address range (which would alias the two), and bytes written through the placed buffer
-// stay where they were. No game data. LEONIDA_VK_VALIDATION=1 adds VK_LAYER_KHRONOS_validation.
+// stay where they were. No game data. PALMETTO_VK_VALIDATION=1 adds VK_LAYER_KHRONOS_validation.
 #include "host_wine.h"
 #include "../shims/d3d12_com.h"
 

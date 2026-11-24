@@ -23,11 +23,11 @@ None of this reads geometry, so it runs on the whole pack. Output holds offsets 
 Standard library only.
 
 Usage:
-    python -I tools/bvh_packing_check.py <archive.rpf> [--workers N] [--window BYTES] [--start N] [--limit BYTES]
+    python -I tools/bvh_packing_check.py <archive.arc> [--workers N] [--window BYTES] [--start N] [--limit BYTES]
                                          [--json report.json]
     python -I tools/bvh_packing_check.py <stream.bin> [<stream.bin> ...] [--header-offset N] [--json report.json]
 
-An .rpf is scanned the way tools/bvh_index.py scans it (every zlib stream that inflates to its end), split into
+An .arc is scanned the way tools/bvh_index.py scans it (every zlib stream that inflates to its end), split into
 windows that run in parallel; a stream belongs to the window it starts in. A `bvh4-chunk` is joined with the streams
 after it up to its declared end (docs/bvh.md §6). A .bin is one stream; --header-offset is where its header is (256
 for a whole `bvh4` payload, 0 for a buffer that starts at the header).
@@ -487,7 +487,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.header_offset < 0:
         ap.error("--header-offset must be non-negative")
-    if a.header_offset and any(p.lower().endswith(".rpf") for p in a.inputs):
+    if a.header_offset and any(p.lower().endswith(".arc") for p in a.inputs):
         ap.error("--header-offset only applies to a stream file")
     bad_limit = a.limit is not None and a.limit <= 0
     if a.window <= 0 or a.workers <= 0 or bad_limit or (a.start is not None and a.start < 0):
@@ -505,16 +505,16 @@ def main(argv=None):
             if same_report_path(a.json, p):
                 print("error: --json must not overwrite the input %s" % p, file=sys.stderr)
                 return 2
-    rpfs = [p for p in a.inputs if p.lower().endswith(".rpf")]
-    if rpfs and len(a.inputs) > 1:
-        print("error: give one .rpf, or one or more stream files", file=sys.stderr)
+    arcs = [p for p in a.inputs if p.lower().endswith(".arc")]
+    if arcs and len(a.inputs) > 1:
+        print("error: give one .arc, or one or more stream files", file=sys.stderr)
         return 2
     try:
-        if rpfs:
-            tally, elapsed = scan_archive(rpfs[0], a.workers, a.window, a.start, a.limit)
+        if arcs:
+            tally, elapsed = scan_archive(arcs[0], a.workers, a.window, a.start, a.limit)
         else:
             if a.start is not None or a.limit is not None:
-                print("error: --start and --limit apply to an .rpf only", file=sys.stderr)
+                print("error: --start and --limit apply to an .arc only", file=sys.stderr)
                 return 2
             t0 = time.time()
             tally = Tally()

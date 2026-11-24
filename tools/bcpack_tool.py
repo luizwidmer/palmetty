@@ -1,7 +1,7 @@
 """DirectStorage BCPack bitstream inspection, decoding and profiling tool.
 
 Provides CLI inspection, diagnostics, statistical frequency profiling and
-decompression for Xbox Series BCPack streams (codecs BC1, BC3, BC4, BC5, BC6H, BC7).
+decompression for target console BCPack streams (codecs BC1, BC3, BC4, BC5, BC6H, BC7).
 
 Usage:
     python -I tools/bcpack_tool.py inspect <in.bin> --codec <1..7> --size <uncompressed_bytes> [--json]
