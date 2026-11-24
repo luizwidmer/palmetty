@@ -27,18 +27,36 @@
 // The queue-side calls do not look at the queue: the Vulkan device has one VkQueue behind every D3D12 queue, and
 // the present is submitted after the work already executed on it.
 
-#include "d3d12_com.h"
+// The header has two layers. The lower one (the console structs and the registration hook at the end) needs only
+// windows.h, d3d12.h and src/frame_pacer.h. The upper one (class XboxPresentation below) also needs the Vulkan-facing
+// headers: WindowPresenter from d3d12_com.h and the PresentPlanes compositor from vulkan_present.h. A translation unit
+// that only needs the hook - the Windows queue proxy, which is also compiled into GPU-free test binaries that do not
+// link the Vulkan layer - includes this header with LEONIDA_XBOX_PRESENT_HOOK_ONLY defined and gets the hook without
+// any Vulkan or d3d12_com.h dependency:
+//     #define LEONIDA_XBOX_PRESENT_HOOK_ONLY
+//     #include "xbox_present.h"
+//     #undef LEONIDA_XBOX_PRESENT_HOOK_ONLY
 #include "../src/frame_pacer.h"
-#include "../src/vulkan_present.h"
+
+#include <windows.h>
+#include <d3d12.h>
 
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <thread>
 
+#ifndef LEONIDA_XBOX_PRESENT_HOOK_ONLY
+#include "d3d12_com.h"
+#include "../src/vulkan_present.h"
+#endif
+
 namespace rt::d3d12 {
+
+class WindowPresenter;  // d3d12_com.h: the swapchain window presenter (complete only where it is used).
 
 // Provisional (ours): D3D12XBOX_FRAME_INTERVAL_* as periods in microseconds.
 inline constexpr std::uint32_t xbox_frame_interval_30hz_us = 33333;
@@ -96,6 +114,9 @@ struct XboxPresentParameters {
     float ImmediateThresholdPercent;
 };
 
+#ifndef LEONIDA_XBOX_PRESENT_HOOK_ONLY
+// The presentation core (docs/d3d12_vulkan.md section 4.5, docs/present_wiring.md): one window, one pacer, one
+// presenter. Not part of the hook-only layer, see the include guard at the top.
 class XboxPresentation {
 public:
     // `clock` null: real time (a steady high-resolution timer). Tests pass a leonida::ManualFrameClock, which must
@@ -122,6 +143,21 @@ public:
     // See FramePacer::get_frame_statistics: S_FALSE and count 0 when nothing is available.
     HRESULT GetFrameStatisticsX(std::uint64_t token, UINT type_mask, UINT* count, leonida::FrameStatistic* out);
 
+    // The frame-token bridge (docs/present_wiring.md, "the token rule"): the runtime's device proxy answers
+    // WaitFrameEventX from its own counter (device slots 78/79/80 belong to it today), so the frame tokens the title
+    // presents were never issued by this object's FramePacer, which refuses them. The device proxy reports every token
+    // it hands out here before returning it to the title; a present carrying a reported token is then accepted. The
+    // pacer's own checks are untouched: a token the pacer issued is checked exactly as before, and a token past both
+    // counters (handed out by nobody) is still E_INVALIDARG. An externally issued token has no pacer record, so it
+    // gets no GetFrameStatisticsX entry and cannot be shown mid-scan by ImmediateThresholdPercent; it shows at the next
+    // vblank. Failure mode: a missed report leaves exactly the old refusal (E_INVALIDARG), so the report has to happen
+    // before the token reaches the title's PresentX.
+    void note_externally_issued_frame_token(std::uint64_t token);
+    // Highest token the bridge has heard of (0: none). For tests and the once-only log line.
+    std::uint64_t externally_issued_frame_token() const {
+        return externally_issued_token_.load(std::memory_order_relaxed);
+    }
+
     // Queue side.
     //   0 planes: a black frame (what a title does before it releases its resources); no token is looked at.
     //   1 plane:  plane 0's first resource, which must be a single-sample 2D colour texture in the PRESENT state,
@@ -140,7 +176,9 @@ public:
     //   ResourceCount above 1 on any plane: DXGI_ERROR_UNSUPPORTED (logged once), nothing presented; only resource 0 is read.
     // Token: the one from WaitFrameEventX. Real behaviour for a null, repeated or out-of-order token is unmeasured and a
     // title must not freeze on it, so those are presented anyway and logged once per kind; only a token that was never
-    // handed out gives E_INVALIDARG (nothing presented). Skipping a token is fine. Sources the GPU cannot blit
+    // handed out gives E_INVALIDARG (nothing presented). A token the device proxy issued (its own WaitFrameEventX counter,
+    // reported through note_externally_issued_frame_token) is accepted by the frame-token bridge; see that function.
+    // Skipping a token is fine. Sources the GPU cannot blit
     // (multisampled, integer, block-compressed) give DXGI_ERROR_UNSUPPORTED and present nothing; resolving a
     // multisampled plane into a temporary is not done. While suspended: HRESULT_FROM_WIN32(ERROR_INVALID_STATE), also
     // for a present that was waiting for a swapchain image when SuspendX came.
@@ -182,6 +220,7 @@ private:
     leonida::FramePacer pacer_;
     std::mutex present_mutex_;  // PresentX, SuspendX and ResumeX one at a time
     std::atomic<std::uint64_t> presents_{0};
+    std::atomic<std::uint64_t> externally_issued_token_{0};  // frame-token bridge watermark (highest reported token)
     bool logged_planes_ = false, logged_threshold_ = false, logged_display_ = false, logged_color_space_ = false,
          logged_extras_ = false, logged_resource_count_ = false;
     std::atomic<float> sdr_white_override_{0.0f};  // > 0: set_sdr_white_nits
@@ -195,9 +234,111 @@ private:
     std::condition_variable worker_wake_;
     bool worker_stop_ = false;
     std::thread display_white_thread_;
-    bool logged_null_token_ = false, logged_stale_token_ = false, logged_repeated_token_ = false;
+    bool logged_null_token_ = false, logged_stale_token_ = false, logged_repeated_token_ = false,
+         logged_bridged_token_ = false;
 };
+#endif  // LEONIDA_XBOX_PRESENT_HOOK_ONLY
 
 inline constexpr UINT xbox_frame_event_origin = leonida::frame_event_origin;
 
+// ---- The window of a swapchain-less title (docs/present_wiring.md) -----------------------------------------------
+// PresentX presents without a DXGI swapchain, so the runtime has to make the window itself: the title calls no
+// CreateSwapChain* and no EnumOutputs (docs/display_path.md 4). The registered presentation service creates exactly
+// one plain Win32 window: class "LeonidaPresentX", title "GTA6 Xbox runtime - PresentX", client area 1280x720 by
+// default (LEONIDA_PRESENT_WIDTH / LEONIDA_PRESENT_HEIGHT override, 320..7680 each). It is created hidden; the default
+// LEONIDA_PRESENT_WINDOW=auto shows it from the first frame that is actually presented, so a boot whose present
+// surface is still null never opens a black window, LEONIDA_PRESENT_WINDOW=shown shows it at once and =hidden never
+// shows it. The window lives for the process (the OS reclaims it at exit; a static destructor here would race the
+// Vulkan device's own teardown) and the swapchain is created against it by the registered window presenter factory.
+struct XboxPresentWindow {
+    HWND window = nullptr;
+    UINT width = 0;                     // client area
+    UINT height = 0;
+    bool shown = false;                 // visible now
+    bool show_on_first_frame = false;   // auto mode: the service shows it from the first presented frame
+};
+// Logs the choice once. `window` is null when the class or the window could not be created (error logged).
+XboxPresentWindow create_xbox_present_window();
+// Shows it (SW_SHOWNOACTIVATE, pumped by nothing in particular: the swapchain does not need a message loop). Logged.
+void show_xbox_present_window(XboxPresentWindow& window);
+void destroy_xbox_present_window(XboxPresentWindow& window);
+
+// ---- The queue proxy's PresentX path: a registration hook (docs/present_wiring.md) --------------------------------
+// d3d12_xs_device.cpp's queue proxy is compiled into GPU-free test binaries (xs_proxy_mock_test, device_proxy_test)
+// that do not link the Vulkan layer, so it must not call this module directly: it goes through a leonida_register_*
+// hook, the pattern of leonida_register_console_heap in d3d12_xs_device.cpp. The Vulkan backend registers once, after
+// its PC device exists; from then on the queue proxy's console PresentX and the device proxy's frame tokens reach the
+// registered presentation service through the function pointers below. With nothing registered every call refuses
+// honestly with HRESULT_FROM_WIN32(ERROR_INVALID_STATE) (and the token report is a no-op), so a GPU-free build keeps
+// its current answer. This part of the header is header-inline and pulls in neither Vulkan nor d3d12_com.h, which is
+// what lets those binaries include it without linking xbox_present.cpp.
+
+// Console PresentX (queue slot 32): (queue, plane count, the title's plane array, present params). `queue` is the
+// object the console call was made on; it is passed for the trace only, there is one window. S_OK when the frame was
+// presented; E_INVALIDARG for a null plane resource and every other refusal XboxPresentation::PresentX documents.
+using XboxPresentToQueueCall = HRESULT(WINAPI*)(void* queue, std::uint32_t plane_count,
+                                                const XboxPresentPlaneParameters* planes,
+                                                const XboxPresentParameters* params);
+// Device slot 80 (WaitFrameEventX) handed out `token`: the device proxy reports it here before the title can present it.
+// This is the other half of the frame-token bridge (XboxPresentation::note_externally_issued_frame_token).
+using XboxPresentTokenIssuedCall = void(WINAPI*)(std::uint64_t token);
+
+// What the Vulkan backend registers: its window presenter factory over the PC device, plus the presentation core's
+// callbacks, which create_xbox_present_backend fills in (a backend does not set them by hand).
+struct XboxPresentBackend {
+    std::uint32_t size = 0;     // sizeof(XboxPresentBackend)
+    std::uint32_t version = 0;  // xbox_present_backend_version
+    // The PC Vulkan device to present through (the one behind the console device proxy). Borrowed: it must outlive the
+    // registration. create_window_presenter resolves the console proxy form of it as well.
+    ID3D12Device* device = nullptr;
+    // The backend's factory (create_window_presenter in d3d12_vulkan_device.cpp, adapted to a raw pointer): a window
+    // presenter over `device` and `window`, or null when that device cannot present. Ownership of the result goes to
+    // the presentation service. This is the "window presenter factory" of the registration.
+    WindowPresenter* (*create_window_presenter)(ID3D12Device* device, HWND window) = nullptr;
+    // Filled in by create_xbox_present_backend: the present-to-queue-call and the token bridge's report.
+    XboxPresentToQueueCall present = nullptr;
+    XboxPresentTokenIssuedCall note_issued_token = nullptr;
+};
+inline constexpr std::uint32_t xbox_present_backend_version = 1;
+
+// Builds the registration record for `device` (the PC Vulkan device created by create_vulkan_device*), with the
+// presentation core's callbacks filled in; null for a null device. The record is this module's process-lifetime
+// storage, so the backend only passes it on:
+//     const auto* backend = create_xbox_present_backend(device);
+//     if (backend) leonida_register_xbox_present(const_cast<XboxPresentBackend*>(backend));
+const XboxPresentBackend* create_xbox_present_backend(ID3D12Device* device);
+
+// The queue proxy's side, header-inline on purpose (see above). One instance per process: an inline variable, so the
+// proxy's translation unit and xbox_present.cpp share it without either pushing a symbol into the other.
+namespace xbox_present_hook {
+inline const XboxPresentBackend* registered = nullptr;
+}  // namespace xbox_present_hook
+
+inline bool xbox_present_registered() {
+    return xbox_present_hook::registered != nullptr && xbox_present_hook::registered->present != nullptr;
+}
+// The queue proxy's console PresentX call. With nothing registered: HRESULT_FROM_WIN32(ERROR_INVALID_STATE), nothing
+// presented, nothing logged (a boot before the backend registers must not spam the log).
+inline HRESULT xbox_present_queue_present(void* queue, std::uint32_t plane_count,
+                                         const XboxPresentPlaneParameters* planes,
+                                         const XboxPresentParameters* params) {
+    const XboxPresentBackend* backend = xbox_present_hook::registered;
+    if (!backend || !backend->present) return HRESULT_FROM_WIN32(ERROR_INVALID_STATE);
+    return backend->present(queue, plane_count, planes, params);
+}
+// The device proxy's token report (device slot 80), the token bridge's report side. A no-op with nothing registered.
+inline void xbox_present_note_issued_token(std::uint64_t token) {
+    const XboxPresentBackend* backend = xbox_present_hook::registered;
+    if (backend && backend->note_issued_token) backend->note_issued_token(token);
+}
+
 }  // namespace rt::d3d12
+
+// The registration hook, defined in xbox_present.cpp (C linkage, like leonida_register_console_heap: a backend can
+// name it with a local extern declaration and never include this header). S_OK; E_INVALIDARG for a null record, one
+// shorter than this version of XboxPresentBackend, a version mismatch, or a record that cannot present (no device,
+// factory or callbacks). Registering again replaces the record (a recreated device); both outcomes are logged.
+// unregister empties the slot (shutdown and tests): the presentation service stays allocated, as its window and
+// swapchain are process-lifetime by design.
+extern "C" HRESULT leonida_register_xbox_present(void* backend);
+extern "C" void leonida_unregister_xbox_present();

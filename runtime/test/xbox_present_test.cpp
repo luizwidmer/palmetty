@@ -321,6 +321,87 @@ int main() {
     UpdateWindow(window);
     pump();
 
+    // ---- The window the runtime makes for a swapchain-less title (docs/present_wiring.md) ----
+    // PresentX has no DXGI swapchain, so the presentation service makes the window itself. The choice is explicit and
+    // logged: class "LeonidaPresentX", title "GTA6 Xbox runtime - PresentX", 1280x720 client, hidden until the first
+    // presented frame (LEONIDA_PRESENT_WINDOW=auto), with LEONIDA_PRESENT_WINDOW=shown|hidden and
+    // LEONIDA_PRESENT_WIDTH/_HEIGHT as the overrides. This exercises that choice without a Vulkan device.
+    {
+        _putenv_s("LEONIDA_PRESENT_WINDOW", "");
+        _putenv_s("LEONIDA_PRESENT_WIDTH", "");
+        _putenv_s("LEONIDA_PRESENT_HEIGHT", "");
+        // auto (the default): hidden now, shown from the first presented frame.
+        rt::d3d12::XboxPresentWindow created = rt::d3d12::create_xbox_present_window();
+        EXPECT(created.window != nullptr);
+        EXPECT(created.width == 1280 && created.height == 720);
+        EXPECT(!created.shown && created.show_on_first_frame);
+        wchar_t class_name[64] = {}, title[128] = {};
+        EXPECT(GetClassNameW(created.window, class_name, 64) > 0 && std::wstring(class_name) == L"LeonidaPresentX");
+        EXPECT(GetWindowTextW(created.window, title, 128) > 0 &&
+               std::wstring(title).find(L"PresentX") != std::wstring::npos);
+        RECT client{};
+        EXPECT(GetClientRect(created.window, &client));
+        EXPECT(client.right - client.left == 1280 && client.bottom - client.top == 720);
+        EXPECT(IsWindowVisible(created.window) == FALSE);
+        rt::d3d12::show_xbox_present_window(created);
+        EXPECT(created.shown && !created.show_on_first_frame && IsWindowVisible(created.window) != FALSE);
+        rt::d3d12::destroy_xbox_present_window(created);
+        EXPECT(created.window == nullptr && !IsWindow(created.window));
+        std::printf("present window: hidden 1280x720 \"PresentX\" window, shown on demand, destroyed: ok\n");
+
+        // shown: visible from the start, with a size from the environment.
+        _putenv_s("LEONIDA_PRESENT_WINDOW", "shown");
+        _putenv_s("LEONIDA_PRESENT_WIDTH", "800");
+        _putenv_s("LEONIDA_PRESENT_HEIGHT", "600");
+        rt::d3d12::XboxPresentWindow shown = rt::d3d12::create_xbox_present_window();
+        EXPECT(shown.window != nullptr && shown.width == 800 && shown.height == 600);
+        EXPECT(shown.shown && !shown.show_on_first_frame && IsWindowVisible(shown.window) != FALSE);
+        rt::d3d12::destroy_xbox_present_window(shown);
+        // hidden: never shown by the service.
+        _putenv_s("LEONIDA_PRESENT_WINDOW", "hidden");
+        rt::d3d12::XboxPresentWindow never = rt::d3d12::create_xbox_present_window();
+        EXPECT(never.window != nullptr && !never.shown && !never.show_on_first_frame);
+        rt::d3d12::destroy_xbox_present_window(never);
+        // An unusable size keeps the default rather than creating a 0x0 surface.
+        _putenv_s("LEONIDA_PRESENT_WINDOW", "");
+        _putenv_s("LEONIDA_PRESENT_WIDTH", "0");
+        _putenv_s("LEONIDA_PRESENT_HEIGHT", "nonsense");
+        rt::d3d12::XboxPresentWindow fallback = rt::d3d12::create_xbox_present_window();
+        EXPECT(fallback.window != nullptr && fallback.width == 1280 && fallback.height == 720);
+        rt::d3d12::destroy_xbox_present_window(fallback);
+        _putenv_s("LEONIDA_PRESENT_WIDTH", "");
+        _putenv_s("LEONIDA_PRESENT_HEIGHT", "");
+        std::printf("present window: LEONIDA_PRESENT_WINDOW=shown|hidden and LEONIDA_PRESENT_WIDTH/_HEIGHT, invalid size kept "
+                    "the default: ok\n");
+    }
+
+    // ---- The registration hook with nothing registered (docs/present_wiring.md) ----
+    // The queue proxy is compiled into GPU-free test binaries that do not link this module, so its console PresentX
+    // reaches the presentation only through this hook. Unregistered must be an honest refusal, not a crash or a fake
+    // success, and a record that cannot drive a present must be refused.
+    {
+        leonida_unregister_xbox_present();
+        EXPECT(!rt::d3d12::xbox_present_registered());
+        const rt::d3d12::XboxPresentPlaneParameters plane{};
+        EXPECT(rt::d3d12::xbox_present_queue_present(nullptr, 0, nullptr, nullptr) ==
+               HRESULT_FROM_WIN32(ERROR_INVALID_STATE));
+        EXPECT(rt::d3d12::xbox_present_queue_present(nullptr, 1, &plane, nullptr) ==
+               HRESULT_FROM_WIN32(ERROR_INVALID_STATE));
+        rt::d3d12::xbox_present_note_issued_token(7);  // nothing registered: a no-op, not a crash
+        rt::d3d12::XboxPresentBackend incomplete{};
+        incomplete.size = sizeof(incomplete) - 1;  // a caller's older struct
+        incomplete.version = rt::d3d12::xbox_present_backend_version;
+        EXPECT(leonida_register_xbox_present(nullptr) == E_INVALIDARG);
+        EXPECT(leonida_register_xbox_present(&incomplete) == E_INVALIDARG);
+        incomplete.size = sizeof(incomplete);
+        EXPECT(leonida_register_xbox_present(&incomplete) == E_INVALIDARG);  // no present callback
+        incomplete.version = 999;
+        EXPECT(leonida_register_xbox_present(&incomplete) == E_INVALIDARG);  // version mismatch
+        EXPECT(!rt::d3d12::xbox_present_registered());
+        std::printf("registration: nothing registered -> ERROR_INVALID_STATE, a record that cannot present -> "
+                    "E_INVALIDARG: ok\n");
+    }
+
     {
         // The real runtime's instance path (create_vulkan_device_standalone, not the test device): it must enable
         // VK_EXT_swapchain_colorspace when the loader has it, or the HDR10 surface formats can never be listed.
@@ -425,6 +506,14 @@ int main() {
             return true;
         };
         UINT64 signalled = 0;
+        // The command objects the device proxy hands out are console-ABI: the queue's Signal is console slot 16 (PC
+        // interface slot 14 there is one of the console's two inserted methods, so a PC-index call reaches the wrong
+        // method and is refused). Call it by slot; the other calls here share their PC indices with the console table
+        // (ExecuteCommandLists 10, Close 8, Reset 8/9, the fence's SetEventOnCompletion 9).
+        using QueueSignalFn = HRESULT(WINAPI*)(void*, ID3D12Fence*, UINT64);
+        const auto signal_fence = [&](UINT64 value) {
+            return reinterpret_cast<QueueSignalFn>((*reinterpret_cast<void***>(queue.p))[16])(queue.p, fence.p, value);
+        };
         // Clears the whole resource to `colour`, or the given rectangles; leaves it in PRESENT.
         const auto fill = [&](Source& s, const FLOAT colour[4], UINT rect_count = 0, const D3D12_RECT* rects = nullptr) -> bool {
             if (FAILED(allocator->Reset()) || FAILED(list->Reset(allocator.p, nullptr))) return false;
@@ -443,7 +532,7 @@ int main() {
             ID3D12CommandList* lists[] = {list.p};
             queue->ExecuteCommandLists(1, lists);
             if (rt::d3d12::last_execute_result(queue.p) != leonida::ReplayResult::success) return false;
-            return SUCCEEDED(queue->Signal(fence.p, ++signalled)) &&
+            return SUCCEEDED(signal_fence(++signalled)) &&
                    SUCCEEDED(fence->SetEventOnCompletion(signalled, nullptr));
         };
 
@@ -461,6 +550,108 @@ int main() {
                    xbox_present_readback_size_matches(frame.bytes.size(), frame.extent.width, frame.extent.height,
                                                      want_w, want_h);
         };
+
+        // ---- The frame-token bridge (docs/present_wiring.md, the token rule), on its own presentation ----
+        // The runtime's device proxy issues the title's frame tokens from its own counter (device slot 80), so the pacer
+        // never handed them out and refuses them. A token the device proxy reports to the presentation is accepted; a
+        // token past both counters was handed out by nobody and is still E_INVALIDARG; reporting never weakens the
+        // pacer's own checks; and an externally issued token has no pacer record (no statistics entry, no tear).
+        // Started before the colour cases on purpose: it needs no executed clear, only a display resource in PRESENT state.
+        {
+            // Its own window: one swapchain per window (a second swapchain on `window` while the one above is alive is
+            // refused by the back end). Same pattern as the test's window: a class it owns, shown, destroyed after.
+            WNDCLASSW bridge_class{};
+            bridge_class.lpfnWndProc = window_proc;
+            bridge_class.hInstance = GetModuleHandleW(nullptr);
+            bridge_class.lpszClassName = L"LeonidaXboxPresentBridgeTest";
+            bridge_class.hCursor = LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_ARROW));
+            if (!RegisterClassW(&bridge_class)) EXPECT(GetLastError() == ERROR_CLASS_ALREADY_EXISTS);
+            RECT bridge_rect{0, 0, LONG(width), LONG(height)};
+            AdjustWindowRect(&bridge_rect, WS_OVERLAPPEDWINDOW, FALSE);
+            HWND bridge_window = CreateWindowExW(0, bridge_class.lpszClassName, L"Leonida: PresentX token bridge",
+                                                 WS_OVERLAPPEDWINDOW, 100, 100, bridge_rect.right - bridge_rect.left,
+                                                 bridge_rect.bottom - bridge_rect.top, nullptr, nullptr,
+                                                 bridge_class.hInstance, nullptr);
+            EXPECT(bridge_window != nullptr);
+            ShowWindow(bridge_window, SW_SHOWNOACTIVATE);
+            UpdateWindow(bridge_window);
+            pump();
+
+            auto bridge_presenter = rt::d3d12::create_window_presenter(inner, bridge_window);
+            EXPECT(bridge_presenter && bridge_presenter->enable_capture());
+            leonida::ManualFrameClock bridge_clock;
+            rt::d3d12::XboxPresentation bridged(std::move(bridge_presenter), &bridge_clock);
+            EXPECT(SUCCEEDED(bridged.SetFrameIntervalX(nullptr, period, 1, 0)));
+            EXPECT(SUCCEEDED(bridged.ScheduleFrameEventX(rt::d3d12::xbox_frame_event_origin, 0, 0)));
+            Source bridge_source;
+            EXPECT(make_source(DXGI_FORMAT_R8G8B8A8_UNORM, bridge_source));
+            const auto bridge_plane = [&](std::uint64_t t) {
+                return rt::d3d12::XboxPresentPlaneParameters{t, 1, &bridge_source.resource.p, nullptr, 0};
+            };
+            bridge_clock.advance_us(period);
+            std::uint64_t bridge_token = 0;
+            EXPECT(bridged.WaitFrameEventX(rt::d3d12::xbox_frame_event_origin, 0, 0, &bridge_token) == S_OK &&
+                   bridge_token == 1);
+            auto bridge_p = bridge_plane(bridge_token);
+            EXPECT(bridged.PresentX(1, &bridge_p, nullptr) == S_OK);  // the pacer's own token, exactly as before
+            const std::uint64_t pacer_issued = bridged.pacer().tokens_issued();
+            EXPECT(bridged.externally_issued_frame_token() == 0);
+            const std::uint64_t external = pacer_issued + 5;
+            bridge_p = bridge_plane(external);
+            EXPECT(bridged.PresentX(1, &bridge_p, nullptr) == E_INVALIDARG);  // not reported: nobody issued it
+            bridged.note_externally_issued_frame_token(external);
+            EXPECT(bridged.externally_issued_frame_token() == external);
+            EXPECT(bridged.PresentX(1, &bridge_p, nullptr) == S_OK);  // the device proxy's reported token
+            bridge_p = bridge_plane(external + 1);
+            EXPECT(bridged.PresentX(1, &bridge_p, nullptr) == E_INVALIDARG);  // past the bridge's watermark
+            bridged.note_externally_issued_frame_token(2);  // a lower report does not lower the watermark
+            EXPECT(bridged.externally_issued_frame_token() == external);
+            // No pacer record for it: the statistics call says "nothing available" rather than inventing one.
+            UINT stats_count = 0;
+            EXPECT(bridged.GetFrameStatisticsX(external, leonida::stat_present, &stats_count, nullptr) == S_FALSE &&
+                   stats_count == 0);
+            // The pacer's own next token is still issued and presented exactly as before.
+            bridge_clock.advance_us(period * 3);
+            EXPECT(bridged.WaitFrameEventX(rt::d3d12::xbox_frame_event_origin, 0, 0, &bridge_token) == S_OK &&
+                   bridge_token == 2);
+            bridge_p = bridge_plane(bridge_token);
+            EXPECT(bridged.PresentX(1, &bridge_p, nullptr) == S_OK);
+            std::printf("frame-token bridge: the pacer's own token unchanged, an unreported external token refused, "
+                        "the device proxy's reported token accepted, a token past both counters refused: ok\n");
+            DestroyWindow(bridge_window);
+        }
+
+        // ---- The registered PresentX path (docs/present_wiring.md): what the queue proxy will call ----
+        // A real backend record over the test's Vulkan device, registered through the leonida_register_* hook, and a
+        // frame presented the way the queue proxy's console PresentX will present it: a token the device proxy issued
+        // and reported, a plane array of the console layout. The presentation service makes its own window and
+        // swapchain on the first present. A null plane resource is still E_INVALIDARG, and with the hook empty again
+        // the call is the honest refusal a GPU-free build sees.
+        {
+            leonida_unregister_xbox_present();
+            const rt::d3d12::XboxPresentBackend* backend = rt::d3d12::create_xbox_present_backend(inner);
+            EXPECT(backend != nullptr);
+            EXPECT(SUCCEEDED(leonida_register_xbox_present(
+                const_cast<rt::d3d12::XboxPresentBackend*>(backend))));
+            EXPECT(rt::d3d12::xbox_present_registered());
+            Source hooked_source;
+            EXPECT(make_source(DXGI_FORMAT_R8G8B8A8_UNORM, hooked_source));
+            rt::d3d12::xbox_present_note_issued_token(9001);
+            ID3D12Resource* hooked_resources[1] = {hooked_source.resource.p};
+            rt::d3d12::XboxPresentPlaneParameters hooked{9001, 1, hooked_resources, nullptr, 0};
+            EXPECT(rt::d3d12::xbox_present_queue_present(nullptr, 1, &hooked, nullptr) == S_OK);
+            hooked.Token = 9002;  // past the bridge's watermark: the device proxy never issued it
+            EXPECT(rt::d3d12::xbox_present_queue_present(nullptr, 1, &hooked, nullptr) == E_INVALIDARG);
+            ID3D12Resource* null_resources[1] = {nullptr};
+            rt::d3d12::XboxPresentPlaneParameters null_plane{9001, 1, null_resources, nullptr, 0};
+            EXPECT(rt::d3d12::xbox_present_queue_present(nullptr, 1, &null_plane, nullptr) == E_INVALIDARG);
+            leonida_unregister_xbox_present();
+            EXPECT(!rt::d3d12::xbox_present_registered());
+            EXPECT(rt::d3d12::xbox_present_queue_present(nullptr, 1, &hooked, nullptr) ==
+                   HRESULT_FROM_WIN32(ERROR_INVALID_STATE));
+            std::printf("registered PresentX path: a frame presented through the hook, a null plane resource E_INVALIDARG, "
+                        "a token past the bridge E_INVALIDARG, unregistered -> ERROR_INVALID_STATE: ok\n");
+        }
 
         const FLOAT blue_ish[4] = {0.2f, 0.6f, 0.9f, 1.0f};  // 51, 153, 230
         const FLOAT red[4] = {1, 0, 0, 1}, green[4] = {0, 1, 0, 1}, blue[4] = {0, 0, 1, 1};
@@ -1417,6 +1608,7 @@ int main() {
             std::printf("minimised: %d of 3 presents skipped and not read back; restored: shown again\n", skipped_presents);
         }
         EXPECT(real.PresentX(0, nullptr, nullptr) == S_OK);  // the shutdown blank
+
     }
     DestroyWindow(window);
     UnregisterClassW(window_class.lpszClassName, window_class.hInstance);

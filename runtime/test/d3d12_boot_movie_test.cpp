@@ -501,12 +501,19 @@ int main() {
         EXPECT(SUCCEEDED(upload->Map(0, nullptr, reinterpret_cast<void**>(&up))));
 
         UINT64 signalled = 0;
+        // The device proxy hands out console-ABI command objects: the queue's Signal is console slot 16 (the PC
+        // interface's slot 14 is one of the console's two inserted methods there), so it is called by slot. The other
+        // calls share their PC indices with the console table.
+        using QueueSignalFn = HRESULT(WINAPI*)(void*, ID3D12Fence*, UINT64);
+        const auto signal_fence = [&](UINT64 value) {
+            return reinterpret_cast<QueueSignalFn>((*reinterpret_cast<void***>(queue.p))[16])(queue.p, fence.p, value);
+        };
         const auto run_list = [&]() -> bool {
             if (FAILED(list->Close())) return false;
             ID3D12CommandList* lists[] = {list.p};
             queue->ExecuteCommandLists(1, lists);
             if (rt::d3d12::last_execute_result(queue.p) != leonida::ReplayResult::success) return false;
-            return SUCCEEDED(queue->Signal(fence.p, ++signalled)) &&
+            return SUCCEEDED(signal_fence(++signalled)) &&
                    SUCCEEDED(fence->SetEventOnCompletion(signalled, fence_event)) &&
                    WaitForSingleObject(fence_event, 60'000) == WAIT_OBJECT_0;
         };
@@ -673,6 +680,33 @@ int main() {
                 check(differing > 0, "the two presented frames differ (the present carries real frames)");
             } else {
                 std::printf("presented frames have different extents/formats, skipping the byte comparison\n");
+            }
+        }
+
+        // ---- The queue proxy's registered PresentX path (docs/present_wiring.md) over the same frame ----
+        // Every case above drives XboxPresentation directly. The runtime's queue proxy does not (it is also compiled
+        // into GPU-free test binaries that do not link the Vulkan layer), so it presents through the
+        // leonida_register_* hook: a real backend record over this device, a device-proxy token reported to the
+        // frame-token bridge, and the console-layout present call. The service makes its own window and swapchain. A
+        // null plane resource is refused through the hook as well.
+        {
+            leonida_unregister_xbox_present();
+            const rt::d3d12::XboxPresentBackend* backend = rt::d3d12::create_xbox_present_backend(inner);
+            check(backend != nullptr, "create_xbox_present_backend returned a record");
+            if (backend) {
+                check(SUCCEEDED(leonida_register_xbox_present(
+                          const_cast<rt::d3d12::XboxPresentBackend*>(backend))),
+                      "the PresentX backend registered");
+                check(rt::d3d12::xbox_present_registered(), "the queue proxy sees the registration");
+                rt::d3d12::xbox_present_note_issued_token(1);
+                rt::d3d12::XboxPresentPlaneParameters hooked{1, 1, &texture.p, nullptr, 0};
+                check(rt::d3d12::xbox_present_queue_present(nullptr, 1, &hooked, nullptr) == S_OK,
+                      "a boot-movie frame presented through the registered hook");
+                ID3D12Resource* null_resource[1] = {nullptr};
+                rt::d3d12::XboxPresentPlaneParameters null_plane{1, 1, null_resource, nullptr, 0};
+                check(rt::d3d12::xbox_present_queue_present(nullptr, 1, &null_plane, nullptr) == E_INVALIDARG,
+                      "a null plane resource is refused through the hook too");
+                leonida_unregister_xbox_present();
             }
         }
 

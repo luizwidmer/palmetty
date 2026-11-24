@@ -31,9 +31,11 @@
 #include "../src/spirv_f16_halves.h"
 #include "../src/spirv_stores.h"
 #include "../src/vulkan_present.h"
+#include "xbox_present.h"  // docs/present_wiring.md: the console PresentX registration hook
 #include "../src/vulkan_device_filter.h"
 #include "../src/vulkan13_features.h"
 
+#include <chrono>
 #include <vulkan/vulkan_win32.h>
 #ifdef _MSC_VER
 #pragma comment(lib, "advapi32.lib")
@@ -5267,6 +5269,15 @@ public:
         // standalone device gta6rt --run uses both come through here (found in review: registering only in
         // create_vulkan_device left the retail path without it).
         rt::d3d12_xs::set_placed_at_va_handler(&create_buffer_at_host_address);
+        // docs/present_wiring.md: publish the console PresentX path to the queue proxy, through the leonida_register_*
+        // hook that keeps the GPU-free proxy binaries free of this file (the pattern the line above uses for device slot
+        // 133). Both device entries - create_vulkan_device and the standalone device gta6rt --run uses - come through
+        // this constructor; the presentation core creates its window and swapchain lazily on the first present, through
+        // create_window_presenter.
+        if (const XboxPresentBackend* present_backend =
+                create_xbox_present_backend(static_cast<ID3D12Device*>(this))) {
+            leonida_register_xbox_present(const_cast<XboxPresentBackend*>(present_backend));
+        }
         state_.info = info;
         queue_users_.resize(info.command_queues.size(), 0);
         compute_users_.resize(info.compute_queues.size(), 0);

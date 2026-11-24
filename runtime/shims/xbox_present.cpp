@@ -1,5 +1,6 @@
 #include "xbox_present.h"
 
+#include "d3d12_com.h"  // WindowPresenter, create_window_presenter: the registered window presenter factory
 #include "d3d12_trace.h"
 
 #include "../src/vulkan_present.h"
@@ -119,6 +120,18 @@ HRESULT XboxPresentation::GetFrameStatisticsX(std::uint64_t token, UINT type_mas
     return from_pacer(pacer_.get_frame_statistics(token, type_mask, count, out));
 }
 
+// The frame-token bridge's report side. Monotonic maximum: the device proxy's counter only goes up (a token below the
+// watermark is one that was reported before), and a present is accepted while its token is at or below the highest
+// reported one. Called before the token is returned to the title, from the thread that will present it (the counter is
+// atomic, so the order holds within that thread; a cross-thread report that lands late leaves the old refusal).
+void XboxPresentation::note_externally_issued_frame_token(std::uint64_t token) {
+    std::uint64_t reported = externally_issued_token_.load(std::memory_order_relaxed);
+    while (reported < token &&
+           !externally_issued_token_.compare_exchange_weak(reported, token, std::memory_order_relaxed,
+                                                           std::memory_order_relaxed)) {
+    }
+}
+
 HRESULT XboxPresentation::PresentX(UINT plane_count, const XboxPresentPlaneParameters* planes,
                                    const XboxPresentParameters* params) {
     // One trace line per present, whatever path the call takes out of present_x: the queue proxy's PresentX slot is
@@ -169,8 +182,29 @@ HRESULT XboxPresentation::present_x(UINT plane_count, const XboxPresentPlanePara
     // Only a token that was never handed out is refused. Null, stale and repeated tokens are presented anyway (what the
     // console does with them is unmeasured, and a title that does it must not freeze); each kind is logged once.
     FramePacer::TokenIssue issue{};
-    if (const std::int32_t checked = pacer_.check_present_token(token, &issue); checked != hr::ok)
-        return from_pacer(checked);
+    std::int32_t checked = pacer_.check_present_token(token, &issue);
+    bool bridged = false;
+    if (checked == hr::invalid_arg) {
+        // The frame-token bridge (docs/present_wiring.md, the token rule). The runtime's device proxy answers
+        // WaitFrameEventX from its own counter (device slots 78/79/80 are not this class's yet), so the pacer below never
+        // issued the tokens the title presents and would refuse every frame. The device proxy reports each token it hands
+        // out through note_externally_issued_frame_token, and a reported token is accepted here. The override is only for
+        // the pacer's "never handed out" answer: tokens the pacer issued itself take the normal path unchanged, a report
+        // never makes an issued token stale/repeated (or the reverse), and a token past both counters was handed out by
+        // nobody and is still E_INVALIDARG. An externally issued token has no pacer Record, so present_timing below finds
+        // nothing for it (no ImmediateThresholdPercent tear) and GetFrameStatisticsX has no entry for it: the frame is
+        // still committed as a frame to show, at the next vblank. A missed report therefore leaves exactly the old
+        // refusal - the report has to happen before the token reaches the title's PresentX.
+        if (token <= externally_issued_frame_token()) {
+            checked = hr::ok;
+            bridged = true;
+        }
+    }
+    if (checked != hr::ok) return from_pacer(checked);
+    if (bridged)
+        log_once(logged_bridged_token_,
+                 "PresentX with a frame token issued by the device proxy, not by the pacer (frame-token bridge): "
+                 "presented; no statistics entry and no tear for such a token");
     switch (issue) {
     case FramePacer::TokenIssue::null_token:
         log_once(logged_null_token_, "PresentX with the null token: presented anyway (real behaviour unmeasured)");
@@ -314,4 +348,244 @@ HRESULT XboxPresentation::ResumeX() {
     return S_OK;
 }
 
+// ---- The window of a swapchain-less title, the presentation service and the registration hook ----------------------
+// docs/present_wiring.md is the contract page; the comments here are the short form of it.
+
+namespace {
+
+constexpr wchar_t k_present_window_class[] = L"LeonidaPresentX";
+constexpr wchar_t k_present_window_title[] = L"GTA6 Xbox runtime - PresentX";
+constexpr UINT k_default_present_width = 1280;
+constexpr UINT k_default_present_height = 720;
+
+// The default window procedure: PresentX does not need a message loop (the swapchain is driven by the present calls),
+// so a window that is never pumped is fine; it still gets a real client area and a real Win32 surface.
+LRESULT CALLBACK present_window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+    return DefWindowProcW(window, message, wparam, lparam);
+}
+
+// LEONIDA_PRESENT_WIDTH / _HEIGHT: a decimal client size. Anything that is not a plausible one (320..7680) keeps the
+// default and says so once.
+UINT env_client_size(const char* name, UINT fallback) {
+    char value[16] = {};
+    std::size_t length = 0;
+    if (getenv_s(&length, value, name) != 0 || length <= 1) return fallback;
+    char* end = nullptr;
+    const unsigned long parsed = std::strtoul(value, &end, 10);
+    if (!end || end == value || *end != '\0' || parsed < 320 || parsed > 7680) {
+        std::fprintf(stderr, "[rt] present: %s=%s is not a client size between 320 and 7680: %u used\n", name, value,
+                     fallback);
+        return fallback;
+    }
+    return static_cast<UINT>(parsed);
+}
+
+enum class PresentWindowVisibility { auto_show, shown, hidden };
+
+// LEONIDA_PRESENT_WINDOW=auto (default) / shown / hidden. Anything else is auto and logged once.
+PresentWindowVisibility env_visibility() {
+    char value[16] = {};
+    std::size_t length = 0;
+    if (getenv_s(&length, value, "LEONIDA_PRESENT_WINDOW") != 0 || length <= 1)
+        return PresentWindowVisibility::auto_show;
+    if (!_stricmp(value, "auto")) return PresentWindowVisibility::auto_show;
+    if (!_stricmp(value, "shown")) return PresentWindowVisibility::shown;
+    if (!_stricmp(value, "hidden")) return PresentWindowVisibility::hidden;
+    std::fprintf(stderr, "[rt] present: LEONIDA_PRESENT_WINDOW=%s is not shown, hidden or auto: auto used\n", value);
+    return PresentWindowVisibility::auto_show;
+}
+
+bool register_present_window_class() {
+    static const bool registered = [] {
+        WNDCLASSW window_class{};
+        window_class.lpfnWndProc = &present_window_proc;
+        window_class.hInstance = GetModuleHandleW(nullptr);
+        window_class.lpszClassName = k_present_window_class;
+        window_class.hCursor = LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(IDC_ARROW));
+        if (RegisterClassW(&window_class)) return true;
+        if (GetLastError() == ERROR_CLASS_ALREADY_EXISTS) return true;  // created again after a destroy
+        std::fprintf(stderr, "[rt] present: RegisterClassW(%ls) failed (error %lu)\n", k_present_window_class,
+                     GetLastError());
+        return false;
+    }();
+    return registered;
+}
+
+// The one presentation behind the registration hook. The window, the swapchain and the XboxPresentation are created on
+// the first present (or the first reported token, so the token watermark is in place) and then live for the process:
+// the service is intentionally leaked, because a static destructor would release the swapchain after the Vulkan
+// device's own static teardown, and the OS reclaims the window at exit anyway.
+struct PresentService {
+    std::mutex mutex;  // the lazy creation and one present at a time
+    ID3D12Device* device = nullptr;  // borrowed from the registered record
+    WindowPresenter* (*create_window_presenter)(ID3D12Device* device, HWND window) = nullptr;
+    XboxPresentWindow window;
+    std::unique_ptr<XboxPresentation> presentation;
+    bool failed = false;
+    std::atomic<std::uint64_t> reported_token{0};  // the device proxy's tokens, heard even before the presentation exists
+
+    void attach(ID3D12Device* new_device, WindowPresenter* (*factory)(ID3D12Device*, HWND));
+    // With mutex held.
+    XboxPresentation* ensure();
+    void note_token(std::uint64_t token);
+    HRESULT present(std::uint32_t plane_count, const XboxPresentPlaneParameters* planes,
+                    const XboxPresentParameters* params);
+};
+
+PresentService& present_service() {
+    static PresentService* const service = new PresentService;  // leaked on purpose, see above
+    return *service;
+}
+
+void PresentService::attach(ID3D12Device* new_device, WindowPresenter* (*factory)(ID3D12Device*, HWND)) {
+    std::lock_guard guard(mutex);
+    device = new_device;
+    create_window_presenter = factory;
+}
+
+XboxPresentation* PresentService::ensure() {
+    if (presentation) return presentation.get();
+    if (failed) return nullptr;
+    window = create_xbox_present_window();
+    if (!window.window) {
+        failed = true;
+        return nullptr;
+    }
+    WindowPresenter* created = create_window_presenter ? create_window_presenter(device, window.window) : nullptr;
+    if (!created) {
+        failed = true;
+        std::fprintf(stderr,
+                     "[rt] present: the registered window presenter factory returned null for device %p: PresentX "
+                     "cannot present (the device was created without presentation)\n",
+                     static_cast<void*>(device));
+        return nullptr;
+    }
+    presentation = std::make_unique<XboxPresentation>(std::unique_ptr<WindowPresenter>(created));
+    // Tokens reported before the presentation existed go to it now, so the first present after the window appears does
+    // not hit the pacer's "never handed out" refusal.
+    presentation->note_externally_issued_frame_token(reported_token.load(std::memory_order_relaxed));
+    return presentation.get();
+}
+
+void PresentService::note_token(std::uint64_t token) {
+    std::uint64_t reported = reported_token.load(std::memory_order_relaxed);
+    while (reported < token && !reported_token.compare_exchange_weak(reported, token, std::memory_order_relaxed,
+                                                                    std::memory_order_relaxed)) {
+    }
+    std::lock_guard guard(mutex);
+    if (presentation) presentation->note_externally_issued_frame_token(token);
+}
+
+HRESULT PresentService::present(std::uint32_t plane_count, const XboxPresentPlaneParameters* planes,
+                                const XboxPresentParameters* params) {
+    std::lock_guard guard(mutex);
+    XboxPresentation* target = ensure();
+    if (!target) return DXGI_ERROR_UNSUPPORTED;  // logged by ensure(); nothing presented
+    const HRESULT result = target->PresentX(plane_count, planes, params);
+    if (SUCCEEDED(result) && !window.shown && window.show_on_first_frame) show_xbox_present_window(window);
+    return result;
+}
+
+HRESULT WINAPI present_to_queue(void* queue, std::uint32_t plane_count, const XboxPresentPlaneParameters* planes,
+                                const XboxPresentParameters* params) {
+    (void)queue;  // one window: the queue is not read (XboxPresentation::PresentX writes the trace line itself)
+    return present_service().present(plane_count, planes, params);
+}
+
+void WINAPI note_issued_token(std::uint64_t token) {
+    present_service().note_token(token);
+}
+
+WindowPresenter* create_window_presenter_pointer(ID3D12Device* device, HWND window) {
+    return create_window_presenter(device, window).release();
+}
+
+XboxPresentBackend g_backend_record;  // create_xbox_present_backend's process-lifetime storage
+
+}  // namespace
+
+XboxPresentWindow create_xbox_present_window() {
+    XboxPresentWindow created;
+    if (!register_present_window_class()) return created;
+    created.width = env_client_size("LEONIDA_PRESENT_WIDTH", k_default_present_width);
+    created.height = env_client_size("LEONIDA_PRESENT_HEIGHT", k_default_present_height);
+    const PresentWindowVisibility visibility = env_visibility();
+    RECT frame_rect{0, 0, static_cast<LONG>(created.width), static_cast<LONG>(created.height)};
+    AdjustWindowRect(&frame_rect, WS_OVERLAPPEDWINDOW, FALSE);
+    created.window = CreateWindowExW(0, k_present_window_class, k_present_window_title, WS_OVERLAPPEDWINDOW,
+                                     CW_USEDEFAULT, CW_USEDEFAULT, frame_rect.right - frame_rect.left,
+                                     frame_rect.bottom - frame_rect.top, nullptr, nullptr,
+                                     GetModuleHandleW(nullptr), nullptr);
+    if (!created.window) {
+        std::fprintf(stderr, "[rt] present: CreateWindowExW for the PresentX window failed (error %lu)\n", GetLastError());
+        created.width = created.height = 0;
+        return created;
+    }
+    created.show_on_first_frame = visibility == PresentWindowVisibility::auto_show;
+    std::fprintf(stderr,
+                 "[rt] present: created the PresentX window \"%ls\" with a %ux%u client area, %s; the window and its "
+                 "swapchain live for the process\n",
+                 k_present_window_title, created.width, created.height,
+                 visibility == PresentWindowVisibility::shown    ? "shown (LEONIDA_PRESENT_WINDOW=shown)"
+                 : visibility == PresentWindowVisibility::hidden ? "hidden (LEONIDA_PRESENT_WINDOW=hidden)"
+                                                                 : "hidden until the first presented frame "
+                                                                   "(LEONIDA_PRESENT_WINDOW=auto)");
+    if (visibility == PresentWindowVisibility::shown) show_xbox_present_window(created);
+    return created;
+}
+
+void show_xbox_present_window(XboxPresentWindow& window) {
+    if (!window.window || window.shown) return;
+    ShowWindow(window.window, SW_SHOWNOACTIVATE);
+    UpdateWindow(window.window);
+    window.shown = true;
+    window.show_on_first_frame = false;
+    std::fprintf(stderr, "[rt] present: showing the PresentX window (%ux%u client): the presented frames are in it now\n",
+                 window.width, window.height);
+}
+
+void destroy_xbox_present_window(XboxPresentWindow& window) {
+    if (window.window) DestroyWindow(window.window);
+    window = XboxPresentWindow{};
+}
+
+const XboxPresentBackend* create_xbox_present_backend(ID3D12Device* device) {
+    if (!device) return nullptr;
+    g_backend_record.size = sizeof(XboxPresentBackend);
+    g_backend_record.version = xbox_present_backend_version;
+    g_backend_record.device = device;
+    g_backend_record.create_window_presenter = &create_window_presenter_pointer;
+    g_backend_record.present = &present_to_queue;
+    g_backend_record.note_issued_token = &note_issued_token;
+    return &g_backend_record;
+}
+
 }  // namespace rt::d3d12
+
+// The registration hook itself: extern "C" and defined here, so the GPU-free proxy binaries never need to link this
+// translation unit for it (they only read the inline slot through the header).
+extern "C" HRESULT leonida_register_xbox_present(void* backend) {
+    const auto* record = static_cast<const rt::d3d12::XboxPresentBackend*>(backend);
+    const char* refusal = nullptr;
+    if (!record) refusal = "null record";
+    else if (record->size < sizeof(rt::d3d12::XboxPresentBackend)) refusal = "record shorter than this version";
+    else if (record->version != rt::d3d12::xbox_present_backend_version) refusal = "record version mismatch";
+    else if (!record->device) refusal = "no PC device to present through";
+    else if (!record->create_window_presenter) refusal = "no window presenter factory";
+    else if (!record->present || !record->note_issued_token) refusal = "record not built by create_xbox_present_backend";
+    if (refusal) {
+        std::fprintf(stderr, "[rt] present: leonida_register_xbox_present refused: %s\n", refusal);
+        return E_INVALIDARG;
+    }
+    rt::d3d12::xbox_present_hook::registered = record;
+    rt::d3d12::present_service().attach(record->device, record->create_window_presenter);
+    std::fprintf(stderr,
+                 "[rt] present: registered the PresentX backend: PC device %p, window presenter factory, frame-token "
+                 "bridge\n",
+                 static_cast<void*>(record->device));
+    return S_OK;
+}
+
+extern "C" void leonida_unregister_xbox_present() {
+    rt::d3d12::xbox_present_hook::registered = nullptr;
+}
