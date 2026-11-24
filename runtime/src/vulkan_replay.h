@@ -2302,9 +2302,17 @@ ReplayResult prepare_draw(const Draw& draw, Resolve&& resolve, const ReplayFunct
     p.layers = layers == UINT32_MAX ? 1 : std::max(1u, layers);
 
     // Bounded diagnostic (docs/page_content.md): what the first draws render into, so a frame that stays black can be
-    // told apart from a draw that writes the presented resource. Ids, formats, extents and counts only.
+    // told apart from a draw that writes the presented resource. Ids, formats, extents and counts only. The one-shot
+    // readback can be armed at a later draw (LEONIDA_READBACK_AT_DRAW) so a long boot can measure the frame after the
+    // title has been running, not only its first frame.
     {
         static std::atomic<unsigned> logged{0};
+        static std::atomic<unsigned long long> draws_seen{0};
+        static const unsigned long long readback_at = [] {
+            const char* value = std::getenv("LEONIDA_READBACK_AT_DRAW");
+            return value && *value ? std::strtoull(value, nullptr, 0) : 0ull;
+        }();
+        const unsigned long long seen = draws_seen.fetch_add(1, std::memory_order_relaxed);
         const unsigned n = logged.fetch_add(1, std::memory_order_relaxed);
         if (n < 8) {
             std::fprintf(stderr, "[rt] replay: draw attachments:");
@@ -2330,13 +2338,15 @@ ReplayResult prepare_draw(const Draw& draw, Resolve&& resolve, const ReplayFunct
                          draw.indexed ? "indexed" : "vertices", draw.count, draw.instances, draw.first,
                          pipeline->has_pixel_stage ? "present" : "absent", pipeline->ps_images, pipeline->vs_loads);
         }
-        // Once: the first draw's colour target is read back after its submission (docs/page_content.md), so the frame's
-        // own bytes can be compared with what the present blits.
-        if (n == 0 && vk.capture_attachment && !p.colors.empty() && p.colors[0].id && p.colors[0].binding.image) {
+        // Once (or at the draw LEONIDA_READBACK_AT_DRAW names): this draw's colour target is read back after its
+        // submission (docs/page_content.md), so the frame's own bytes can be compared with what the present blits.
+        if (seen == readback_at && vk.capture_attachment && !p.colors.empty() && p.colors[0].id &&
+            p.colors[0].binding.image) {
             const VkFormat captured = pipeline->color_formats[0] != VK_FORMAT_UNDEFINED
                                           ? pipeline->color_formats[0]
                                           : p.colors[0].binding.format;
             vk.capture_attachment(p.colors[0].binding.image, captured, p.area);
+            std::fprintf(stderr, "[rt] replay: readback armed at draw %llu\n", seen);
         }
     }
 

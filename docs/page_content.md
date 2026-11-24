@@ -185,7 +185,39 @@ sampled images get their data is the next question: the title may not have uploa
 about 28,000 draws), it may fill them through the texture-computer path (`XGCreateTextureComputer`/`XGSuggestSwizzleMode`
 refuse with E_NOTIMPL), or through a resource-creation path that is still refused. That is measured next, not guessed.
 
-## 8. What was added, and what still refuses
+## 8. The 300 s boot: still no uploads, and the late frame is still black
+
+One clean 300 s harness boot (`F:\leonida-work\boot-300`; capture every 2,000 presented frames, readback armed at draw
+45,000 so it measures the frame around 170-190 s, not the first frame):
+
+| Measure | 150 s boot | 300 s boot |
+|---|---:|---:|
+| Run | ALIVE 150.2 s, 0 exceptions, 0 device-lost | **ALIVE 300.3 s**, 0 exceptions, 0 device-lost, no `nvlddmkm` event after boot start |
+| d3d12 calls recorded | 581,813 | 1,316,183 |
+| `ExecuteCommandLists` | ok 27,936, failed 0, refused 0 | **ok 66,551, failed 0, refused 0** |
+| Draws / presents | 27,935 / 13,968 ok | **66,550 / 33,275 ok**, 0 failed `Close` |
+| CopyBufferRegion / CopyTextureRegion / CopyResource / CopyTiles / ResolveSubresource | 0 / 0 / 0 / 0 / 0 | **0 / 0 / 0 / 0 / 0** |
+| Dispatch / DispatchMesh / ExecuteIndirect | 0 / 0 / 0 | **0 / 0 / 0** |
+| WriteToSubresource / ReadFromSubresource / CreateReservedResource1 | 0 / 0 / 0 | **0 / 0 / 0** |
+| Copy-source pull requests / pulls | 0 / 0 | **0 / 0** |
+| Draw-read page content | - | 131,072 pull(s), 273.0 MiB |
+| Draw's target readback (late, draw 45,000) | first draw: mean 0 0 0, non-black 0/16,384 | **mean 0 0 0, non-black 0/16,384**; write control 51/102/204 |
+| Captured presented frames | black, 24/24 | **black, 17/17** (frame 1 through frame 32,001, spread over the whole run) |
+
+So it is not a boot-duration or early-loading-window artefact: after five minutes the frame loop still issues only
+clears and draws, never a copy, a dispatch, an indirect command or a reserved-resource creation, and the late frame's
+own target still reads black. The title never uploads content in this window.
+
+The one new pointer from the same boot: the title probes the console texture computer **once** at startup and never
+again - `XGSuggestSwizzleMode`, `XGCreateTextureComputer` and texture computer slot 8 each return E_NOTIMPL once
+(callers `game+0x4eccca7`, `game+0x16f7146`, `game+0x16f71ff`) - and it never calls `AllocateUploadMemory` (console list
+slot 148) at all. The per-present `XboxID3D12CommandAllocator::Slot9 unsupported` (33,277 times, one per presented frame)
+is the pre-existing per-frame recording-memory probe the title ignores. That pattern - a render loop that repeats with
+no uploads - reads as a title still waiting for its streaming/texture path rather than a render-path fault; the
+texture-layout/texture-computer area and the DirectStorage/zlib streaming path are the measured next places to look,
+not the GPU composite.
+
+## 9. What was added, and what still refuses
 
 Added: the page pull (`console_pull_pages`/`console_pull_table` in `runtime/shims/d3d12_vulkan_device.cpp`, the
 `pull_title_pages`/`pull_title_table` replay hooks, `ConsoleVaMap::rebase_span`/`title_span`), the copy-source pull
@@ -197,19 +229,20 @@ switch. `docs/page_address_space.md`'s refusal policy is unchanged: anything the
 
 Still open, in order:
 
-1. **Where the sampled images get their data.** The frame has no copy commands in the measured window (section 7), so
-   the sampling pass's textures are not filled by a title-page copy there. The next measurements: is the boot still
-   pre-upload at 150 s, do the title's texture creations/refusals (reserved resources, the texture computer's
-   E_NOTIMPL) hold the data, or are the sampled images produced by an earlier pass that renders elsewhere.
+1. **The title never uploads.** Measured over 300 s (section 8): clears and draws only, no copy, dispatch, indirect
+   command or reserved-resource creation, and the late frame's target still reads black. The title rewrites a load/stream
+   loop without ever moving content to the GPU, so the render path is not the thing to fix next. The measured places to
+   look are the texture-layout/texture-computer area (the title probes it once and never calls the upload-memory path)
+   and the DirectStorage/zlib streaming path - a title stuck waiting for content looks exactly like this.
 2. **The no-image pass.** One of the two drawn pixel stages samples nothing and reads only root arguments; it is black
-   too. Its output must come from recorded root constants, so either those are what the title passes (black by design
-   at this point) or the stand-in fields that are still unmeasured (blend, output state) hide it.
+   too. That is consistent with the title being in a pre-content loop (it may clear/draw a black cover), but if content
+   does appear and this pass stays black, its recorded root constants and output state are next.
 3. **The pixel path itself.** The target is real, sized, write-controlled and bound to the presented resource, and reads
    back black; culling, depth and depth clipping are ruled out by measurement, as are address and page-content faults.
 4. **The fixed-function state stand-in.** Every field of the slot-57 state record is refused by name, so draws use
    `documented_default_state()`; blend and the other stand-in fields remain unmeasured.
 5. **Compute-layout descriptor tables** (32-bit dwords) and any unrebased title VA stay refused, as in
    `docs/page_address_space.md` section 5.
-6. The readback is one-shot and drains its queue, and its write control clears the captured target at frame end; the
-   copy-source pull is implemented but unexercised by the observed window. Both are diagnostics/correctness paths, not
-   behaviour changes to an uncompared run.
+6. The readback is one-shot and drains its queue, its write control clears the captured target at frame end, and the
+   readback can be armed at a later draw with `LEONIDA_READBACK_AT_DRAW`; the copy-source pull is implemented but
+   unexercised by every observed window. These are diagnostics/correctness paths, not behaviour changes.
