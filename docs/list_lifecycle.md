@@ -140,11 +140,12 @@ So two console recording calls still make the PC list invalid, and both are on t
 2. **list slot 52 -> PC `ID3D12GraphicsCommandList::ClearRenderTargetView`** (new): the clear is the call whose
    muting changes the outcome, and the trace shows it forwarded between the reopen and the failing `Close`.
    `CommandList::clear_render_target` returns false when the view it captures has no resource or no layers
-   (`runtime/src/command_list.h:916`), which sets the list's invalid flag. Whether the console's CPU descriptor
-   handle and the PC `TargetView` capture disagree, or the frame's render-target view is itself empty, is the next
-   measurement: `LEONIDA_XS_LIST_DUMP=52` prints that call's arguments, and the view the console passes at the
-   `ClearRenderTargetView` handle (`a1`) should be compared with what `CreateRenderTargetView` wrote into that
-   descriptor slot.
+   (`runtime/src/command_list.h:916`), which sets the list's invalid flag. The slot-52 dump this measurement asked for
+   was run: **the handle is right and the view is null** - the handle is the destination this proxy's own
+   `CreateRenderTargetView` wrote, and it was created with `pResource = 0`, so the console's clear is the no-op it is,
+   not a handle mismatch. Both calls are now converted (the null-view clear is refused as the no-op; a resource-less
+   console texture barrier becomes a global barrier), and a 60 s boot with **no mutes** shows **30,999 `Close` `S_OK` /
+   0 failed**, 30,376 reopens and submits, ALIVE: [handles_barriers.md](handles_barriers.md) sections 3-6.
 
 Correction this measurement contributes: the barrier at 146 is not the only call that poisons a reopened list; the
 render-loop page's successful mute runs all muted slot 52 as well, so its "muting 146 removes the E_INVALIDARG" line

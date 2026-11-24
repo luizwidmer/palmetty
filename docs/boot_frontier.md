@@ -683,3 +683,58 @@ What still stands between this and a drawn frame, in measured order:
    which is the next thing to decode.
 3. **PresentX** (queue slot 32) is still refused; the prepared presenter is in xbox_present.* and the frame currently has
    only a null-target clear to present.
+
+
+## Frontier 2026-11-24 (slot 57 wired: the first pipelines, and one field refusing 8,926 records)
+
+The slot-57 handler now decodes the graphics record, builds the PC description through `rt::graphics_pso::build` and
+forwards it to the PC device's own `CreateGraphicsPipelineState` (docs/graphics_pso.md sections 2-5). One 150 s boot:
+ALIVE 150.2 s with no exception, 1,410,454 traced D3D12 calls, 10,241 slot-57 calls, **1,074 records build into real PC
+graphics pipelines** and **8,926 refuse at one named field, `record.input_layout`** (ps+vs 8,923, vs 3). The only layout
+shape that builds is the 80-byte empty one, and no record reaches the input-layout format code or the state blob.
+`SetPipelineState` and the draws are still 0 and `PresentX` is still refused, so the pipelines are bound to no draw. The
+answer to the wiring's question: the next decode is the **input-layout blob's element table**, not the fixed-function
+state and not the attachment stand-in. The wiring and the full histogram are
+[slot57_wiring.md](slot57_wiring.md) sections 1-2.
+
+
+## Frontier 2026-11-24 (the input-layout table decoded: the frame's draws appear)
+
+The element table is decoded - a 0x50-byte header, the count at `+0x4C`, then a length-prefixed name and a 24-byte
+`D3D12_INPUT_ELEMENT_DESC` attribute block per element, whole blob filled exactly; the DXGI format words 2/6/16/28/30
+fit the measured offsets and the earlier contiguous-names reading is refuted: [input_layout.md](input_layout.md). One
+150 s boot: **10,241 of 10,241 records build with 0 refusals and 0 PC failures**, and the frame records its first draws -
+**42,721 `SetPipelineState` and 42,722 `DrawInstanced`** - with `Close` 86,059 S_OK / 0 failed and the run ALIVE 150.2 s.
+The draw path is reached but not executed: 42,724 submits succeed and **42,720 fail, one per recorded draw**, all
+`ExecuteCommandLists failed: unknown resource; nothing was submitted`. The frontier is therefore the draw's resource
+binding, not the layout: [replay_resolution.md](replay_resolution.md).
+
+
+## Frontier 2026-11-24 (the display path: the title presents a null surface of its own)
+
+Presentation is not waiting on a shim answer. A 120 s write watch on the present plane's resource cell
+(`LEONIDA_WATCH_RVA_WRITE=75E0DE0`) records **23,819 writes of `0`, every one from `game+0xCD74DB`**, on the title's own
+present-to-display path; the same surface class's `+0x20` resource field is what `CreateRenderTargetView` is called with
+(`pResource = [surface+0x20] = 0`), so the null view the frame clears and the null present resource are one field. The
+slot-133 path measurably creates and stores real surface resources, so the null population is a different set of
+surfaces, not a missing shim answer. The writer chain, the surface dumps and the exact next poke
+(`LEONIDA_POKE_LOG=325090` on the surface constructor) are [display_path.md](display_path.md).
+
+
+## Frontier 2026-11-24 (replay resolution: the executed draw that TDR'd on the title VA)
+
+The refused submits above are one check: `prepare_draw`'s vertex-buffer lookup (`buffer_at`) cannot cover the console VA
+the draw binds - `...0B00000 + 0x3DF10`, inside the title's one 174 MiB placed buffer (device slot 133) whose pages
+cannot be imported, so the stand-in is registered at its arena VA rather than the console VA. In the replay baseline
+boot that is **43,750 refusals, one per draw** (`ExecuteCommandLists` 43,755 ok / 43,750 failed). Registering the
+stand-in under the console VA removes **all 43,750 refusals** and the first draws execute (**3 `DrawInstanced`**) - then
+the GPU faults: **TDR at 22.95 s**, two `nvlddmkm` event-153 records, title `0xC0000005` at 27.1 s. A control with every
+vertex binding redirected to the zero page TDRs at the same point, so the fault is the un-rebased title VA in the
+shader's `heap_base + console_va` arithmetic, not the fetched data; the candidate was reverted. The next work is the
+title-placed page import (O16) and the arena range / VA rebase (O17): [replay_resolution.md](replay_resolution.md).
+Until then a refused submit is the honest behaviour - executing an un-rebased title VA is a device reset.
+
+Where the boot stands now: it runs its own frame loop for the whole 150 s timeout, builds every pipeline it asks for, and
+records its draws - 42,722 in the decode boot, 43,750 in the later replay baseline - while presenting nothing. The
+frontier is the title-VA address space (O17, with O16 behind it); the null display surface is the presentation frontier
+behind that, and the fixed-function state blob (O15) is fidelity work that refuses nothing today.

@@ -1,12 +1,14 @@
-# Slot 57 wired: the graphics record converted, and what refuses
+# Slot 57 wired: the graphics record converted, the build histogram, and the draw path
 
-**Status: wired and measured.** `runtime/shims/d3d12_xs_device.cpp`'s slot-57 branch now decodes the deserialized
+**Status: wired and measured.** `runtime/shims/d3d12_xs_device.cpp`'s slot-57 branch decodes the deserialized
 graphics pipeline record with `rt::graphics_record::decode`, builds the PC description with `rt::graphics_pso::build`,
 and sends it to the PC device's own `CreateGraphicsPipelineState` exactly as slot 67 sends a compute description
-(docs/graphics_pso.md sections 2-5). One 150 s boot now creates **1,074 real PC graphics pipelines** from the first
-10,000 records and refuses **8,926** of them, every one by the same named field. It also answers the question the
-wiring was for: the next decode is the **input-layout blob's element table**, not the fixed-function state and not the
-attachment stand-in.
+(docs/graphics_pso.md sections 2-5). The wiring's own boot refused 8,926 of the first 10,000 records at the
+input-layout blob; the element table was decoded next (docs/input_layout.md), and one post-decode 150 s boot now builds
+**10,241 of 10,241 records with 0 refusals and 0 PC failures**, with the frame recording **42,721 `SetPipelineState` /
+42,722 `DrawInstanced`** (docs/input_layout.md section 6). Every submit that carries one of those draws is then refused
+by the replay layer on the title VA the draw binds, and registering that VA alone so the draw executes TDRs the GPU
+(docs/replay_resolution.md).
 
 ## 1. The wiring
 
@@ -32,9 +34,10 @@ attachment stand-in.
    * **stage bytecode** — each record stage's own native program span in its record slot (0 PS, 1 VS, 2 MS); the
      backend resolves it by SHA-256 in `create_graphics`'s native branch (docs/graphics_pso.md section 2).
 4. **Build, then forward.** `build()` refuses by `why` field; the branch counts the field, logs the first occurrence
-   with the record's fields, and returns `E_NOTIMPL` for the two refusals that name a path this tree has not built (a
-   mesh stage needs the pipeline-state-stream description; an element layout needs the format mapping) and
-   `E_INVALIDARG` for everything else. A built description goes to
+   with the record's fields, and answers a refusal that names a conversion path this tree has not built with
+   `E_NOTIMPL` (a mesh stage needs the pipeline-state-stream description; an input-layout element value no measurement
+   pins names the field and its value) and a malformed record with `E_INVALIDARG`. The records the measured boot carries
+   build - the refusal histogram is empty (section 2). A built description goes to
    `self->real->CreateGraphicsPipelineState(&pc, *riid, out)` — the title's `riid` and out pointer, the real HRESULT
    back. It is not the label of a conversion: a PC failure is the title's HRESULT.
 5. **The measurement.** Per refusal: count by `why` field, distinct record digest and record stage shape; first
@@ -42,7 +45,8 @@ attachment stand-in.
    first success and first failure of each code logged. A compact histogram prints every 2,000 slot-57 calls (the last
    checkpoint is the table below: a boot makes 10,241 calls, so the 10,000-call checkpoint covers 97.6% of them).
    The input-layout blob is also described once per (size, count) shape: the element-count word at `+0x4C`, and the
-   printable runs with their byte offsets — what says whether the committed contiguous-names encoding is the blob's.
+   printable runs with their byte offsets. That description was the measurement that decided the element-table decode
+   (section 3); on this boot it is a cross-check, not an open question.
    A `LEONIDA_XS_SLOT57_LAYOUT_DUMP=1` switch (off by default, measurement only) prints the first 176 bytes of one blob
    per shape; it was used for the measurement and its bytes are not quoted here.
 
@@ -54,114 +58,74 @@ boot does.
 
 One boot: retail image, shader corpus, Vulkan backend, `LEONIDA_SKIP_INT3=1`, `LEONIDA_SEED_GLOBAL=75DF268:D8`; one
 boot at a time, 150 s timeout, a boot runs to the timeout. Harness `tools/boot_report.py`, profile
-`_setup/profile_boot.py`.
+`_setup/profile_boot.py`. The "before" column is this page's wiring measurement, the same tree before the element-table
+decode (docs/input_layout.md section 6 has the full before/after boot table and the layout-shape histogram).
 
-| | value |
-|---|---|
-| verdict | **ALIVE 150.2 s, no exception** (killed by its timeout) |
-| traced D3D12 calls | 1,410,454 |
-| slot-57 calls / distinct records | **10,241 / 10,241** (one per record; the trace line count undercounts under concurrency, the probe's per-record line count does not) |
-| records attempted | 10,000-call checkpoint below, 10,241 in all |
-| record decode refusals | 0 |
-| built (`CreateGraphicsPipelineState` reached) | **1,074** |
-| PC pipelines created (`S_OK`) | **1,074** |
-| refused before the call | **8,926** |
-| PC `CreateGraphicsPipelineState` failures | 0 |
+| | wiring boot (before the decode) | post-decode boot |
+|---|---:|---:|
+| verdict | ALIVE 150.2 s, no exception | **ALIVE 150.2 s, no exception** |
+| traced D3D12 calls | 1,410,454 | **1,503,369** |
+| slot-57 calls / distinct records | **10,241 / 10,241** | **10,241 / 10,241** |
+| record decode refusals | 0 | 0 |
+| built (`CreateGraphicsPipelineState` reached) | **1,074** | **10,241 of 10,241** |
+| PC pipelines created (`S_OK`) | **1,074** | **10,241** |
+| refused before the call | **8,926** | **0** |
+| PC `CreateGraphicsPipelineState` failures | 0 | 0 |
+| `SetPipelineState` | 0 | **42,721** |
+| `DrawInstanced` / `DrawIndexedInstanced` | 0 / 0 | **42,722 / 0** |
 
-The refusal histogram, all 10,000 calls at the checkpoint:
+The wiring boot's refusal histogram, all 10,000 checkpoint calls, had exactly one row: `record.input_layout` **8,926**
+(ps+vs 8,923, vs 3) against **1,074** built (ps+vs 1,073, vs 1). The only layout shape that could build was the 80-byte
+empty one (count 0, 1,074 records); every layout with elements refused, because the committed decoder's contiguous-names
+element encoding did not match the blobs the boot carries (section 3). The post-decode histogram is **empty**: every
+format word in all 10,241 records is one of the five measured DXGI values, 1,021 layouts are empty and 8,979 carry
+elements (docs/input_layout.md section 6).
 
-| `why` field (exact) | calls | distinct records | by stage shape |
-|---|---:|---:|---|
-| `record.input_layout` | **8,926** | 8,926 | ps+vs 8,923, vs 3 |
-| *(built: no `why`)* | **1,074** | 1,074 | ps+vs 1,073, vs 1 |
-
-| record stage shape | calls |
-|---|---:|
-| `ps+vs` | 9,996 |
-| `vs` | 4 |
-
-| input-layout blob shape (`size`/count word at `+0x4C`) | calls |
-|---|---:|
-| 152 B / count 2 | 5,457 |
-| 188 B / count 3 | 2,566 |
-| 80 B / count 0 | 1,074 |
-| 120 B / count 1 | 687 |
-| 156 B / count 2 | 144 |
-| 224 B / count 4 | 72 |
-
-| gate | calls |
-|---|---:|
-| input layout decodes **with elements** | **0** |
-| input layout decodes empty (80 B) | 1,074 |
-| input layout does not decode | 8,926 |
-| record `+0x00` is a PC root signature object | **10,000** |
-| ... through a title-side slot / untracked / null | 0 / 0 / 0 |
-| stage program bytes unreadable | 0 |
-| fixed-function state stand-in used (documented default set) | 10,000 |
-| attachment stand-in used | 10,000 |
-
-The one-line answer to the original question: **no record reaches the input-layout format code or the state blob**.
-Every record with a vertex layout refuses at the layout *blob* (`record.input_layout`), because the committed decoder's
-element encoding does not match the blob the boot carries; the 1,074 records that build are the ones with the
-80-byte empty layout (fullscreen-style vertex pipelines), and they create real PC pipelines.
+The gates at the same 10,000-call checkpoint, wiring boot, say the same thing: record `+0x00` is a PC root signature
+object **10,000** (through a title-side slot 0, untracked 0, null 0); stage program bytes unreadable 0; input layouts
+that decode with elements 0, empty 1,074, undecodable 8,926; fixed-function state stand-in used 10,000 and attachment
+stand-in used 10,000 - so neither stand-in refused anything. Post-decode: input layouts empty 1,021, with elements 8,979,
+undecodable 0; root signature a PC object 10,000; unreadable stage bytes 0; PC results `S_OK` 10,000.
 
 ### Boot outcome
 
-| | before the wiring | this boot |
-|---|---|---|
-| verdict | ALIVE, no exception | **ALIVE, no exception** |
-| `ExecuteCommandLists` (frame submits) | ~30,376 per 60 s | **87,393 in 150 s (34,957 per 60 s)** |
-| `Close` | successful after the lifecycle emulation | 88,012, **0 failed** |
-| slot-57 records handed a PSO | 0 | **1,074 real PC graphics pipelines** |
-| `SetPipelineState` | 0 | **0** |
-| any `Draw`/`Dispatch` | 0 | **0** |
-| `PresentX` (queue slot 32) | refused | still refused (43,699 calls; the present path is a separate front) |
+The conversion is real and cheap: the frame loop keeps its submit rate, every record builds, and the title records its
+draws for the first time - `Close` succeeds 86,059 times with 0 failures, the run is ALIVE for the whole timeout, and
+`ExecuteCommandLists` is attempted 85,444 times (34,134 per 60 s). But no draw executes: 42,724 submits succeed and
+**42,720 fail, one per recorded draw**, all with `ExecuteCommandLists failed: unknown resource; nothing was submitted`
+from the replay layer. That refusal - not the layout, which is decoded - is the next functional frontier, and it is the
+draw's resource binding: docs/replay_resolution.md sections 1-3 name the check (`buffer_at` cannot cover the title VA
+inside the title-placed 174 MiB buffer) and the measured wall behind it (the title-VA address space, docs/issues.md
+O16/O17).
 
-So the conversion is real and cheap (the frame loop keeps its submit rate and nothing crashes), but the title still
-binds no pipeline and draws nothing. That is consistent with the refusal: the pipelines a draw would bind are the
-ones with vertex input layouts, which are exactly the records refused at the input-layout blob. The attachment
-stand-in and the documented default state are not what stops the current reach — no record fails on either.
+## 3. The layout blobs are an element table
 
-## 3. What the layout blobs are, measured
+The boot carries six layout shapes: 80 B/count 0, 120/1, 152/2, 156/2, 188/3 and 224/4. Their printable semantic names
+are not a contiguous table at `+0x50`: each sits inside a per-element record, the first at `+0x54`, one element after
+another, and the word at `+0x50` before the first name is that element's length word including its NUL. The committed
+contiguous-names decoder accepted a shape whose total is 4 bytes larger than every measured blob, so it could not decode
+any non-empty layout - the 8,926 refusals above.
 
-The committed `decode_input_layout` accepts one measured-consistent encoding: all NUL-terminated names first from
-`+0x50`, then `count*28` attribute bytes, filling the blob exactly. The boot's blobs do not have that shape. Per shape,
-logged once with the element-count word and the printable runs' offsets:
-
-| blob | count at `+0x4C` | printable runs with offsets |
-|---|---:|---|
-| 120 B | 1 | `+0x54:POSITION` |
-| 152 B | 2 | `+0x54:POSITION, +0x79:COLOR` |
-| 156 B | 2 | `+0x54:TEXCOORD, +0x79:POSITION` |
-| 188 B | 3 | `+0x54:POSITION, +0x79:COLOR, +0x9B:TEXCOORD` |
-| 224 B | 4 | `+0x54:COLOR, +0x76:TEXCOORD, +0x9B:POSITION, +0xC0:COLOR` |
-| 80 B | 0 | none (the empty layout the builder accepts) |
-
-The names are not a contiguous table at `+0x50`; they sit **inside per-element records**, starting at `+0x54`, one
-element after another, and the `+0x4C` word is the element count in every shape. The per-shape dumps
-(`LEONIDA_XS_SLOT57_LAYOUT_DUMP=1`) show the element record interleaves the name with the numeric attribute fields: the
-4-byte word at `+0x50` is the first name's length including its terminator (`9` for `POSITION`/`TEXCOORD`, `6` for
-`COLOR`), and the bytes between one name and the next are that element's attribute block. The 28-byte attribute block
-measured earlier is one element's block, not a fixed stride for all semantics, so the total-size relation has to be
-measured per element before the decoder can accept it. The blob bytes themselves are not stored in the repository.
+That measurement fixed the structure the decode needed: a `0x50`-byte header, the element count at `+0x4C`, then a
+length-prefixed name and a 24-byte `D3D12_INPUT_ELEMENT_DESC` attribute block per element, the records zero-padded to a
+4-byte boundary and the blob filled exactly. The decode, the refutation of the contiguous-names reading, the DXGI
+format words (2/6/16/28/30) and the per-field refusal names are docs/input_layout.md; the record-level view is
+docs/graphics_record.md section 5. The blob bytes themselves are not stored in the repository.
 
 ## 4. The next decode, and the smallest next change
 
-**Next decode: the input-layout element table**, then the format codes inside it. The histogram is unambiguous — 8,926
-of 10,000 records refuse on that blob and zero reach an element description — so the state blob, the stage slots, the
-storage attachments and the root signature are not the current blockers:
+**Next decode: the fixed-function state blob** (the ledger's O15), not the layout. The element table is decoded and every
+record builds, so the fields still on stand-ins are the rasterizer, blend, depth-stencil, sample description, topology,
+strip cut and the attachment formats/sample count that only the state blob carries (docs/graphics_pso.md sections 4-6,
+docs/graphics_record.md section 4). The smallest next change there is to decode one field at a time and histogram it over
+the same 10,241 records, as the layout decode did - a field measurement, not a boot refusal.
 
-* the root signature is proved (all 10,000 records name a PC object this device handed out);
-* no record in this boot is a mesh record (stage shapes are `ps+vs` and `vs`; the mesh path — the pipeline-state-stream
-  description — is still unbuilt but not reached here);
-* the attachment stand-in and the documented default state never refused anything (they are on the 1,074 built records).
-
-**Smallest next change:** extend `decode_input_layout` (runtime/src/graphics_record.cpp) with the boot's interleaved
-element form — count at `+0x4C`, elements from `+0x54`, each a length-prefixed name followed by its attribute block —
-using the `LEONIDA_XS_SLOT57_LAYOUT_DUMP=1` dumps to fix the per-element size relation, and refuse anything that does
-not fill the blob exactly, as the decoder does today. Then the builder's next refusal (`input_layout.elements[0].format`)
-becomes reachable and the following histogram is the format-code mapping, which is the decision that finally lets a
-vertex pipeline be built. The measurement for that step is free: one boot of this wiring prints it.
+The functional frontier the draws expose is separate and higher priority: every draw-carrying submit is refused on the
+title VA the draw binds (docs/replay_resolution.md). The single-candidate VA registration removes **all 43,750
+refusals** in the later replay baseline boot, but the first executed draws TDR the GPU at 22.95 s because the un-rebased
+title VA is not an arena address; until the title-placed pages are imported and their VAs rebased (docs/issues.md
+O16/O17), refusing the submit is the honest behaviour, and executing it is a device reset (docs/replay_resolution.md
+sections 4-5).
 
 ## 5. Tests and gates
 
@@ -169,11 +133,13 @@ vertex pipeline be built. The measurement for that step is free: one boot of thi
 GPU-free test (its record builder and refusal contract stay unit-tested by `graphics_record_test` and
 `graphics_pso_test`), and covers the new branch: a valid PS+VS record building and forwarding the description (record
 programs in VS/PS, `pRootSignature`, 1 x R8G8B8A8_UNORM, no depth, sample 1, empty input layout, documented default
-state, title `riid` and out pointer), a root signature named through a title-side slot, an element layout refused as
-`E_NOTIMPL`, a mesh record refused as `E_NOTIMPL`, a missing and an untracked root signature refused as `E_INVALIDARG`,
-a non-decoding record refused as `E_INVALIDARG`, and a failed PC call returned unchanged with no object. The mock's
-device slot 10 is `CreateGraphicsPipelineState` and slot 16 `CreateRootSignature`; the other mock kinds keep the
-generic forwarded call on those slots (the console queue forwards onto its real object's 10).
+state, title `riid` and out pointer), a root signature named through a title-side slot, a measured element layout whose
+format word is unmeasured refused as `E_NOTIMPL` (`input_layout.elements[0].format[7]`), a mesh record refused as
+`E_NOTIMPL`, a missing and an untracked root signature refused as `E_INVALIDARG`, a non-decoding record refused as
+`E_INVALIDARG`, and a failed PC call returned unchanged with no object. The mock's device slot 10 is
+`CreateGraphicsPipelineState` and slot 16 `CreateRootSignature`; the other mock kinds keep the generic forwarded call on
+those slots (the console queue forwards onto its real object's 10). The decode's own test additions are
+docs/input_layout.md section 5.
 
 Gates run for this change:
 
@@ -182,18 +148,23 @@ _setup\build_gta6rt.cmd  -> GTA6RT_OK
 _setup\build_tests.cmd   -> TESTS_BUILT
 xs_proxy_mock_test       -> PASS (9 allocations refused on purpose)
 unimplemented_policy_test -> 98 checks, 0 failed
-graphics_record_test     -> 101 checks passed
-graphics_pso_test        -> 128 checks passed
+graphics_record_test     -> 117 checks passed
+graphics_pso_test        -> 159 checks passed
 d3d12_fence_timing_test  -> still crashes (known pre-existing failure, untouched)
 ```
 
-No git writes. Scope: `runtime/shims/d3d12_xs_device.cpp`, `runtime/test/xs_proxy_mock_test.cpp`, this file.
+No git writes. Scope: `runtime/shims/d3d12_xs_device.cpp`, `runtime/test/xs_proxy_mock_test.cpp`, this file (the decode
+is a separate change, `d0095ca70`).
 
 ## 6. Follow-ups this measurement leaves open
 
-* `docs/graphics_pso.md` still says "backend, not wired", and `README.md`'s tracking block still says slot 57 is not
-  wired: both are now stale (the files are outside this change's scope).
-* The 1,074 pipelines created are bound to no draw (`SetPipelineState` is still 0). Once the input-layout element table
-  is decoded, the vertex pipelines the draw path asks for can be created; the draw binding itself is then the next
-  frontier.
-* The per-element size relation is the only unmeasured part of the layout table; the dump switch is the tool for it.
+* **The fixed-function state blob** (O15): the only record field still on a documented stand-in; decoding it decides
+  fidelity, not whether a record builds.
+* **The recorded draws do not execute.** They are refused on the title VA (`unknown resource`, one per draw); the
+  candidate VA registration removes every refusal but TDRs the GPU. The next work is the title-placed page import and
+  the VA rebase (O16/O17): docs/replay_resolution.md sections 4-5.
+* **Presentation is a separate frontier**: the title's own display surface carries a null resource, so the frame has
+  nothing to present (docs/display_path.md).
+* When this page was written, docs/graphics_pso.md said "backend, not wired" and the root README's tracking block said
+  slot 57 is not wired. docs/graphics_pso.md is repaired in the same documentation pass; the root README's block is
+  generated from docs/progress.json and stays stale until that is refreshed (outside this change's scope).

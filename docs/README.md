@@ -102,6 +102,22 @@ method, scope and caveats. No game data is included.
 | [mission_logic.md](mission_logic.md) | Mission state tables: 0x20 record layout (band counter, byte offsets), the 64-byte pool element with world transforms, case-folding joaat keys, 53.5 % of states named, 113 state-set clusters covering 82.4 % of files. |
 | [gbuffer.md](gbuffer.md) | Deferred G-buffer targets (`PS_DeferredTextured` and all 2,989 `*Deferred*` pixel shaders, `PROC-146`): 5- and 6-target `OSG1`/`PSV0` signatures (`float32` + `exp ... compr` on all outputs), the 24-bit octahedral normal split across `mrt1.gba` (`2047.5` scale, `1/255` byte packing), sqrt-encoded `mrt2`, byte IDs in `mrt3.zw`, float motion in `mrt4`, and why binding `f16` targets mangles the normal bytes. |
 
+## Boot frontier and graphics evidence
+
+| Document | Measured content |
+|---|---|
+| [slot57_wiring.md](slot57_wiring.md) | Device slot 57 wired: the deserialized graphics record converted through `rt::graphics_pso`, and the boot's refusal histogram. After the input-layout decode, 10,241 / 10,241 records build with 0 refusals; the frame records 42,721 `SetPipelineState` / 42,722 `DrawInstanced`, and the first draw-carrying submit is refused on an unresolved title VA. |
+| [graphics_pso.md](graphics_pso.md) | The slot-57 conversion layer: native (FSPX kind-6) stage resolution in `create_graphics` and the `rt::graphics_pso::build` builder, its input contract, its named refusals and the documented fixed-function stand-in. |
+| [graphics_record.md](graphics_record.md) | The slot-57 record decoder: the record's field table decoded vs kept raw, the fixed-function state blob envelope, the decoded input-layout element table and the kind-2 stage blob. |
+| [input_layout.md](input_layout.md) | The slot-57 input-layout element table decoded: 0x50-byte header, element count at `+0x4C`, a length-prefixed semantic name plus a 24-byte D3D12 attribute block per element, DXGI format words 2/6/16/28/30; the contiguous-names reading refuted; the post-decode boot's empty refusal histogram. |
+| [fence_slot12.md](fence_slot12.md) | Console fence slot 12 answered with the address of the fence's completed value - the last stop before the title's own loop; the boot then stays ALIVE for 300 s / 400 s. |
+| [container_element.md](container_element.md) | The null container element: the title's own 3840x2160 1-sample A8 render target, whose factory failed on an invalid slot-108 allocation; the A8 render-target acceptance and the slot-108 "cannot size" fallback. |
+| [frontier_4fb0aec.md](frontier_4fb0aec.md) | The `game+0x4fb0aec` stop: console queue slot 16 is not PC slot 16, so `GetTimestampFrequency`'s 10^9 answer was written over the fence proxy's first qword; the measured console-to-PC queue slot shift. |
+| [list_lifecycle.md](list_lifecycle.md) | The console command-list lifecycle: the proxy remembers the creating allocator and reopens a closed PC list before a forwarded recording call; 4 reopens and 82,736 submits in 150 s, and the two invalid recording calls it exposes. |
+| [handles_barriers.md](handles_barriers.md) | The two console recording calls that invalidated a reopened frame list, converted: a null-view clear answered as the no-op it is, resource-less texture barriers translated to global barriers; a 60 s boot with no mutes shows 30,999 `Close` `S_OK` / 0 failed. |
+| [display_path.md](display_path.md) | The display path is the title's own: it writes a null resource into its present state on every present (23,819 writes of 0 in 120 s, all from `game+0xCD74DB`), and the same null is the render-target view's resource; the slot-133 path measurably creates and stores real surface resources. |
+| [replay_resolution.md](replay_resolution.md) | Why the recorded draws are refused: `buffer_at` cannot cover the console VA the draw binds, inside the title-placed 174 MiB buffer; registering that VA removes all 43,750 refusals, and the first executed draw then TDRs the GPU because the un-rebased title VA is not an arena address. |
+
 ## Other languages
 
 Community quickstarts (stable onboarding text only; English docs remain authoritative): [i18n/README.md](i18n/README.md) (`fr`, `pt-BR`, `pt-PT`, `zh-CN`, `pl-PL`, `tr`, `ru`, `ja`, `es`, `it`, `de`, `ar`).

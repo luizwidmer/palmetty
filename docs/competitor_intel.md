@@ -15,8 +15,11 @@ further along, by a different route. This note records what it teaches us and wh
 | GPU hang risk on a real GPU | known; they ship a WARP (software) diagnostic mode because of it |
 
 Test machine: Windows 11, RX 6700 XT. So: the whole platform layer boots and the *world* is where it still fights, at
-frames measured in seconds. Our frontier (11,906 D3D12 calls, no pipeline failures) is far behind theirs but on the same
-road.
+frames measured in seconds. Our frontier is the draw's resource binding: the title's own frame loop runs, records
+**43,750 `SetPipelineState` / 43,750 `DrawInstanced` per 150 s** and builds **all 10,241** slot-57 pipelines with no
+refusal, but every draw-carrying submit is refused on the title VA the draw binds
+([replay_resolution.md](replay_resolution.md)) and presentation is still empty
+([display_path.md](display_path.md)), so their drawn world is still ahead of ours on the same road.
 
 ## The biggest structural difference: they do not use Vulkan
 
@@ -108,9 +111,9 @@ What its feature table says it solved, and what that means for us:
 | XCL area | Their state | Our state |
 |---|---|---|
 | PE loader, imports, TLS, game DLLs | done, data-driven import routing (HLE / Windows / stub) | done, same routing idea |
-| Title memory shared by CPU and GPU, no copies, up to 16 GB in 4 GiB windows | done | **not done** - our console GPU addresses are fabricated and not CPU-visible (O6) |
+| Title memory shared by CPU and GPU, no copies, up to 16 GB in 4 GiB windows | done | **partly, and no longer the boot gap**: the boot reaches its frame loop without a CPU-visible fabricated VA (that earlier read was our own queue `GetDesc` clobber), and the remaining requirement is GPU-side addressing - import the title-placed pages (O16) and rebase the title VA into the one arena address space (O17), [replay_resolution.md](replay_resolution.md) section 5 |
 | Console command lists *recorded in the console format and replayed* | done, graphics and compute, including lists recorded by console code | we translate live instead of recording/replaying |
-| Pipelines | **non-blocking: a pipeline whose shaders are not compiled yet gets a stand-in at once and is built in the background** | we refuse (`E_NOTIMPL`) |
+| Pipelines | **non-blocking: a pipeline whose shaders are not compiled yet gets a stand-in at once and is built in the background** | 10,241 / 10,241 slot-57 records build with 0 refusals; the draw binds them, and the submit that carries it is refused on the resource VA, not on a pipeline ([input_layout.md](input_layout.md) section 6, [replay_resolution.md](replay_resolution.md)) |
 | Shaders | RDNA2 -> HLSL -> DXIL, geometry/NGG/mesh/GS, ray-tracing instructions, wave ops, 100% of the pack | SPIR-V, 26,616 modules indexed, 0 pipeline failures at our stop |
 | Wave64 on wave32 | a documented emulation that halves waves and exchanges masks/lane values | not addressed; we target subgroup 32 on the 4090 |
 | Console textures | GPL-2.0-only code, all GFX10 modes, exact | tiling/swizzle still refuse rather than guess |
@@ -120,15 +123,18 @@ What its feature table says it solved, and what that means for us:
 Three things worth acting on, in order:
 
 1. **Non-blocking pipeline creation with a stand-in.** Their README says it plainly: a pipeline whose shaders are not
-   compiled yet gets a stand-in immediately and is built in the background. Our current stop is a null object downstream
-   of graphics pipelines we refuse. We already have `LEONIDA_STANDIN_PIPELINES` for compute - extending the same
-   opt-in stand-in to graphics PSOs, with a loud per-call log, is a cheap experiment that separates "the title cannot
-   proceed without real pipelines" from "the title cannot proceed because we returned nothing".
+   compiled yet gets a stand-in immediately and is built in the background. That question is answered for the current
+   tree by measurement: the graphics pipelines are built (10,241 / 10,241, [input_layout.md](input_layout.md) section 6),
+   and the stand-in experiment had already shown the missing pipelines were not the boot blocker. The shape stays worth
+   keeping for a pipeline the tree genuinely cannot build (the mesh path is still unbuilt).
 2. **A per-run aggregate report.** Their `report.json` answers "what did the title ask for that we do not have" in one
    file. We have the events but read them by hand each round. A generated summary of one boot (unknown slots, refused
    interfaces, shader stats, stop) would pay for itself across a handful of rounds.
-3. **Unified memory.** They implement the CPU/GPU shared title memory that our O6 finding says we need; that is a design
-   to work out, not code to take.
+3. **The title-VA address space.** Their shared-memory window is how their loader names title memory; what our boot
+   needs is narrower and now measured: import the title-placed pages (O16) and give every title-placed buffer an arena
+   range so the recorded draws' title VAs can be rebased and execute (O17). A unified-memory design is not itself the
+   requirement - the boot completes without one, and the register-only fix was reverted because it TDRs the GPU
+   ([replay_resolution.md](replay_resolution.md) sections 4-5).
 
 What not to copy: the HLSL/DXIL shader route (our SPIR-V index and translator work, and the current stop is not a shader
 gap); the record-and-replay command-list design (a rewrite, not a fix); anything sourced from their repository.

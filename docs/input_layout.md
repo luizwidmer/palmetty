@@ -203,9 +203,10 @@ answer - every format word in all 10,241 records is one of the five measured DXG
 unmapped on this boot. If a boot carries another word, its row appears as `input_layout.elements[i].format[<word>]`
 with the element position and the value, and the first-occurrence log prints the whole sentence.
 
-**The draw path is reached.** The 42,722 `SetPipelineState` and 42,722 `DrawInstanced` calls are new: the frame now
-binds the pipelines the slot-57 branch builds and records one draw per frame (the layout was the last field between
-the draw path and real pipelines). The title keeps looping: `Close` succeeds 86,059 times with 0 failures, no
+**The draw path is reached.** The trace records **42,721 `SetPipelineState`** and **42,722 `DrawInstanced`** calls,
+both new: the frame now binds the pipelines the slot-57 branch builds and records one draw per frame (the layout was the
+last field between the draw path and real pipelines). The two counters are different calls and are kept separate in the
+table above: 42,721 binds, 42,722 draws. The title keeps looping: `Close` succeeds 86,059 times with 0 failures, no
 exception, and `ExecuteCommandLists` attempts 85,444 submits in 150 s (34,134 per 60 s; the baseline's 87,395 is
 34,957 per 60 s). But only 42,724 of those submits succeed: from the first recorded draw whose resource the replay layer cannot match, the
 runtime logs `ExecuteCommandLists failed: unknown resource; nothing was submitted` for the rest. That is the next
